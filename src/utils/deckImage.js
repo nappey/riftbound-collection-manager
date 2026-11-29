@@ -774,14 +774,18 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
   paintFooter(ctx, { W, P, y: H - FOOT_H, name: deckName || 'Deck', gameLabel: meta.gameLabel, colors, c1, c2 });
   paintGrain(ctx, W, H);
 
-  await downloadCanvas(canvas, deckName || 'deck');
+  await downloadCanvas(canvas, deckName || 'deck', { jpeg: true });
 }
 
-// Render a canvas to a PNG and trigger a browser download.
-async function downloadCanvas(canvas, baseName) {
+// Render a canvas to an image file and trigger a browser download. The poster
+// images (deck, siding guide) go out as high-quality JPEG: their film grain
+// defeats PNG compression (13-16 MB vs ~3 MB), which is too big to post on
+// Discord. Flat images like the merchant sheet stay PNG.
+async function downloadCanvas(canvas, baseName, { jpeg = false } = {}) {
+  const [type, ext, quality] = jpeg ? ['image/jpeg', 'jpg', 0.94] : ['image/png', 'png', undefined];
   const blob = await new Promise((resolve, reject) => {
     try {
-      canvas.toBlob(b => b ? resolve(b) : reject(new Error('Canvas export produced no data')), 'image/png');
+      canvas.toBlob(b => b ? resolve(b) : reject(new Error('Canvas export produced no data')), type, quality);
     } catch (err) {
       reject(err);
     }
@@ -789,7 +793,7 @@ async function downloadCanvas(canvas, baseName) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${baseName.replace(/[^\w\- ]/g, '').trim() || 'deck'}.png`;
+  a.download = `${baseName.replace(/[^\w\- ]/g, '').trim() || 'deck'}.${ext}`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1085,7 +1089,7 @@ export async function exportSidingImage({ deckName, plans, legend, meta = {} }) 
   paintFooter(ctx, { W, P, y: H - FOOT_H, name: `${deckName || 'Deck'} — Siding guide`, gameLabel: meta.gameLabel, colors, c1, c2 });
   paintGrain(ctx, W, H);
 
-  await downloadCanvas(canvas, `${deckName || 'deck'} siding`);
+  await downloadCanvas(canvas, `${deckName || 'deck'} siding`, { jpeg: true });
 }
 
 // ── traveling merchant "for sale" sheet ─────────────────────────
