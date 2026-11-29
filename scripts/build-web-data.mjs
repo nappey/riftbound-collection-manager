@@ -7,7 +7,7 @@
 // web page sees exactly the cards — domain fixes included — the app does.
 //
 //   node scripts/build-web-data.mjs <outDir>     (default: dist-web/data)
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadCardData, loadPrices } from '../src/games/riftboundData.js';
 
@@ -23,9 +23,39 @@ globalThis.fetch = (url, opts = {}) => nativeFetch(url, {
   headers: { 'User-Agent': 'RiftboundDeckBuilder-pages', ...(opts.headers ?? {}) },
 });
 
+// Promo sets come from riftcodex, which the loader treats as best-effort (a
+// failed set just comes back empty). If any are missing here, say why, then
+// fall back to the committed copy in scripts/web-data/promo-fallback.json so
+// the published deck builder never silently loses ~150 promo cards.
+const PROMO_SETS = ['OPP', 'PR', 'JDG'];
+const FALLBACK = new URL('./web-data/promo-fallback.json', import.meta.url);
+
+async function probeRiftcodex(setId) {
+  try {
+    const res = await fetch(`https://api.riftcodex.com/cards?set_id=${setId}&size=1&page=1`);
+    const body = (await res.text()).slice(0, 160).replace(/\s+/g, ' ');
+    return `HTTP ${res.status} ${body}`;
+  } catch (e) {
+    return `${e?.message ?? e}${e?.cause?.message ? ` (${e.cause.message})` : ''}`;
+  }
+}
+
+async function withPromoFallback(cards) {
+  const present = new Set(cards.map((c) => c.set?.set_id));
+  const missing = PROMO_SETS.filter((s) => !present.has(s));
+  if (!missing.length) return cards;
+  for (const s of missing) console.log(`::warning::riftcodex returned no ${s} cards — ${await probeRiftcodex(s)}`);
+  const saved = JSON.parse(await readFile(FALLBACK, 'utf8')).filter((c) => missing.includes(c.set?.set_id));
+  console.log(`::warning::Using ${saved.length} committed fallback promo cards for ${missing.join(', ')}`);
+  return [...cards, ...saved];
+}
+
 const started = Date.now();
-const cards = await loadCardData({ tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE });
+const cards = await withPromoFallback(await loadCardData({ tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE }));
 if (cards.length < 500) throw new Error(`Only ${cards.length} cards loaded — refusing to publish a partial snapshot`);
+const bySet = {};
+for (const c of cards) bySet[c.set?.set_id ?? '?'] = (bySet[c.set?.set_id ?? '?'] ?? 0) + 1;
+console.log('Cards by set:', JSON.stringify(bySet));
 const prices = await loadPrices(TCGCSV_BASE).catch((e) => {
   console.warn('prices unavailable:', e?.message ?? e);
   return {};
