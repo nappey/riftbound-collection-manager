@@ -7,19 +7,22 @@ import DeckCheck from './DeckCheck';
 export default function Decks({
   allCards, collection, foilCollection, prices, pricesLoading,
   decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed,
+  // false on the GitHub Pages build: no collection, so no Deck Check tab and
+  // no ownership markers in the builder.
+  ownership = true,
 }) {
   const [mode, setMode] = useState('builder'); // 'builder' | 'check'
 
   return (
     <div className="decks-wrap">
-      <div className="decks-modebar">
+      {ownership && <div className="decks-modebar">
         <div className="seg">
           <button className={mode === 'builder' ? 'active' : ''} onClick={() => setMode('builder')}>Builder</button>
           <button className={mode === 'check' ? 'active' : ''} onClick={() => setMode('check')}>Deck Check</button>
         </div>
-      </div>
+      </div>}
 
-      {mode === 'builder' ? (
+      {mode === 'builder' || !ownership ? (
         <DeckBuilder
           allCards={allCards}
           collection={collection}
@@ -31,6 +34,7 @@ export default function Decks({
           onOpenModal={onOpenModal}
           newDeckLegend={newDeckLegend}
           onNewDeckConsumed={onNewDeckConsumed}
+          ownership={ownership}
         />
       ) : (
         <DeckCheck allCards={allCards} collection={collection} />

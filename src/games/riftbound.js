@@ -3,124 +3,18 @@
 // and promo art from tcgcsv (category 89).
 import RiftText from '../components/RiftText';
 import { splitRiftParagraphs } from '../utils/riftText';
-import { dedupeCards } from '../utils/dedupeCards';
-import { fetchTcgProducts, augmentCards } from '../utils/tcgAugment';
 import { augmentRunes } from '../utils/runeArt';
-import { fetchRiotCards, enrichFromTcg, fixDomainOutliers } from './riotGallery';
+import { loadCardData, loadPrices } from './riftboundData';
 import { SET_LOGOS } from '../utils/setLogos';
 import { toCSV, buildRidMap, matchCSVRows } from '../utils/csvImport';
 import * as rules from './riftboundRules';
 import { defineGame } from './defineGame';
 import legacyIds from './riftboundLegacyIds.json';
 
-const API_BASE = 'https://api.riftcodex.com';
-const PAGE_SIZE = 100;
-
-// Promo sets Riot's card gallery doesn't list — the only cards still taken
-// from riftcodex. They keep riftcodex's ids: their riftbound_ids aren't unique
-// (OPP's Metal promos share one with the base promo).
-const RIFTCODEX_SETS = ['OPP', 'PR', 'JDG'];
-
-// Pages through riftcodex's /cards, optionally for one set only.
-async function fetchRiftcodex(setId) {
-  const q = setId ? `set_id=${setId}&` : '';
-  const page = (p) => fetch(`${API_BASE}/cards?${q}size=${PAGE_SIZE}&page=${p}`, { cache: 'no-store' }).then((r) => {
-    if (!r.ok) throw new Error(`API error: ${r.status}`);
-    return r.json();
-  });
-  const first = await page(1);
-  const rest = await Promise.all(Array.from({ length: Math.max(0, first.pages - 1) }, (_, i) => page(i + 2)));
-  return [first, ...rest].flatMap((d) => d.items);
-}
-
-// Main-set cards are keyed by riftbound_id ("unl-229*-219"), the same in Riot
-// and riftcodex data; saved data from before the switch is migrated via
-// riftboundLegacyIds.json.
-const keyByRid = (cards) => cards.map((c) => ({ ...c, id: c.riftbound_id }));
-
-// Main sets come from Riot's card gallery (with tcgcsv product ids for
-// prices); if the gallery can't be loaded, from riftcodex instead.
-async function loadMainSets({ tcgcsvBase, riotBase }) {
-  const exclude = new Set(RIFTCODEX_SETS);
-  try {
-    const cards = await fetchRiotCards(riotBase, exclude);
-    if (!cards.length) throw new Error('no cards');
-    return fixDomainOutliers(await enrichFromTcg(cards, tcgcsvBase));
-  } catch (e) {
-    console.warn('[riot] gallery unavailable, using riftcodex:', e?.message ?? e);
-    // The API re-ingests some sets (currently Vendetta), serving each card
-    // several times under different ids — drop the ghosts first.
-    const all = dedupeCards(await fetchRiftcodex());
-    return keyByRid(all.filter((c) => !exclude.has(c.set?.set_id)));
-  }
-}
-
-async function loadPromoSets() {
-  const lists = await Promise.all(RIFTCODEX_SETS.map((s) => fetchRiftcodex(s).catch(() => [])));
-  return dedupeCards(lists.flat());
-}
-
-async function loadCards({ tcgcsvBase, riotBase }, onProgress) {
-  let done = 0;
-  const step = () => onProgress?.(++done, 2);
-  let [main, promos] = await Promise.all([
-    loadMainSets({ tcgcsvBase, riotBase }).finally(step),
-    loadPromoSets().finally(step),
-  ]);
-  try {
-    // Swap in the correct Arcane (PR) promo art (riftcodex serves the
-    // base art for those).
-    const tcg = await fetchTcgProducts(tcgcsvBase);
-    promos = augmentCards(promos, tcg);
-  } catch { /* tcgcsv unavailable — keep riftcodex's promo art */ }
-  // Curated rune art + missing rune printings (local images).
-  return augmentRunes([...main, ...promos]);
-}
-
-// ── Prices (tcgcsv groups → /prices) ───────────────────────────
-
-// Fallback TCGplayer group IDs (Riftbound = category 89) used only if runtime
-// group discovery fails — normally the full set list is fetched from tcgcsv so
-// new sets get prices automatically.
-const FALLBACK_GROUP_IDS = [24344, 24439, 24502, 24519, 24528, 24552, 24560, 24343];
-
-async function fetchGroupIds(tcgcsvBase) {
-  try {
-    const res = await fetch(`${tcgcsvBase}/groups`, { cache: 'no-store' }).then((r) => {
-      if (!r.ok) throw new Error(`groups ${r.status}`);
-      return r.json();
-    });
-    const ids = (res.results ?? []).map((g) => g.groupId).filter((id) => id != null);
-    if (ids.length) return ids;
-  } catch (e) {
-    console.warn('[prices] group discovery failed, using fallback list:', e?.message ?? e);
-  }
-  return FALLBACK_GROUP_IDS;
-}
-
-async function loadPrices(tcgcsvBase) {
-  const groupIds = await fetchGroupIds(tcgcsvBase);
-  const responses = await Promise.allSettled(
-    groupIds.map((gid) =>
-      fetch(`${tcgcsvBase}/${gid}/prices`).then((r) => r.json())
-    )
-  );
-  const priceMap = {};
-  for (const res of responses) {
-    if (res.status !== 'fulfilled') continue;
-    for (const price of res.value.results ?? []) {
-      if (price.marketPrice == null) continue;
-      const id = String(price.productId);
-      if (!priceMap[id]) priceMap[id] = { normal: null, foil: null };
-      const entry = { market: price.marketPrice, low: price.lowPrice };
-      if (price.subTypeName === 'Foil') {
-        priceMap[id].foil = entry;
-      } else {
-        priceMap[id].normal = entry;
-      }
-    }
-  }
-  return priceMap;
+// Card data comes from riftboundData.js (shared with the Pages snapshot
+// script); the app adds the curated local rune art on top.
+async function loadCards(bases, onProgress) {
+  return augmentRunes(await loadCardData(bases, onProgress));
 }
 
 // ── CSV (Piltover Archive format) ──────────────────────────────
@@ -201,6 +95,24 @@ function prepopulateRunes(domains) {
 
 const typeOf = (c) => c.classification?.supertype === 'Champion' ? 'Champion' : c.classification?.type;
 
+// The champion a legend belongs to — legends are named "Champion - Title"
+// (riotGallery builds that name). Its tags can't be used: Ziggs is tagged
+// ["Yordle", "Ziggs"], which would match every Yordle's signature card.
+// Starter legends ("Dark Child - Starter") break the naming pattern, but carry
+// the champion as their only tag.
+function legendChampion(legend) {
+  const prefix = (legend?.name ?? '').replace(rules.VARIANT_SUFFIX, '').split(' - ')[0].trim();
+  const tags = legend?.tags ?? [];
+  if (tags.includes(prefix) || tags.length !== 1) return prefix;
+  return tags[0];
+}
+
+// Signature cards are only playable under their own champion's legend, and a
+// deck may run at most three of them.
+const SIGNATURE_MAX = 3;
+const isSignature = (card) => card?.classification?.supertype === 'Signature';
+const signatureFits = (card, legend) => !isSignature(card) || (card.tags ?? []).includes(legendChampion(legend));
+
 // Neeko, Blending In (Radiance): "If Neeko is in your deck, choose 3 different
 // legends in addition to your starting legend. (Different means none match
 // names.)" The extra legends can be any domain and don't change the deck's.
@@ -216,6 +128,8 @@ const deck = {
     uniqueBy: (card) => rules.printingKey(card),
   },
   hasChampion: true,
+  // A chosen champion is a champion unit of the legend's own champion.
+  championFits: (card, legend) => (card?.tags ?? []).includes(legendChampion(legend)),
   hasRunes: true,
   scoreToWin: 8, // victory score — the match tracker's default target
   hasBattlefields: true,
@@ -241,8 +155,16 @@ const deck = {
     const legendSet = new Set(legendDomains(identityCards[0]));
     return (card.classification?.domain ?? [])
       .filter(d => ELEMENTAL_DOMAINS.includes(d))
-      .every(d => legendSet.has(d));
+      .every(d => legendSet.has(d))
+      && signatureFits(card, identityCards[0]);
   },
+  // Never offered in the library: runes live in the rune deck (counted by
+  // domain), and tokens are made during play rather than deck-built.
+  libraryExclude: (card) => card.classification?.type === 'Rune' || card.classification?.supertype === 'Token',
+  // Domains to filter the library by, in order; cards with none are "Colorless".
+  libraryFactions: (identityCards) => (identityCards.length ? legendDomains(identityCards[0]) : ELEMENTAL_DOMAINS),
+  cardFactions: (card) => legendDomains(card),
+  neutralLabel: 'Colorless',
   libraryFilterToggle: false,
   libraryFilterBadge: null,
   stepCopy: {
@@ -257,6 +179,10 @@ const deck = {
     { key: 'legend', ok: !!d.legendId, label: 'Legend' },
     ...(bonusCards ? [{ key: 'bonus', ok: bonusCards.length === BONUS_LEGENDS, label: `Neeko legends ${bonusCards.length}/${BONUS_LEGENDS}` }] : []),
     { key: 'champion', ok: !!champion, label: 'Chosen champion' },
+    ...(() => {
+      const sig = analysis.mainRows.reduce((n, r) => (isSignature(r.card) ? n + r.qty : n), 0);
+      return sig ? [{ key: 'signature', ok: sig <= SIGNATURE_MAX, over: sig > SIGNATURE_MAX, label: `Signature ${sig}/${SIGNATURE_MAX}` }] : [];
+    })(),
     { key: 'main', ok: analysis.mainCount === MAIN_TARGET, label: `Main ${analysis.mainCount}/${MAIN_TARGET}` },
     { key: 'battlefields', ok: analysis.battlefieldCount === BATTLEFIELD_TARGET, over: analysis.battlefieldCount > BATTLEFIELD_TARGET, label: `Battlefields ${analysis.battlefieldCount}/${BATTLEFIELD_TARGET}` },
     { key: 'runes', ok: analysis.runeCount === RUNE_TARGET, label: `Runes ${analysis.runeCount}/${RUNE_TARGET}` },

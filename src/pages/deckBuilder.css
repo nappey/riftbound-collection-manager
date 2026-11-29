@@ -1,0 +1,215 @@
+/* Deck builder — look & feel layer on top of the base .db-* rules in
+   pages.css. Every rule is scoped under .db-wrap: Vite may emit pages.css after this
+   file, so the extra class is what lets these rules win. Colors come from the theme tokens only, so every
+   domain theme (and the Cyberpunk game) restyles it automatically. */
+
+/* ── Header: back · name · Build/Details · actions on one row ── */
+.db-wrap .db-editor-head { flex-wrap: wrap; }
+.db-wrap .db-back { height: 38px; }
+.db-wrap .db-name-input { min-width: 160px; height: 38px; padding: 0 10px; background: transparent; border-color: transparent; font-size: 17px; letter-spacing: -0.01em; }
+.db-wrap .db-name-input:hover { border-color: var(--border-0); }
+.db-wrap .db-view-tabs.seg { padding: 3px; }
+.db-wrap .db-view-tabs.seg button { height: 30px; padding: 0 16px; font-weight: 600; }
+.db-wrap .db-view-tabs.seg button.active { background: var(--accent-soft); color: var(--text-0); box-shadow: inset 0 0 0 1px var(--accent-line); }
+
+/* ── Step bar: one connected control ── */
+.db-wrap .db-steps { gap: 0; padding: 3px; background: var(--bg-1); border: 1px solid var(--border-0); border-radius: 10px; }
+.db-wrap .db-steps li { position: relative; }
+.db-wrap .db-steps li + li::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--border-0); }
+.db-wrap .db-step { height: 36px; background: transparent; border-color: transparent; border-radius: 7px; }
+.db-wrap .db-step.current { background: var(--accent-soft); border-color: var(--accent-line); box-shadow: 0 0 18px -6px var(--accent-glow); }
+.db-wrap .db-step.done .db-step-n { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.db-wrap .db-lib-step { padding: 0 2px; }
+
+/* ── Library tiles ── */
+.db-wrap .db-lib-art { border-radius: 8px; box-shadow: 0 2px 8px oklch(0 0 0 / 0.35); }
+.db-wrap .db-lib-art:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 10px 22px -6px oklch(0 0 0 / 0.6), 0 0 0 1px var(--accent-line); }
+.db-wrap .db-lib-tile.in-deck .db-lib-art { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 18px -8px var(--accent-glow); }
+.db-wrap .db-lib-name { font-size: 11.5px; font-weight: 500; color: var(--text-0); }
+.db-wrap .db-lib-tile.at-cap .db-lib-name { color: var(--text-2); }
+.db-wrap .db-lib-add { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); font-weight: 700; box-shadow: 0 2px 8px oklch(0 0 0 / 0.5); }
+.db-wrap .db-lib-set { color: var(--text-1); font-size: 11px; }
+
+/* In-deck count pill over the art's bottom-left, holding the remove button */
+.db-wrap .db-lib-qty { position: absolute; left: 5px; bottom: 9px; display: inline-flex; align-items: stretch; height: 22px; overflow: hidden; border-radius: 6px; background: oklch(0 0 0 / 0.8); border: 1px solid var(--accent-line); box-shadow: 0 2px 8px oklch(0 0 0 / 0.5); pointer-events: none; }
+.db-wrap .db-lib-qty-n { display: grid; place-items: center; padding: 0 7px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--text-0); }
+.db-wrap .db-lib-qty .db-lib-minus { position: static; width: 22px; height: auto; opacity: 1; border: none; border-right: 1px solid var(--accent-line); border-radius: 0; background: transparent; color: var(--miss); pointer-events: auto; }
+.db-wrap .db-lib-qty .db-lib-minus:hover { background: var(--miss); color: #fff; }
+
+/* ── Deck panel: status meters ── */
+.db-wrap .db-status { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: var(--bg-1); border: 1px solid var(--border-0); border-radius: var(--radius-lg); }
+.db-wrap .db-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 14px; }
+.db-wrap .db-meter { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.db-wrap .db-meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.db-wrap .db-meter-label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.db-wrap .db-meter-n { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); }
+.db-wrap .db-meter-n b { font-size: 15px; font-weight: 700; color: var(--text-0); }
+.db-wrap .db-meter-track { height: 5px; overflow: hidden; border-radius: 99px; background: var(--bg-3); }
+.db-wrap .db-meter-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.25s ease; }
+.db-wrap .db-meter.ok .db-meter-track > span { background: var(--ok); }
+.db-wrap .db-meter.ok .db-meter-n b { color: var(--ok); }
+.db-wrap .db-meter.over .db-meter-track > span { background: var(--miss); }
+.db-wrap .db-meter.over .db-meter-n b { color: var(--miss); }
+
+.db-wrap .db-status .db-checklist { flex-direction: row; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border-0); font-size: 11.5px; }
+.db-wrap .db-status .db-checklist li { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 99px; background: var(--bg-2); border: 1px solid var(--border-0); font-family: var(--font-sans); color: var(--text-2); }
+.db-wrap .db-check-icon { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; border: 1px dashed var(--border-1); font-size: 10px; font-weight: 800; }
+.db-wrap .db-status .db-checklist li.ok { color: var(--text-1); }
+.db-wrap .db-status .db-checklist li.ok .db-check-icon { border: none; background: var(--ok); color: oklch(0.2 0.03 155); }
+.db-wrap .db-status .db-checklist li.warn { color: var(--warn); border-color: oklch(0.78 0.14 80 / 0.4); }
+.db-wrap .db-status .db-checklist li.warn .db-check-icon { border: none; background: var(--warn); color: #1a1400; }
+.db-wrap .db-status .db-checklist li.violation { color: var(--miss); border-color: oklch(0.62 0.14 25 / 0.45); background: oklch(0.62 0.14 25 / 0.1); }
+.db-wrap .db-status .db-checklist li.violation .db-check-icon { border: none; background: var(--miss); color: #fff; }
+
+/* ── Identity banner: the legend's art, blurred, behind the slots ── */
+.db-wrap .db-panel-identity { position: relative; isolation: isolate; overflow: hidden; padding: 14px; }
+.db-wrap .db-panel-identity.has-art::before { content: ""; position: absolute; inset: -40px; z-index: -2; background: var(--hero) center 20% / cover no-repeat; filter: blur(28px) saturate(1.4); opacity: 0.5; }
+.db-wrap .db-panel-identity.has-art::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, color-mix(in oklch, var(--bg-1) 50%, transparent), var(--bg-1) 88%); }
+.db-wrap .db-panel-identity .db-mini-img { width: 92px; border-radius: 8px; box-shadow: 0 8px 20px -6px oklch(0 0 0 / 0.7); }
+.db-wrap .db-panel-identity .db-mini-name { font-size: 14.5px; line-height: 1.3; }
+.db-wrap .db-panel-identity .db-legend-domains { flex-wrap: wrap; }
+.db-wrap .db-panel-identity .db-domain-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; border: 1px solid currentColor; background: color-mix(in oklch, currentColor 12%, transparent); font-size: 10.5px; }
+.db-wrap .db-panel-identity .db-identity-label { color: var(--text-1); }
+.db-wrap .db-panel-identity .db-identity-empty { background: color-mix(in oklch, var(--bg-2) 60%, transparent); }
+
+/* ── Deck panel sections: calmer headers ── */
+.db-wrap .db-line-group { box-shadow: var(--shadow-1); }
+.db-wrap .db-section-toggle { padding: 9px 14px; background: var(--bg-2); border-left: none; font-size: 12.5px; }
+.db-wrap .db-section-toggle .db-section-count { font-size: 12px; color: var(--text-2); }
+
+/* Compact cost curve inside the Main Deck section */
+.db-wrap .db-panel-curve { display: flex; align-items: stretch; gap: 16px; padding: 10px 14px 8px; border-bottom: 1px solid var(--border-0); }
+.db-wrap .db-panel-curve-label { display: flex; flex-direction: column; justify-content: center; min-width: 54px; }
+.db-wrap .db-panel-curve-label small { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.db-wrap .db-panel-curve-label b { font-family: var(--font-mono); font-size: 20px; line-height: 1.15; color: var(--text-0); }
+.db-wrap .db-panel-curve-bars { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; height: 64px; }
+.db-wrap .db-panel-curve-col { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.db-wrap .db-panel-curve-n { height: 12px; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-2); }
+.db-wrap .db-panel-curve-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+.db-wrap .db-panel-curve-track > span { width: 100%; min-height: 2px; border-radius: 3px 3px 1px 1px; background: linear-gradient(180deg, var(--accent), color-mix(in oklch, var(--accent-2) 55%, transparent)); }
+.db-wrap .db-panel-curve-x { font-family: var(--font-mono); font-size: 9.5px; color: var(--text-3); }
+.db-wrap .db-panel-curve-types { display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.db-wrap .db-panel-curve-types b { display: inline-block; min-width: 18px; margin-right: 5px; font-family: var(--font-mono); color: var(--text-0); text-align: right; }
+
+/* Deck copy tiles: a quiet "need" marker instead of a label bar */
+.db-wrap .db-mini-grid { gap: 5px; padding: 10px; }
+.db-wrap .db-mini-tile-art { border-radius: 5px; transition: transform 0.1s ease; }
+.db-wrap .db-mini-tile:hover .db-mini-tile-art { transform: translateY(-1px); }
+.db-wrap .db-mini-need { height: 3px; padding: 0; font-size: 0; background: var(--warn); opacity: 0.9; }
+.db-wrap .db-mini-tile.short .db-mini-tile-art { border-color: var(--border-0); }
+
+/* Rune rows */
+.db-wrap .db-rune-deck { gap: 8px; }
+.db-wrap .db-rune-row { padding: 6px 8px 6px 6px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--border-0); justify-content: flex-start; }
+.db-wrap .db-rune-row .stepper { margin-left: auto; }
+/* Rune art thumbnail, with the art-picker badge on its corner */
+.db-wrap .db-rune-thumb { position: relative; flex-shrink: 0; }
+.db-wrap .db-rune-img { display: grid; place-items: center; width: 40px; aspect-ratio: 5 / 7; padding: 0; overflow: hidden; border-radius: 5px; background: var(--bg-3); border: 1px solid var(--border-1); box-shadow: 0 3px 10px -4px oklch(0 0 0 / 0.7); }
+.db-wrap .db-rune-img img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.db-wrap .db-rune-img:hover { border-color: var(--accent-line); }
+.db-wrap .db-art.rune { right: -8px; bottom: -6px; }
+.db-wrap .db-art.rune .db-art-btn { width: 22px; height: 22px; font-size: 12px; }
+.db-wrap .db-rune-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: 6px; }
+.db-wrap .db-rune-art-label { font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Export: a button row */
+.db-wrap .db-panel-export { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0 6px; }
+.db-wrap .db-panel-export .btn { flex: 1 1 140px; width: auto; height: 36px; }
+.db-wrap .db-export-opt { flex-basis: 100%; }
+
+/* ── Drag and drop ── */
+.db-wrap .db-mini-tile[draggable="true"], .db-wrap .db-lib-tile[draggable="true"] { cursor: grab; }
+.db-wrap .db-mini-tile.dragging { opacity: 0.35; }
+.db-wrap.is-dragging .db-mini-controls { display: none !important; }
+.db-wrap.is-dragging .db-lib-art { transform: none !important; }
+/* Every zone that could take the card gets a dashed outline; the one under
+   the pointer lights up and names itself. */
+.db-wrap .db-line-group.db-drop { position: relative; transition: box-shadow 0.12s ease, border-color 0.12s ease; }
+.db-wrap .db-line-group.db-drop.ok { border-color: var(--accent-line); border-style: dashed; }
+.db-wrap .db-line-group.db-drop.no { opacity: 0.55; }
+.db-wrap .db-line-group.db-drop.origin { border-style: solid; border-color: var(--border-0); }
+.db-wrap .db-line-group.db-drop.ok.over:not(.origin) { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), 0 10px 28px -10px var(--accent-glow); background: color-mix(in oklch, var(--accent) 7%, var(--bg-1)); }
+.db-wrap .db-line-group.db-drop.ok.over:not(.origin)::after {
+  content: "Drop to add to " attr(data-drop-label); position: absolute; right: 12px; bottom: 10px; z-index: 5;
+  padding: 4px 10px; border-radius: 99px; background: var(--accent); color: var(--on-accent);
+  font-size: 11px; font-weight: 700; pointer-events: none; box-shadow: 0 4px 12px oklch(0 0 0 / 0.5);
+}
+.db-wrap.drag-from-deck .db-line-group.db-drop.ok.over:not(.origin)::after { content: "Drop to move to " attr(data-drop-label); }
+/* Dragging a deck card: everything outside the zones means "remove". */
+.db-wrap.drag-from-deck .db-library { position: relative; }
+.db-wrap.drag-from-deck .db-library::after {
+  content: ""; position: absolute; inset: 0; z-index: 30;
+  border: 2px dashed oklch(0.62 0.14 25 / 0.7); border-radius: var(--radius-lg);
+  background: oklch(0.2 0.05 25 / 0.55); pointer-events: none;
+}
+/* The label rides in the middle of the viewport however tall the library is:
+   a zero-height sticky row (its negative margin cancels the column gap). */
+.db-wrap .db-remove-drop { position: sticky; top: 45vh; z-index: 50; height: 0; margin-bottom: -12px; display: flex; justify-content: center; pointer-events: none; }
+.db-wrap .db-remove-drop span {
+  translate: 0 -50%; padding: 12px 22px; border-radius: 99px; white-space: nowrap;
+  background: oklch(0.56 0.21 25); color: #fff; font-size: 15px; font-weight: 700;
+  box-shadow: 0 10px 30px oklch(0.4 0.15 25 / 0.55);
+}
+/* Hint bar while dragging */
+.db-wrap .db-drag-hint {
+  position: fixed; left: 50%; bottom: 22px; translate: -50% 0; z-index: 70;
+  padding: 9px 16px; border-radius: 99px; background: oklch(0.14 0.02 280 / 0.92); border: 1px solid var(--border-1);
+  color: var(--text-1); font-size: 12.5px; white-space: nowrap; box-shadow: 0 10px 30px oklch(0 0 0 / 0.55); pointer-events: none;
+}
+.db-wrap .db-drag-hint b { color: var(--text-0); }
+.db-wrap .db-drag-hint kbd { font-family: var(--font-mono); font-size: 11px; padding: 0 5px; border: 1px solid var(--border-1); border-bottom-width: 2px; border-radius: 4px; }
+
+/* Desktop toast (phones style it in mobile.css) */
+@media (min-width: 721px) {
+  .db-wrap .db-toast {
+    position: fixed; left: 50%; bottom: 74px; translate: -50% 0; z-index: 71;
+    padding: 9px 16px; border-radius: 99px; background: var(--accent); color: var(--on-accent);
+    font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 8px 22px oklch(0 0 0 / 0.45);
+    animation: db-toast-desktop 1.6s ease forwards; pointer-events: none;
+  }
+  @keyframes db-toast-desktop { 0% { opacity: 0; transform: translateY(8px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+}
+
+@media (max-width: 720px) {
+  /* Row 1: ← Decks + name · Row 2: Build/Details + actions */
+  .db-wrap .db-editor-head .db-name-input { flex: 1 1 calc(100% - 140px); min-width: 0; }
+  .db-wrap .db-editor-head .db-view-tabs { flex: 1 1 auto; }
+  .db-wrap .db-editor-head .db-view-tabs button { flex: 1; }
+  .db-wrap .db-editor-head .db-head-actions { width: auto; flex: 0 0 auto; }
+  .db-wrap .db-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-wrap .db-panel-curve { flex-wrap: wrap; }
+  .db-wrap .db-panel-curve-types { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; flex-basis: 100%; }
+}
+
+/* ── Deck gallery (landing) ── */
+.db-gallery .db-gallery-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.db-gallery .db-gallery-card { position: relative; box-shadow: var(--shadow-1); transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease; }
+.db-gallery .db-gallery-card:hover { transform: translateY(-3px); background: var(--bg-1); border-color: var(--accent-line); box-shadow: 0 14px 30px -12px oklch(0 0 0 / 0.7), 0 0 0 1px var(--accent-line); }
+/* Crop to the art band of the legend card rather than the whole card */
+.db-gallery .db-gallery-art { aspect-ratio: 16 / 10; }
+.db-gallery .db-gallery-art img { object-position: center 18%; transform: scale(1.04); transition: transform 0.3s ease; }
+.db-gallery .db-gallery-card:hover .db-gallery-art img { transform: scale(1.09); }
+.db-gallery .db-gallery-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, color-mix(in oklch, var(--bg-1) 92%, transparent)); pointer-events: none; }
+.db-gallery .db-gallery-domains { position: absolute; left: 10px; bottom: 8px; z-index: 1; display: flex; gap: 5px; }
+.db-gallery .db-gallery-domain { height: 20px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 99px; font-size: 10.5px; font-weight: 600; color: var(--dc); background: color-mix(in oklch, var(--dc) 18%, oklch(0 0 0 / 0.65)); border: 1px solid color-mix(in oklch, var(--dc) 60%, transparent); }
+.db-gallery .db-gallery-info { gap: 4px; padding: 10px 12px 12px; }
+.db-gallery .db-gallery-name { font-size: 14px; }
+.db-gallery .db-gallery-progress { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.db-gallery .db-gallery-bar { flex: 1; height: 4px; overflow: hidden; border-radius: 99px; background: var(--bg-3); }
+.db-gallery .db-gallery-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.db-gallery .db-gallery-progress.ok .db-gallery-bar > span { background: var(--ok); }
+.db-gallery .db-gallery-progress.over .db-gallery-bar > span { background: var(--miss); }
+.db-gallery .db-gallery-n { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-2); }
+.db-gallery .db-gallery-progress.ok .db-gallery-n { color: var(--ok); }
+.db-gallery .db-gallery-date { font-size: 10.5px; color: var(--text-3); }
+/* "New deck" tile at the end of the grid */
+.db-gallery .db-gallery-new { min-height: 220px; align-items: center; justify-content: center; gap: 8px; background: transparent; border: 1px dashed var(--border-1); color: var(--text-2); font-size: 13px; font-weight: 600; box-shadow: none; }
+.db-gallery .db-gallery-new:hover { color: var(--text-0); background: var(--accent-soft); border-style: solid; }
+.db-gallery .db-gallery-new-plus { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); font-size: 24px; font-weight: 400; box-shadow: 0 6px 20px -6px var(--accent-glow); }
+
+@media (prefers-reduced-motion: reduce) {
+  .db-wrap .db-lib-art, .db-wrap .db-mini-tile-art, .db-wrap .db-meter-track > span,
+  .db-gallery .db-gallery-card, .db-gallery .db-gallery-art img { transition: none; }
+  .db-wrap .db-lib-art:hover:not(:disabled), .db-wrap .db-mini-tile:hover .db-mini-tile-art,
+  .db-gallery .db-gallery-card:hover, .db-gallery .db-gallery-card:hover .db-gallery-art img { transform: none; }
+}

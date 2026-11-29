@@ -187,6 +187,11 @@
   .db-lib-chip { flex-shrink: 0; height: 32px; }
   .db-lib-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .db-lib-add { opacity: 1; width: 26px; height: 26px; }
+  .db-lib-minus { opacity: 1; width: 26px; height: 26px; }
+  .db-lib-filters { flex-direction: column; align-items: stretch; gap: 8px; }
+  .db-lib-chips-end { margin-left: 0; }
+  .db-lib-search { width: 100%; }
+  .db-lib-group select { height: 38px; }
   .db-deck-panel { position: static; max-height: none; overflow: visible; padding-right: 0; }
   .db-mini-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   .db-mini-controls { display: none !important; }

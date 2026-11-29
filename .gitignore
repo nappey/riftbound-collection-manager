@@ -36,3 +36,9 @@ app-stderr.txt
 
 # UI design mockups (not part of the app)
 /mockups/
+
+# GitHub Pages deck builder build output
+dist-web/
+
+# Assembled GitHub Pages site (CI)
+_site/

@@ -74,6 +74,13 @@ export function printingKey(card) {
 /** Short label for a printing's art: 'Alternate Art', 'Judge', 'Standard'… */
 export function printingLabel(card) {
   const suffix = card?.name?.match(VARIANT_SUFFIX);
+  // Runes are reprinted with new art in nearly every set (plus curated local
+  // art in utils/runeArt), so the set is what tells their printings apart.
+  if (card?.classification?.type === 'Rune') {
+    const set = SETS.find(s => s.id === card.set?.set_id);
+    const setName = set ? (set.fold ? set.short : set.label) : (card.set?.label ?? 'Rune');
+    return suffix ? `${setName} · ${suffix[1] === 'Alternate Art' ? 'Showcase' : suffix[1]}` : setName;
+  }
   if (suffix) return suffix[1];
   const setId = card?.set?.set_id;
   if (PROMO_FOLD_SETS.has(setId)) return PROMO_SHORT[setId] ?? 'Promo';
