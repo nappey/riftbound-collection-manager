@@ -4,10 +4,12 @@ import { groupWithAlts } from '../utils/cardGroups';
 // Browsable home for promo-set cards (Nexus Night, Judge, regional/launch
 // promos, "Metal" legends, etc.) — many of these don't match a base card by
 // name, so without this section they have nowhere to be tracked.
-const PROMO_SET_ORDER = ['OPP', 'JDG', 'PR', 'RWB'];
+const PROMO_SET_ORDER = ['OPP', 'JDG', 'PR', 'RWB', 'T1W', 'KDA', 'SGN', 'GRFT'];
 const PROMO_SET_LABELS = {
   OPP: 'Organized Play Promos', JDG: 'Judge Promos',
   PR: 'Promotional Cards', RWB: 'Worlds Bundle 2025',
+  T1W: 'T1 2025 Worlds Champion Bundles', KDA: 'K/DA Couture Collection',
+  SGN: 'Secret Garden', GRFT: 'Gift of the Rift Bundle',
 };
 
 export default function PromoBox({
@@ -48,7 +50,7 @@ export default function PromoBox({
           return (
             <div key={sid} className="rune-box-set">
               <div className="rune-box-set-label">
-                {PROMO_SET_LABELS[sid] ?? sid}
+                {PROMO_SET_LABELS[sid] ?? bySet[sid][0]?.set?.label ?? sid}
                 <span style={{ marginLeft: 8, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontWeight: 400 }}>
                   {owned}/{bySet[sid].length}
                 </span>

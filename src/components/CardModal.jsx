@@ -17,8 +17,9 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
 
   if (!card) return null;
 
-  // Runes with no image (or with art you added) take your own artwork.
-  const canSetArt = !!onUploadArt && card.classification?.type === 'Rune' && (!card.media?.image_url || card._customArt);
+  // Cards with no image — rune printings and promos TCGplayer has no photo of
+  // — or with art you added take your own artwork.
+  const canSetArt = !!onUploadArt && (!card.media?.image_url || card._customArt);
   async function onArtFile(e) {
     const file = e.target.files?.[0];
     e.target.value = '';

@@ -13,6 +13,11 @@ export const SETS = [
   { id: 'PR',  label: 'Promotional Cards',     short: 'Promo',    promo: true, fold: true },
   { id: 'JDG', label: 'Judge Promos',          short: 'Judge',    promo: true, fold: true },
   { id: 'RWB', label: 'Worlds Bundle 2025',    short: 'Worlds',   promo: true, fold: true },
+  // Bundles and collaborations, filled in from TCGplayer (see riftboundData.js).
+  { id: 'GRFT', label: 'Gift of the Rift Bundle',          short: 'Gift of the Rift', promo: true, fold: true },
+  { id: 'T1W',  label: 'T1 2025 Worlds Champion Bundles',  short: 'T1 Worlds',        promo: true, fold: true },
+  { id: 'KDA',  label: 'K/DA Couture Collection',          short: 'K/DA',             promo: true, fold: true },
+  { id: 'SGN',  label: 'Secret Garden',                    short: 'Secret Garden',    promo: true, fold: true },
 ];
 
 export const PROMO_FOLD_SETS = new Set(SETS.filter(s => s.fold).map(s => s.id));
@@ -66,6 +71,9 @@ const CHAMPION_COMMA = /^([^,]+),\s+/;
 
 /** Gameplay identity of a printing — its name minus any variant suffix. */
 export function printingKey(card) {
+  // Promo printings added from TCGplayer carry their base card's name, since
+  // their own ("…(Metal) (Prize Wall)") has suffixes VARIANT_SUFFIX doesn't know.
+  if (card?.metadata?.base_name) return card.metadata.base_name.toLowerCase();
   let name = (card?.name ?? '').replace(VARIANT_SUFFIX, '').trim();
   if (card?.classification?.supertype === 'Champion') name = name.replace(CHAMPION_COMMA, '$1 - ');
   return name.toLowerCase();
@@ -73,6 +81,7 @@ export function printingKey(card) {
 
 /** Short label for a printing's art: 'Alternate Art', 'Judge', 'Standard'… */
 export function printingLabel(card) {
+  if (card?.metadata?.printing_label) return card.metadata.printing_label;
   const suffix = card?.name?.match(VARIANT_SUFFIX);
   // Runes are reprinted with new art in nearly every set (plus curated local
   // art in utils/runeArt), so the set is what tells their printings apart.

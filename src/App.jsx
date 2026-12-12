@@ -520,8 +520,10 @@ function GameApp({ game, onSwitchGame }) {
     [allCards]
   );
 
+  // Everything from a promo set — runes included (Gift of the Rift is all
+  // runes), though they also stay in the Rune Box.
   const allPromoCards = useMemo(
-    () => allCards.filter(c => game.promoFoldSets.has(c.set?.set_id) && c.classification?.type !== 'Rune'),
+    () => allCards.filter(c => game.promoFoldSets.has(c.set?.set_id)),
     [allCards, game]
   );
 
@@ -577,7 +579,7 @@ function GameApp({ game, onSwitchGame }) {
     const runesOwned = allRunes.filter(c => (collection[c.id] ?? 0) + (foilCollection[c.id] ?? 0) > 0).length;
     m['runes'] = { total: allRunes.length, owned: runesOwned, pct: allRunes.length ? Math.round(runesOwned / allRunes.length * 100) : 0 };
     // Promos
-    const allPromos = allCards.filter(c => game.promoFoldSets.has(c.set?.set_id) && c.classification?.type !== 'Rune');
+    const allPromos = allCards.filter(c => game.promoFoldSets.has(c.set?.set_id));
     const promosOwned = allPromos.filter(c => (collection[c.id] ?? 0) + (foilCollection[c.id] ?? 0) > 0).length;
     m['promos'] = { total: allPromos.length, owned: promosOwned, pct: allPromos.length ? Math.round(promosOwned / allPromos.length * 100) : 0 };
     // Every set at once
