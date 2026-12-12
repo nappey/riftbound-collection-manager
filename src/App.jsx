@@ -30,6 +30,7 @@ import { getCached, setCached, loadStoredCards, storeCards, clearAllCached } fro
 import MerchantBtn from './components/MerchantBtn';
 import { completePrices } from './utils/analysis';
 import { remapKeys, remapDecks, remapMerchant } from './utils/remapIds';
+import { loadCustomArt, saveCustomArt, deleteCustomArt, imageFileToDataUrl, applyCustomArt } from './utils/customArt';
 import logoUrl from './assets/logo.png';
 import './App.css';
 import './pages.css';
@@ -274,7 +275,12 @@ function GameApp({ game, onSwitchGame }) {
   // Cards/prices already loaded this session (switching back to a game) seed
   // state directly so the UI is instant and no refetch runs.
   const cached = getCached(game.id);
-  const [allCards, setAllCards] = useState(() => cached?.cards ?? []);
+  const [loadedCards, setAllCards] = useState(() => cached?.cards ?? []);
+  // Your own art for cards without any (Rune Box / card details → Upload art),
+  // swapped into the cards themselves so every view and export picks it up.
+  const [customArt, setCustomArt] = useState({});
+  useEffect(() => { loadCustomArt().then(setCustomArt); }, []);
+  const allCards = useMemo(() => applyCustomArt(loadedCards, customArt), [loadedCards, customArt]);
   const [progress, setProgress] = useState(null); // { done, total } while cards load
   const [prices, setPrices] = useState(() => cached?.prices ?? {}); // already completed when cached
   const [pricesLoading, setPricesLoading] = useState(() => !cached?.prices);
@@ -296,6 +302,18 @@ function GameApp({ game, onSwitchGame }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [sort, setSort] = useState(DEFAULT_SORT);
   const [modalCard, setModalCard] = useState(null);
+  const uploadArt = useCallback(async (card, file) => {
+    const url = await imageFileToDataUrl(file);
+    await saveCustomArt(card.id, url);
+    setCustomArt((m) => ({ ...m, [card.id]: url }));
+    // The open card-details window holds its own copy of the card.
+    setModalCard((c) => (c?.id === card.id ? { ...c, media: { ...c.media, image_url: url }, _customArt: true } : c));
+  }, []);
+  const removeArt = useCallback(async (card) => {
+    await deleteCustomArt(card.id);
+    setCustomArt((m) => { const next = { ...m }; delete next[card.id]; return next; });
+    setModalCard((c) => (c?.id === card.id ? loadedCards.find((x) => x.id === card.id) ?? c : c));
+  }, [loadedCards]);
   const [tab, setTabState] = useState('collection');
   // Last page visited in each group, so clicking a group tab returns there.
   const [lastPage, setLastPage] = useState({});
@@ -971,6 +989,8 @@ function GameApp({ game, onSwitchGame }) {
                     onToggleLF={toggleLF}
                     onToggleUFT={toggleUFT}
                     onConsign={consign}
+                    onUploadArt={uploadArt}
+                    onRemoveArt={removeArt}
                   />
                 ) : currentSetId === 'promos' ? (
                   <PromoBox
@@ -1065,6 +1085,8 @@ function GameApp({ game, onSwitchGame }) {
         onClose={() => setModalCard(null)}
         onStartDeck={startDeckWithLegend}
         friendOwners={modalFriendOwners}
+        onUploadArt={uploadArt}
+        onRemoveArt={removeArt}
       />
 
       <UpdateToast />

@@ -66,7 +66,87 @@ export async function loadCardData({ tcgcsvBase, riotBase }, onProgress) {
     const tcg = await fetchTcgProducts(tcgcsvBase);
     promos = augmentCards(promos, tcg);
   } catch { /* tcgcsv unavailable — keep riftcodex's promo art */ }
-  return [...main, ...promos];
+  try {
+    return await addMissingRunes([...main, ...promos], tcgcsvBase);
+  } catch (e) {
+    console.warn('[runes] tcgcsv rune printings unavailable:', e?.message ?? e);
+    return [...main, ...promos];
+  }
+}
+
+// ── Rune printings from TCGplayer ──────────────────────────────
+
+// Riot's gallery lists only a few rune printings per set (Origins, Vendetta and
+// Radiance's base/showcase), and riftcodex adds just the Origins Nexus Night
+// promos — but every set reprints all six runes, often three or four ways
+// (standard, showcase, Nexus Night / organized-play promos, bundle exclusives).
+// TCGplayer lists all of them, so any rune product the data doesn't already
+// have (matched by TCGplayer product id) is added as a card. Printings with no
+// photo get no image, and the app lets you upload your own art for them.
+const DOMAIN_RE = /^(Fury|Calm|Mind|Body|Chaos|Order) Rune\b/;
+const extOf = (p, name) => p.extendedData?.find((e) => e.name === name)?.value ?? null;
+// tcgcsv names some groups after the product line: "Riftbound x K/DA: …".
+const groupLabel = (g) => (g.name ?? '').replace(/^Riftbound\s*(x\s*)?/i, '').replace(/\s+Promotional Cards$/i, ' Promos').trim() || g.abbreviation;
+
+function runeCardFromProduct(p, g) {
+  const domain = p.name.match(DOMAIN_RE)[1];
+  const number = String(extOf(p, 'Number') ?? '');
+  const rarity = extOf(p, 'Rarity') ?? 'Common';
+  const setId = String(g.abbreviation ?? g.groupId).toUpperCase();
+  const setLabel = groupLabel(g);
+  // "R02c" / "042b/298" → "c"; the letter is what tells a set's printings apart.
+  const letter = (number.split('/')[0].match(/\d([a-z])$/i)?.[1] ?? '').toLowerCase();
+  const kind = rarity === 'Common' ? 'Variant' : rarity;
+  const printingLabel = !letter ? setLabel
+    : letter === 'a' ? `${setLabel} · ${kind}`
+    : `${setLabel} · ${kind} ${letter.toUpperCase()}`;
+  const hasImage = (p.imageCount ?? 1) > 0 && !!p.imageUrl;
+  const name = `${domain} Rune`;
+  return {
+    id: `rune-tcg-${p.productId}`,
+    name,
+    riftbound_id: `${setId.toLowerCase()}-${number.toLowerCase().replace('/', '-')}`,
+    tcgplayer_id: String(p.productId),
+    collector_number: parseInt(number.replace(/^\D+/, ''), 10) || null,
+    collector_label: number,
+    attributes: {},
+    classification: { type: 'Rune', supertype: null, rarity, domain: [domain] },
+    text: { rich: '', plain: '', flavour: '' },
+    set: { set_id: setId, label: setLabel },
+    media: {
+      image_url: hasImage ? `https://tcgplayer-cdn.tcgplayer.com/product/${p.productId}_in_1000x1000.jpg` : null,
+      fallback_image_url: hasImage ? p.imageUrl.replace(/_\d+w\.(jpg|png|webp)$/i, '_400w.$1') : null,
+      artist: '',
+      accessibility_text: '',
+    },
+    tags: [],
+    orientation: 'portrait',
+    metadata: { clean_name: name, alternate_art: !!letter, printing_label: printingLabel, synthetic: true },
+    _source: 'tcgcsv',
+  };
+}
+
+export async function addMissingRunes(cards, tcgcsvBase) {
+  const have = new Set(cards.map((c) => (c.tcgplayer_id ? String(c.tcgplayer_id) : null)).filter(Boolean));
+  const groups = await fetch(`${tcgcsvBase}/groups`).then((r) => {
+    if (!r.ok) throw new Error(`groups ${r.status}`);
+    return r.json();
+  });
+  const lists = await Promise.all((groups.results ?? []).map((g) =>
+    fetch(`${tcgcsvBase}/${g.groupId}/products`)
+      .then((r) => (r.ok ? r.json() : { results: [] }))
+      .then((d) => [g, d.results ?? []])
+      .catch(() => [g, []])));
+  const added = [];
+  for (const [g, products] of lists) {
+    for (const p of products) {
+      if (!DOMAIN_RE.test(p.name ?? '') || extOf(p, 'Card Type') !== 'Rune') continue;
+      if (have.has(String(p.productId))) continue;
+      have.add(String(p.productId));
+      added.push(runeCardFromProduct(p, g));
+    }
+  }
+  return added.length ? [...cards, ...added] : cards;
 }
 
 // ── Prices (tcgcsv groups → /prices) ───────────────────────────

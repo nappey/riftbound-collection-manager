@@ -77,6 +77,9 @@ export function printingLabel(card) {
   // Runes are reprinted with new art in nearly every set (plus curated local
   // art in utils/runeArt), so the set is what tells their printings apart.
   if (card?.classification?.type === 'Rune') {
+    if (card.metadata?.printing_label) return card.metadata.printing_label;
+    // riftcodex's OPP runes are the Origins Nexus Night promos (TCGplayer: 042b/298…).
+    if (card.set?.set_id === 'OPP') return 'Origins · Nexus Night';
     const set = SETS.find(s => s.id === card.set?.set_id);
     const setName = set ? (set.fold ? set.short : set.label) : (card.set?.label ?? 'Rune');
     return suffix ? `${setName} · ${suffix[1] === 'Alternate Art' ? 'Showcase' : suffix[1]}` : setName;
@@ -88,9 +91,13 @@ export function printingLabel(card) {
 }
 
 // Canonical printing sorts first: a plain name beats a variant suffix, a base
-// set beats a promo reprint, and a printing with art beats one without.
+// set beats a promo reprint, and a printing with art beats one without. Ties
+// go to the earliest set, so a card reprinted under the same plain name (every
+// rune is) keeps a stable canonical printing — decks key their art choice to it.
+const SET_INDEX = Object.fromEntries(SETS.map((s, i) => [s.id, i]));
 export function printingRank(card) {
-  return (VARIANT_SUFFIX.test(card.name ?? '') ? 4 : 0)
+  return (VARIANT_SUFFIX.test(card.name ?? '') || (card.metadata?.synthetic && card.metadata?.alternate_art) ? 4 : 0)
     + (PROMO_FOLD_SETS.has(card.set?.set_id) ? 2 : 0)
-    + (card.media?.image_url ? 0 : 1);
+    + (card.media?.image_url ? 0 : 1)
+    + (SET_INDEX[card.set?.set_id] ?? 99) / 1000;
 }

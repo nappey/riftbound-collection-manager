@@ -1,13 +1,18 @@
+import { useRef, useState } from 'react';
 import CardItem from './CardItem';
+import { printingLabel, SETS } from '../games/riftboundRules';
 
-// Short label shown on each rune printing so the different arts are obvious.
-const PRINTING_SHORT = {
-  OPP: 'OP Promo', OPR: 'OP Promo', OGN: 'Origins', OGS: 'Proving Grounds', SFD: 'Spiritforged',
-  UNL: 'Unleashed', PR: 'Promo', JDG: 'Judge', RWB: 'Worlds',
-};
-function printingLabel(card) {
-  if (card.metadata?.alternate_art) return 'Showcase';
-  return PRINTING_SHORT[card.set?.set_id] ?? card.set?.set_id ?? '';
+// Each rune printing is labelled by riftboundRules.printingLabel: the set, plus
+// Showcase / Promo / Nexus Night and the printing letter where a set has
+// several ("Unleashed · Promo C").
+
+// Release order for a rune's printings: Origins, its Nexus Night promos, then
+// later sets; sets the app doesn't know (bundles) go last.
+const SET_ORDER = ['OGN', 'OPP', ...SETS.map(s => s.id).filter(id => id !== 'OGN' && id !== 'OPP')];
+function printingRank(card) {
+  const i = SET_ORDER.indexOf(card.set?.set_id);
+  const letter = (String(card.collector_label ?? card.riftbound_id ?? '').match(/\d([a-z])(?:\/|-|$)/i)?.[1] ?? '').toLowerCase();
+  return (i === -1 ? 99 : i) * 10 + (letter ? letter.charCodeAt(0) - 96 : 0);
 }
 
 // Base rune name with any "(Alternate Art)" suffix stripped, so all printings
@@ -20,8 +25,6 @@ function baseRuneName(card) {
     .trim();
 }
 
-const PRINT_RANK = { common: 0, uncommon: 1, rare: 2, showcase: 3, epic: 3, promo: 4 };
-
 function groupRunes(cards) {
   const byBase = {};
   for (const c of cards) {
@@ -30,9 +33,7 @@ function groupRunes(cards) {
   }
   return Object.values(byBase)
     .map((group) => {
-      group.sort((a, b) =>
-        (PRINT_RANK[a.classification?.rarity?.toLowerCase()] ?? 0) -
-        (PRINT_RANK[b.classification?.rarity?.toLowerCase()] ?? 0));
+      group.sort((a, b) => printingRank(a) - printingRank(b) || a.id.localeCompare(b.id));
       const name = group[0].name.replace(/\s*\(Alternate Art\)\s*/i, '').trim();
       return { name, cards: group };
     })
@@ -42,8 +43,31 @@ function groupRunes(cards) {
 export default function RuneBox({
   allRuneCards, collection, foilCollection, prices, pricesLoading,
   onAdjust, onAdjustFoil, onOpenModal, lookingFor = {}, upForTrade = {}, onToggleLF, onToggleUFT, onConsign,
+  onUploadArt, onRemoveArt,
 }) {
+  // One hidden file input serves every card; `target` is the card it's for.
+  const fileRef = useRef(null);
+  const target = useRef(null);
+  const [busy, setBusy] = useState(null);   // card id being saved
+  const [error, setError] = useState('');
   if (!allRuneCards.length) return null;
+
+  function pickArt(card) {
+    target.current = card;
+    setError('');
+    fileRef.current?.click();
+  }
+  async function onFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const card = target.current;
+    if (!file || !card) return;
+    setBusy(card.id);
+    try { await onUploadArt(card, file); }
+    catch (err) { setError(err?.message ?? String(err)); }
+    finally { setBusy(null); }
+  }
+  const missingArt = allRuneCards.filter(c => !c.media?.image_url).length;
 
   const groups = groupRunes(allRuneCards);
 
@@ -61,8 +85,13 @@ export default function RuneBox({
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>
           {ownedCount} / {allRuneCards.length} arts
           {setValue != null && setValue > 0 && <> · ${setValue.toFixed(2)}</>}
+          {onUploadArt && missingArt > 0 && <> · {missingArt} without art</>}
         </span>
       </div>
+      {onUploadArt && (
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+      )}
+      {error && <div className="rune-art-error" role="alert">{error}</div>}
       <div className="rune-box-body">
         {groups.map(({ name, cards }) => {
           const owned = cards.filter(c => (collection[c.id] ?? 0) + (foilCollection[c.id] ?? 0) > 0).length;
@@ -74,8 +103,8 @@ export default function RuneBox({
               </div>
               <div className="card-grid">
                 {cards.map(card => (
+                  <div key={card.id} className="rune-cell">
                   <CardItem
-                    key={card.id}
                     card={card}
                     printingLabel={printingLabel(card)}
                     count={collection[card.id] ?? 0}
@@ -91,6 +120,21 @@ export default function RuneBox({
                     onToggleUFT={onToggleUFT}
                     onConsign={onConsign}
                   />
+                  {onUploadArt && !card.media?.image_url && (
+                    <button className="rune-art-upload" onClick={() => pickArt(card)} disabled={busy === card.id}>
+                      <span className="rune-art-upload-icon" aria-hidden="true">＋</span>
+                      {busy === card.id ? 'Saving…' : 'Upload art'}
+                      <small>No image for this printing</small>
+                    </button>
+                  )}
+                  {onUploadArt && card._customArt && (
+                    <span className="rune-art-custom">
+                      <span>Custom art</span>
+                      <button onClick={() => pickArt(card)} title="Replace your art" aria-label="Replace your art">✎</button>
+                      <button onClick={() => onRemoveArt?.(card)} title="Remove your art" aria-label="Remove your art">✕</button>
+                    </span>
+                  )}
+                  </div>
                 ))}
               </div>
             </div>

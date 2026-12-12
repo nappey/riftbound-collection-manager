@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../games/GameContext';
 
-export default function CardModal({ card, price, pricesLoading, onClose, onStartDeck, friendOwners = [] }) {
+export default function CardModal({ card, price, pricesLoading, onClose, onStartDeck, friendOwners = [], onUploadArt, onRemoveArt }) {
   const game = useGame();
+  const fileRef = useRef(null);
+  const [artBusy, setArtBusy] = useState(false);
+  const [artError, setArtError] = useState('');
   const RARITY_CLASS = game.rarityClass;
   const { Component: CardText, split } = game.text;
   useEffect(() => {
@@ -13,6 +16,19 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
   }, [card, onClose]);
 
   if (!card) return null;
+
+  // Runes with no image (or with art you added) take your own artwork.
+  const canSetArt = !!onUploadArt && card.classification?.type === 'Rune' && (!card.media?.image_url || card._customArt);
+  async function onArtFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setArtBusy(true);
+    setArtError('');
+    try { await onUploadArt(card, file); }
+    catch (err) { setArtError(err?.message ?? String(err)); }
+    finally { setArtBusy(false); }
+  }
 
   const imgSrc = card.media?.image_url ?? null;
   const rarity = (card.classification?.rarity ?? '').toLowerCase();
@@ -62,6 +78,22 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
             <button className="btn primary modal-start-deck" onClick={() => onStartDeck(card)}>
               + Start a new deck with this Legend
             </button>
+          )}
+
+          {canSetArt && (
+            <div className="modal-art-actions">
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={onArtFile} />
+              <button className="btn primary" onClick={() => fileRef.current?.click()} disabled={artBusy}>
+                {artBusy ? 'Saving…' : card._customArt ? 'Replace your art' : 'Upload your own art'}
+              </button>
+              {card._customArt && (
+                <button className="btn ghost danger" onClick={() => onRemoveArt?.(card)} disabled={artBusy}>Remove your art</button>
+              )}
+              <span className="modal-art-note">
+                {card._customArt ? 'Saved on this device.' : 'There’s no image for this printing yet — add one and it shows everywhere, exports included.'}
+              </span>
+              {artError && <span className="modal-art-error" role="alert">{artError}</span>}
+            </div>
           )}
 
           <div className="modal-stats">

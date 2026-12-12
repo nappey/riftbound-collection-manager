@@ -79,11 +79,16 @@ export function augmentRunes(cards) {
     return url ? { ...card, media: { ...card.media, image_url: url } } : card;
   });
 
+  // A curated printing that's already in the data (the loader adds every rune
+  // printing TCGplayer lists) just gets the local art; otherwise it's added.
+  const byTcgId = new Map(out.map((c, i) => [c.tcgplayer_id ? String(c.tcgplayer_id) : null, i]));
   for (const e of RUNES) {
     for (const { printing, setId } of SYNTH) {
       const url = RUNE_IMG[`${e.el}-${printing}`];
       if (!url) continue; // only show printings whose art has been provided
-      out.push(synthRune(e, printing, setId, url));
+      const at = byTcgId.get(e.pids[printing] ?? '');
+      if (at != null) out[at] = { ...out[at], media: { ...out[at].media, image_url: url } };
+      else out.push(synthRune(e, printing, setId, url));
     }
   }
   return out;
