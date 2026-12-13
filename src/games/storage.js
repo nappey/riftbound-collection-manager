@@ -15,6 +15,8 @@ export const DISCORD_LINK_KEY = 'card-manager-discord-link';
 export const entryProgressKey = (gameId) => `card-manager-entry-progress:${gameId}`;
 // Set Entry: step-through or grid view, per device.
 export const ENTRY_VIEW_KEY = 'card-manager-entry-view';
+// Deck builder: Classic or Workspace layout, per device.
+export const DECK_LAYOUT_KEY = 'card-manager-deck-layout';
 
 export function storageKeys(gameId) {
   const p = gameId; // 'riftbound' → the legacy keys below, byte-for-byte

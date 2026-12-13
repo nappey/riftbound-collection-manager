@@ -8,6 +8,7 @@ import ImportButton from '../components/ImportButton';
 import { timeAgo } from '../sync/timeAgo';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
 import { ThemeSigil, ThemeShapes } from '../components/ThemeBackdrop';
+import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
 
 
 const STATUS_LABEL = {
@@ -282,6 +283,34 @@ function CardLibrarySection({ cardCount, onReload }) {
   );
 }
 
+// Deck builder layout (Classic / Workspace), per device. The builder's
+// header has the same switch.
+function DeckLayoutSection() {
+  const [layout, setLayout] = useState(loadDeckLayout);
+  return (
+    <fieldset className="deck-layout-options">
+      <legend className="settings-note">Choose how the deck builder is laid out. You can also switch from the builder's header.</legend>
+      {DECK_LAYOUTS.map((l) => (
+        <label key={l.id} className={`deck-layout-option${layout === l.id ? ' active' : ''}`}>
+          <input
+            type="radio"
+            name="deck-layout"
+            value={l.id}
+            checked={layout === l.id}
+            onChange={() => { setLayout(l.id); saveDeckLayout(l.id); }}
+          />
+          <span className={`deck-layout-preview ${l.id}`} aria-hidden="true">
+            {l.id === 'classic'
+              ? <><i className="g" /><i className="g" /><i className="g" /><i className="g" /><i className="p" /></>
+              : <><i className="f" /><i className="g" /><i className="g" /><i className="l" /></>}
+          </span>
+          <span className="deck-layout-text"><b>{l.name}</b><span>{l.blurb}</span></span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export default function Settings({ allCards, collection, foilCollection, onImport, onReloadCards }) {
   const [version, setVersion] = useState(null);
   useEffect(() => {
@@ -299,6 +328,11 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
           anyone officially involved in producing or managing Riot Games properties. Riot Games and all
           associated properties are trademarks or registered trademarks of Riot Games, Inc.
         </p>
+      </section>
+
+      <section className="settings-card">
+        <h2>Deck builder</h2>
+        <DeckLayoutSection />
       </section>
 
       <section className="settings-card">

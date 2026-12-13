@@ -6,6 +6,7 @@ import { buildNameMap, deckFromImport } from '../utils/parseDeckList';
 import { indexPrintings, printingLabel } from '../utils/printings';
 import { useGame } from '../games/GameContext';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
 import './deckBuilder.css';
 
 // Deck shape (v2):
@@ -182,6 +183,24 @@ export default function DeckBuilder({
     try { localStorage.setItem('db-lib-group', g); } catch { /* per-viewer convenience only */ }
   };
   const libSearchRef = useRef(null);
+  // Layout: 'classic' (card grid + chip filters + deck as images) or
+  // 'workspace' (filter sidebar + card pool + compact deck list). Same deck
+  // logic either way; per device, also settable in Settings.
+  const [layout, setLayout] = useState(loadDeckLayout);
+  const ws = layout === 'workspace';
+  const chooseLayout = (id) => {
+    setLayout(id); saveDeckLayout(id); setArtPicker(null);
+    // Workspace-only filters have no controls in Classic, so don't carry them over.
+    setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
+  };
+  // Workspace filters: hidden domains / types (checkboxes), owned-only.
+  const [libDomainsOff, setLibDomainsOff] = useState([]);
+  const [libTypesOff, setLibTypesOff] = useState([]);
+  const [libOwnedOnly, setLibOwnedOnly] = useState(false);
+  const [libView, setLibView] = useState('grid');   // workspace pool: 'grid' | 'list'
+  const [deckView, setDeckView] = useState('list'); // workspace deck: 'list' | 'visual'
+  const [facetsOpen, setFacetsOpen] = useState(false); // phones: filters folded away
+  const toggleIn = (setter, v) => setter(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v]);
   // Drag and drop. `drag` describes the card in flight:
   //   { from: 'library', cardId }          — adds a copy to the zone it's dropped on
   //   { from: 'main'|'sideboard'|'bench', cardId } — moves a copy between zones,
@@ -768,6 +787,12 @@ export default function DeckBuilder({
           if (libDomain === NEUTRAL ? f.length : !f.includes(libDomain)) return false;
         }
         if (libCost != null && costBucket(c) !== libCost) return false;
+        if (libDomainsOff.length) {
+          const f = factionsOf(c);
+          if (f.length ? f.every(d => libDomainsOff.includes(d)) : libDomainsOff.includes(NEUTRAL)) return false;
+        }
+        if (libTypesOff.length && libTypesOff.includes(typeOf(c))) return false;
+        if (libOwnedOnly && ownership && ownedTotal(c, collection, foilCollection) <= 0) return false;
         return true;
       })
       .sort((a, b) =>
@@ -794,13 +819,20 @@ export default function DeckBuilder({
     for (const r of libPool) { const b = costBucket(r.card); if (b != null) n[b] += 1; }
     return n;
   })();
-  const libChipsOn = !!(libType || libDomain || libCost != null);
-  const clearLibChips = () => { setLibType(''); setLibDomain(''); setLibCost(null); };
+  const libChipsOn = !!(libType || libDomain || libCost != null || libDomainsOff.length || libTypesOff.length || libOwnedOnly);
+  const clearLibChips = () => {
+    setLibType(''); setLibDomain(''); setLibCost(null);
+    setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
+  };
+  // Workspace facet counts, over the pool before any facet is applied.
+  const libDomainCount = (dm) => libPool.filter(r => (dm === NEUTRAL ? !factionsOf(r.card).length : factionsOf(r.card).includes(dm))).length;
+  const libTypeCount = (t) => libPool.filter(r => R.typeOf(r.card) === t).length;
 
   // Clear the library filter/type — called when the step flips (legend
   // set/removed) or the active deck changes, so a stale filter doesn't linger.
   const resetLibFilters = useCallback(() => {
     setLibFilter(''); setLibType(''); setLibDomain(''); setLibCost(null); setLibShowAll(false); setLibBrowseIdentity(false);
+    setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
     setLibPickChampion(false); setChampSkipped(false); setLibPickBonus(false); setLibSection('main');
   }, []);
 
@@ -879,6 +911,7 @@ export default function DeckBuilder({
   // once the identity is complete.
   function goStep(id) {
     setLibFilter(''); setLibType(''); setLibDomain(''); setLibCost(null);
+    setLibDomainsOff([]); setLibTypesOff([]);
     setLibBrowseIdentity(id === 'identity');
     setLibPickChampion(id === 'champion');
     setLibPickBonus(id === 'bonus');
@@ -1236,8 +1269,9 @@ export default function DeckBuilder({
     );
   }
 
-  // A library grid tile — click to add the card to the deck.
-  function renderLibTile({ card, flagged }) {
+  // What a library card does in the current step, shared by the grid tile and
+  // the workspace list row: in-deck count, cap, click action, label.
+  function libCardInfo(card) {
     const isLegend = card.classification?.type === 'Legend';
     // Bonus-legend picking: a tile toggles the pick; one is blocked once the
     // picks are full or its name is already taken.
@@ -1250,9 +1284,6 @@ export default function DeckBuilder({
     const bfFull = bfStage && inDeck === 0 && (analysis?.battlefieldCount ?? 0) >= R.battlefieldTarget;
     const atCap = bonusStage ? bonusBlocked
       : bfFull || (!champStage && (inDeck >= deckCap(card) || (isLegend && multi && inDeck === 0 && identityComplete)));
-    const kind = R.typeOf(card);
-    const cost = card.attributes?.energy;
-    const factions = factionsOf(card);
     // Copies that live in the main deck can be taken back out from the tile.
     const inMain = !isLegend && !champStage && !bonusStage ? (active.main[card.id] ?? 0) : 0;
     const onClick = () => {
@@ -1264,6 +1295,24 @@ export default function DeckBuilder({
     // Cards (not legends/champion picks) can be dragged into any zone — even
     // one whose copy limit the main deck has reached, e.g. a 4th copy to bench.
     const libDraggable = canDrag && (libStage === 'cards' || bfStage);
+    const title = champStage ? `Choose ${card.name} as your champion`
+      : bonusStage ? (bonusPicked ? `Remove ${card.name} from ${BL.label}`
+        : bonusBlocked ? `${card.name} — ${(bonusCards ?? []).length >= BL.count ? `${BL.count} already chosen` : 'name already chosen'}`
+        : `Add ${card.name} to ${BL.label}`)
+      : atCap ? `${card.name} — at max (${deckCap(card)})${inMain ? ' · right-click to remove one' : ''}`
+      : `Add ${card.name}${inMain ? ' · right-click to remove one' : ''}`;
+    const actionLabel = champStage ? (active.championId === card.id ? 'Chosen' : 'Choose')
+      : bonusStage ? (bonusPicked ? 'Remove' : 'Pick')
+      : isLegend ? (inDeck ? 'Chosen' : 'Choose') : 'Add';
+    return { isLegend, bonusPicked, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel };
+  }
+
+  // A library grid tile — click to add the card to the deck.
+  function renderLibTile({ card, flagged }) {
+    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title } = libCardInfo(card);
+    const kind = R.typeOf(card);
+    const cost = card.attributes?.energy;
+    const factions = factionsOf(card);
     return (
       <div
         key={card.id}
@@ -1278,12 +1327,7 @@ export default function DeckBuilder({
           className="db-lib-art"
           onClick={onClick}
           disabled={atCap}
-          title={champStage ? `Choose ${card.name} as your champion`
-            : bonusStage ? (bonusPicked ? `Remove ${card.name} from ${BL.label}`
-              : bonusBlocked ? `${card.name} — ${(bonusCards ?? []).length >= BL.count ? `${BL.count} already chosen` : 'name already chosen'}`
-              : `Add ${card.name} to ${BL.label}`)
-            : atCap ? `${card.name} — at max (${deckCap(card)})${inMain ? ' · right-click to remove one' : ''}`
-            : `Add ${card.name}${inMain ? ' · right-click to remove one' : ''}`}
+          title={title}
         >
           {card.media?.image_url
             ? <img src={card.media.image_url} alt={card.name} loading="lazy" />
@@ -1311,6 +1355,470 @@ export default function DeckBuilder({
           {kind}
           {factions.length > 0 && <span className="db-lib-meta-dom">{factions.join(' / ')}</span>}
         </span>
+      </div>
+    );
+  }
+
+  // Library results with a heading wherever a new group starts.
+  function renderGrouped(results, renderItem, headClass = 'db-lib-set') {
+    return results.flatMap((r, i) => {
+      const key = group.key(r.card);
+      const item = renderItem(r);
+      if (i > 0 && group.key(results[i - 1].card) === key) return [item];
+      let n = 0;
+      for (let j = i; j < results.length && group.key(results[j].card) === key; j++) n++;
+      return [
+        <div key={`grp-${key}`} className={headClass}>
+          <span>{group.title(r.card)}</span><span className="db-lib-set-n">{n}</span>
+        </div>,
+        item,
+      ];
+    });
+  }
+
+  // Workspace: a library card as a list row.
+  function renderLibRow({ card, flagged }) {
+    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel } = libCardInfo(card);
+    const cost = card.attributes?.energy;
+    const factions = factionsOf(card);
+    const color = factions[0] ? `var(--d-${factionKey(factions[0])})` : 'var(--text-3)';
+    return (
+      <div
+        key={card.id}
+        className={`ws-lib-row${inDeck > 0 ? ' in-deck' : ''}${atCap ? ' at-cap' : ''}${flagged ? ' flagged' : ''}`}
+        onContextMenu={inMain ? (e) => { e.preventDefault(); removeOne(); } : undefined}
+        draggable={libDraggable}
+        onDragStart={libDraggable ? (e) => startDrag(e, { from: 'library', cardId: card.id }) : undefined}
+        onDragEnd={libDraggable ? endDrag : undefined}
+      >
+        <span className="ws-cost" style={{ '--dc': color }}>{cost ?? '–'}</span>
+        <button className="ws-lib-row-name" onClick={() => onOpenModal?.(card)} title="View details">
+          {card.media?.image_url && <img src={card.media.image_url} alt="" loading="lazy" />}
+          <span>{card.name}</span>
+        </button>
+        <span className="ws-lib-row-type">{R.typeOf(card)}</span>
+        <span className="ws-lib-row-dom">{factions.join(' / ') || NEUTRAL}</span>
+        <span className="ws-lib-row-qty">{inDeck > 0 ? (isLegend || bonusStage ? '✓' : `×${inDeck}`) : ''}</span>
+        <button className="btn ws-lib-row-add" onClick={onClick} disabled={atCap} title={title}>{atCap && !isLegend ? 'Max' : actionLabel}</button>
+      </div>
+    );
+  }
+
+  // Search box shared by both layouts.
+  function renderLibSearch() {
+    return (
+      <div className="db-lib-search">
+        <span className="db-lib-search-icon" aria-hidden="true">⌕</span>
+        <input
+          ref={libSearchRef}
+          className="db-lib-filter"
+          type="search"
+          aria-label="Search cards"
+          placeholder={champStage ? 'Search champions…' : bfStage ? 'Search battlefields…' : hasLegend ? 'Search name, tag or type…' : 'Search legends or champions…'}
+          value={libFilter}
+          onChange={e => setLibFilter(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Escape') { setLibFilter(''); e.currentTarget.blur(); } }}
+        />
+        {!isMobile && !libFilter && <kbd className="db-lib-kbd" title="Press / to search">/</kbd>}
+      </div>
+    );
+  }
+
+  // Empty-result message shared by both layouts.
+  function renderLibEmpty() {
+    return (
+      <div className="db-zone-empty">{champStage && !libFilter
+        ? <>No champion units match this legend yet. <button className="btn ghost" onClick={() => setChampSkipped(true)}>Continue without one</button></>
+        : libChipsOn && libPool.length
+          ? <>No cards match these filters. <button className="btn ghost" onClick={clearLibChips}>Clear filters</button></>
+          : <>No {champStage ? 'champions' : bfStage ? 'battlefields' : hasLegend ? 'cards' : 'legends'} match{libFilter ? <> “{libFilter}”. <button className="btn ghost" onClick={() => setLibFilter('')}>Clear search</button></> : '.'}</>}</div>
+    );
+  }
+
+  // ── Workspace layout: filter sidebar + card pool ───────────────
+  function renderWorkspaceLibrary() {
+    const showFacets = (hasLegend || libStage === 'identity' || bonusStage) && !bfStage && libPool.length > 0;
+    const totalLabel = champStage ? (libPool.length === 1 ? 'champion' : 'champions') : bfStage ? 'battlefields' : hasLegend ? 'cards' : 'legends';
+    return (
+      <div className="ws-lib">
+        {showFacets && (
+          <aside className={`ws-facets${facetsOpen ? ' open' : ''}`} aria-label="Filters">
+            <button className="ws-facets-toggle btn" onClick={() => setFacetsOpen(o => !o)} aria-expanded={facetsOpen}>
+              Filters{libChipsOn ? ' · on' : ''}
+            </button>
+            <div className="ws-facets-body">
+              {hasLegend && identityCards.length > 0 && (
+                <div className="ws-facet-note">
+                  Showing cards legal for <b>{identityCards.map(c => c.name.split(/ - |, /)[0]).join(' + ')}</b>
+                  <span className="db-legend-domains">
+                    {identityCards.flatMap(c => R.identityFactions(c)).map((dm, i) => (
+                      <span key={`${dm}-${i}`} className="db-domain-pill" style={{ color: `var(--d-${factionKey(dm)})` }}>{dm}</span>
+                    ))}
+                  </span>
+                </div>
+              )}
+              {libDomainOpts.length > 1 && (
+                <fieldset className="ws-facet">
+                  <legend>{game.faction.label}</legend>
+                  {libDomainOpts.map(dm => {
+                    const color = dm === NEUTRAL ? 'var(--text-2)' : `var(--d-${factionKey(dm)})`;
+                    return (
+                      <label key={dm} className="ws-check">
+                        <input type="checkbox" checked={!libDomainsOff.includes(dm)} onChange={() => toggleIn(setLibDomainsOff, dm)} />
+                        <span className="db-rune-dot" style={{ background: color }} />
+                        <span className="ws-check-label">{dm}</span>
+                        <span className="ws-check-n">{libDomainCount(dm)}</span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
+              {hasLegend && (
+                <fieldset className="ws-facet">
+                  <legend>{R.costLabel}</legend>
+                  <div className="ws-cost-chips">
+                    {libCostCounts.map((n, e) => (
+                      <button
+                        key={e}
+                        className={`db-lib-chip db-lib-chip-cost${libCost === e ? ' active' : ''}`}
+                        aria-pressed={libCost === e}
+                        disabled={!n}
+                        title={`${n} card${n !== 1 ? 's' : ''}`}
+                        onClick={() => setLibCost(libCost === e ? null : e)}
+                      >
+                        {e === R.curveMax ? `${e}+` : e}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {hasLegend && libTypeOpts.length > 1 && (
+                <fieldset className="ws-facet">
+                  <legend>Type</legend>
+                  {libTypeOpts.map(t => (
+                    <label key={t} className="ws-check">
+                      <input type="checkbox" checked={!libTypesOff.includes(t)} onChange={() => toggleIn(setLibTypesOff, t)} />
+                      <span className="ws-check-label">{t}</span>
+                      <span className="ws-check-n">{libTypeCount(t)}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {hasLegend && ownership && (
+                <label className="ws-check ws-switch">
+                  <span className="ws-check-label">Only cards I own</span>
+                  <input type="checkbox" checked={libOwnedOnly} onChange={e => setLibOwnedOnly(e.target.checked)} />
+                </label>
+              )}
+              {R.libraryFilterToggle && hasLegend && (
+                <label className="ws-check ws-switch" title="Also show cards your legends can't pay for (flagged)">
+                  <span className="ws-check-label">Show all colors</span>
+                  <input type="checkbox" checked={libShowAll} onChange={e => setLibShowAll(e.target.checked)} />
+                </label>
+              )}
+              {libChipsOn && <button className="btn ghost ws-clear" onClick={clearLibChips}>Clear filters</button>}
+            </div>
+          </aside>
+        )}
+        <div className="ws-pool">
+          <div className="ws-pool-toolbar">
+            {renderLibSearch()}
+            {(hasLegend || libStage === 'identity' || bonusStage) && (
+              <label className="db-lib-group">
+                <span>Group</span>
+                <select value={libGroup} onChange={e => chooseLibGroup(e.target.value)}>
+                  {Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}
+                </select>
+              </label>
+            )}
+            <div className="seg ws-view-toggle" role="group" aria-label="Card pool view">
+              <button className={libView === 'grid' ? 'active' : ''} aria-pressed={libView === 'grid'} onClick={() => setLibView('grid')}>Cards</button>
+              <button className={libView === 'list' ? 'active' : ''} aria-pressed={libView === 'list'} onClick={() => setLibView('list')}>List</button>
+            </div>
+          </div>
+          <div className="ws-pool-head">
+            <h2>{champStage ? 'Choose your champion' : bfStage ? 'Battlefields' : hasLegend ? 'Card pool' : 'Legends'} <span className="ws-pool-n">· {libResults.length}{libResults.length !== libPool.length ? ` of ${libPool.length}` : ''} {totalLabel}</span></h2>
+            {!isMobile && hasLegend && <span className="ws-pool-hint">Click to add · drag onto Sideboard or Bench</span>}
+          </div>
+          {!libResults.length ? renderLibEmpty()
+            : libView === 'list'
+              ? <div className="ws-lib-list">{renderGrouped(libResults, renderLibRow, 'ws-lib-group')}</div>
+              : <div className="db-lib-grid">{renderGrouped(libResults, renderLibTile)}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  // ── Workspace layout: the deck as a compact list ───────────────
+  // One row per card: cost, name (opens details), tag, need marker, move /
+  // tag / art controls on hover, and a −/+ stepper.
+  function renderDeckRow({ card, qty, owned }, zone) {
+    const tag = active.tags[card.id];
+    const chosen = active.championId === card.id;
+    const factions = factionsOf(card);
+    const color = factions[0] ? `var(--d-${factionKey(factions[0])})` : 'var(--text-3)';
+    const have = owned ?? ownedTotal(card, collection, foilCollection);
+    const short = ownership ? Math.max(0, qty - have) : 0;
+    const cap = deckCap(card);
+    const key = `${zone}-${card.id}`;
+    return (
+      <div
+        key={key}
+        className={`ws-row${short ? ' short' : ''}${chosen ? ' chosen' : ''}${drag && drag.from === zone && drag.cardId === card.id ? ' dragging' : ''}`}
+        draggable={canDrag}
+        onDragStart={canDrag ? (e) => startDrag(e, { from: zone, cardId: card.id }) : undefined}
+        onDragEnd={canDrag ? endDrag : undefined}
+      >
+        <span className="ws-cost" style={{ '--dc': color }}>{card.attributes?.energy ?? '–'}</span>
+        <button className="ws-row-name" onClick={() => onOpenModal?.(artOf(card))} title={`${card.name} — view details`}>
+          <span className="ws-row-text">{card.name}</span>
+          {chosen && <span className="ws-row-star" title="Chosen champion">★</span>}
+          {tag && <span className="ws-row-tag" style={{ '--tc': TAG_COLOR[tag] }}>{tag}</span>}
+          {short > 0 && <span className="ws-row-need" title="Copies you don't own yet">need {short}</span>}
+        </button>
+        <span className="ws-row-actions">
+          {renderArtPicker(card, 'row', key)}
+          {zone !== 'main' && <button title="Move one to the main deck" onClick={() => moveCard(card.id, zone, 'main')}>Main</button>}
+          {zone !== 'sideboard' && <button title="Move one to the sideboard" onClick={() => moveCard(card.id, zone, 'sideboard')}>Side</button>}
+          {zone !== 'bench' && <button title="Move one to the bench" onClick={() => moveCard(card.id, zone, 'bench')}>Bench</button>}
+          <select className="db-tag-select" value={tag ?? ''} onChange={(e) => setTag(card.id, e.target.value)} aria-label={`Tag ${card.name}`}>
+            <option value="">Tag…</option>
+            {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </span>
+        <span className="ws-stepper">
+          <button onClick={() => adjustZone(zone, card.id, -1)} aria-label={`Remove one ${card.name}`}>−</button>
+          <b>{qty}</b>
+          <button onClick={() => adjustZone(zone, card.id, +1)} disabled={qty >= cap} aria-label={`Add one ${card.name}`}>+</button>
+        </span>
+      </div>
+    );
+  }
+
+  function renderWorkspaceDeck() {
+    const legend = identityCards[0] ?? null;
+    const legendArt = legend && artOf(legend);
+    // Main deck grouped by type, in the game's type order, with plural labels.
+    const typeLabel = Object.fromEntries(R.statTypes.map(([label, k]) => [k, label]));
+    const byType = new Map();
+    for (const row of analysis.mainRows) {
+      const t = R.typeOf(row.card) ?? 'Other';
+      if (!byType.has(t)) byType.set(t, []);
+      byType.get(t).push(row);
+    }
+    const typeGroups = [...byType.entries()]
+      .sort((a, b) => (R.typeOrder?.[a[0]] ?? 50) - (R.typeOrder?.[b[0]] ?? 50))
+      .map(([t, rows]) => ({ t, label: typeLabel[t] ?? t, rows, n: rows.reduce((k, r) => k + r.qty, 0) }));
+    const mainMeter = meters.find(m => m.key === 'main');
+    const others = meters.filter(m => m.key !== 'main');
+    // Plain-language "what's left", from the counted zones and failing checks.
+    const issues = [];
+    const left = R.main.min - analysis.mainCount;
+    if (left > 0) issues.push(`${left} more card${left === 1 ? '' : 's'} to reach ${R.main.min}`);
+    if (analysis.mainCount > R.main.max) issues.push(`${analysis.mainCount - R.main.max} over the ${R.main.max}-card limit`);
+    if (R.hasBattlefields && analysis.battlefieldCount < R.battlefieldTarget) issues.push(`${R.battlefieldTarget - analysis.battlefieldCount} battlefield${R.battlefieldTarget - analysis.battlefieldCount === 1 ? '' : 's'} to choose`);
+    if (R.hasRunes && analysis.runeCount !== R.runeTarget) issues.push(`runes at ${analysis.runeCount}/${R.runeTarget}`);
+    for (const row of checkChips) if (!row.ok) issues.push(row.label.charAt(0).toLowerCase() + row.label.slice(1));
+    const zoneSection = (zone, title, count, rows, empty, extra) => (
+      <section className={`ws-zone${dropClass(zone)}`} {...dropProps(zone)} data-drop-label={title} aria-label={title}>
+        <h3 className="ws-zone-head"><span>{title}</span><span className="ws-zone-n">{count}</span></h3>
+        {extra}
+        {rows.length ? rows : <p className="ws-zone-empty">{empty}</p>}
+      </section>
+    );
+    return (
+      <>
+        <div className="ws-deck-head">
+          <button className="ws-legend-thumb" onClick={() => legend && onOpenModal?.(legendArt)} disabled={!legend} title={legend ? 'View legend' : 'No legend yet'}>
+            {legendArt?.media?.image_url ? <img src={legendArt.media.image_url} alt="" /> : <span>?</span>}
+          </button>
+          <div className="ws-deck-id">
+            <div className="ws-deck-name">{active.name}</div>
+            <div className="ws-deck-sub">
+              {legend ? identityCards.map(c => c.name).join(' · ') : 'No legend yet'}
+              {champion ? <> · ★ {champion.name}</> : null}
+            </div>
+            <div className="ws-deck-links">
+              <button onClick={() => { setView('build'); goStep('identity'); }}>{multi ? 'Legends' : 'Legend'}</button>
+              {R.hasChampion && <button onClick={() => { setView('build'); goStep('champion'); }}>Champion</button>}
+              {R.hasBattlefields && <button onClick={() => { setView('build'); goStep('battlefields'); }}>Battlefields</button>}
+            </div>
+          </div>
+        </div>
+
+        {mainMeter && (
+          <div className="ws-progress">
+            <div className="ws-progress-top"><span>Main deck</span><span><b>{mainMeter.n}</b> / {mainMeter.target}</span></div>
+            <div className={`ws-progress-track ${mainMeter.state}`}><span style={{ width: `${mainMeter.pct}%` }} /></div>
+            <div className="ws-progress-others">
+              {others.map(m => <span key={m.key} className={m.state}>{m.label} {m.n}/{m.target}</span>)}
+            </div>
+          </div>
+        )}
+        {issues.length > 0
+          ? <div className="ws-issues" role="status"><b>To finish:</b> {issues.join(' · ')}</div>
+          : <div className="ws-issues ok" role="status">Deck is complete and legal.</div>}
+
+        <div className="seg ws-deck-tabs" role="tablist" aria-label="Deck view">
+          <button role="tab" aria-selected={deckView === 'list'} className={deckView === 'list' ? 'active' : ''} onClick={() => setDeckView('list')}>List</button>
+          <button role="tab" aria-selected={deckView === 'visual'} className={deckView === 'visual' ? 'active' : ''} onClick={() => setDeckView('visual')}>Visual</button>
+        </div>
+
+        {deckView === 'visual' ? renderClassicZones() : (
+          <>
+            {zoneSection('main', 'Main deck', `${analysis.mainCount} / ${R.main.min === R.main.max ? R.main.max : `${R.main.min}–${R.main.max}`}`,
+              typeGroups.map(g => (
+                <div key={g.t} className="ws-type-group">
+                  <h4>{g.label} <span>{g.n}</span></h4>
+                  {g.rows.map(r => renderDeckRow(r, 'main'))}
+                </div>
+              )),
+              R.stepCopy.mainEmpty)}
+            {R.hasBattlefields && analysis.battlefieldRows.length > 0 && zoneSection('main', 'Battlefields', `${analysis.battlefieldCount} / ${R.battlefieldTarget}`,
+              analysis.battlefieldRows.map(r => renderDeckRow(r, 'main')), '')}
+            {R.hasRunes && (
+              <section className="ws-zone" aria-label="Rune deck">
+                <h3 className="ws-zone-head"><span>Rune deck</span><span className="ws-zone-n">{analysis.runeCount} / {R.runeTarget}</span></h3>
+                {renderRuneDeck()}
+              </section>
+            )}
+            {zoneSection('sideboard', 'Sideboard', `${analysis.sideboardCount} / ${R.sideboardMax}`,
+              analysis.sideboardRows.map(r => renderDeckRow(r, 'sideboard')), 'Drag cards here, or use a row\'s Side button.')}
+            {zoneSection('bench', 'Bench', `${sumQty(active.bench)}`,
+              analysis.benchRows.map(r => renderDeckRow(r, 'bench')), 'Park cards you\'re considering here.')}
+          </>
+        )}
+        {renderExportBlock()}
+      </>
+    );
+  }
+
+
+  // ── Deck panel pieces shared by both layouts ───────────────────
+  // Rune deck rows (art picker + stepper per domain).
+  function renderRuneDeck() {
+    if (!analysis.legend) return <div className="db-zone-empty">Add a legend to set up runes.</div>;
+    return (
+      <div className="db-rune-deck">
+        {[...new Set([...R.identityFactions(analysis.legend), ...Object.keys(active.runes)])].map(dm => {
+          const rune = runeCardFor(dm);
+          const runeArt = rune && artOf(rune);
+          const custom = rune && active.arts[rune.id];
+          return (
+          <div key={dm} className="db-rune-row">
+            {rune && (
+              <span className="db-rune-thumb">
+                <button className="db-rune-img" onClick={() => onOpenModal?.(runeArt)} title={`${rune.name} — ${printingLabel(runeArt)}`}>
+                  {runeArt.media?.image_url
+                    ? <img src={runeArt.media.image_url} alt={rune.name} loading="lazy" />
+                    : <span className="db-rune-dot" style={{ background: `var(--d-${dm.toLowerCase()})` }} />}
+                </button>
+                {renderArtPicker(rune, 'rune', `rune-${dm}`)}
+              </span>
+            )}
+            <span className="db-rune-info">
+              <span className="db-rune-name" style={{ color: `var(--d-${dm.toLowerCase()})` }}>
+                {!rune && <span className="db-rune-dot" style={{ background: `var(--d-${dm.toLowerCase()})` }} />}{dm}
+              </span>
+              {rune && <span className="db-rune-art-label">{custom ? printingLabel(runeArt) : `${printingLabel(runeArt)} art`}</span>}
+            </span>
+            <div className="stepper">
+              <button onClick={() => adjustRune(dm, -1)} disabled={!active.runes[dm]}>−</button>
+              <span className="val">{active.runes[dm] ?? 0}</span>
+              <button onClick={() => adjustRune(dm, 1)}>+</button>
+            </div>
+          </div>
+          );
+        })}
+        <button className="btn ghost" style={{ marginTop: 4 }} onClick={resetRunesFromLegend}>↻ Reset from legend</button>
+      </div>
+    );
+  }
+
+  // Classic deck sections: every copy as a card image, grouped by zone.
+  function renderClassicZones() {
+    return (
+      <>
+      {/* Deck list, grouped by zone — each section collapsible, each a drop target */}
+      <div className={`db-line-group${dropClass('main')}`} {...dropProps('main')} data-drop-label="Main deck">
+        {zoneHead('main', 'Main Deck',
+          <span className={`db-section-count${analysis.mainCount > R.main.max ? ' over' : ''}`}>
+            {analysis.mainCount} / {R.main.min === R.main.max ? R.main.max : `${R.main.min}–${R.main.max}`}
+          </span>)}
+        {!collapsed.main && analysis.mainRows.length > 0 && (
+          <div className="db-panel-curve">
+            <span className="db-panel-curve-label">
+              <small>{R.costLabel}</small>
+              <b>{stats.avgEnergy.toFixed(1)}</b>
+              <small>average</small>
+            </span>
+            <div className="db-panel-curve-bars" title={`${R.costLabel} curve`}>
+              {stats.curve.map((n, e) => (
+                <div key={e} className="db-panel-curve-col">
+                  <span className="db-panel-curve-n">{n || ''}</span>
+                  <span className="db-panel-curve-track"><span style={{ height: `${(n / stats.maxCurve) * 100}%` }} /></span>
+                  <span className="db-panel-curve-x">{e === R.curveMax ? `${e}+` : e}</span>
+                </div>
+              ))}
+            </div>
+            <span className="db-panel-curve-types">
+              {R.statTypes.filter(([, k]) => stats.types[k] > 0).map(([label, k]) => (
+                <span key={k}><b>{stats.types[k]}</b>{label}</span>
+              ))}
+            </span>
+          </div>
+        )}
+        {!collapsed.main && (analysis.mainRows.length
+          ? <div className="db-mini-grid">{renderZoneTiles(analysis.mainRows, 'main')}</div>
+          : <div className="db-zone-empty">{R.stepCopy.mainEmpty}</div>)}
+      </div>
+
+      {analysis.battlefieldRows.length > 0 && (
+        <div className={`db-line-group${dropClass('main')}`} {...dropProps('main')} data-drop-label="Battlefields">
+          {zoneHead('battlefields', 'Battlefields',
+            <span className="db-section-count">{analysis.battlefieldRows.reduce((n, r) => n + r.qty, 0)}</span>)}
+          {!collapsed.battlefields && <div className="db-mini-grid">{renderZoneTiles(analysis.battlefieldRows, 'main')}</div>}
+        </div>
+      )}
+
+      {R.hasRunes && <div className="db-line-group">
+        {zoneHead('runes', 'Rune Deck',
+          <span className={`db-section-count${analysis.runeCount > R.runeTarget ? ' over' : ''}`}>{analysis.runeCount} / {R.runeTarget}</span>)}
+        {!collapsed.runes && (!analysis.legend ? (
+          <div className="db-zone-empty">Add a legend to set up runes.</div>
+        ) : (
+          renderRuneDeck()
+        ))}
+      </div>}
+
+      <div className={`db-line-group${dropClass('sideboard')}`} {...dropProps('sideboard')} data-drop-label="Sideboard">
+        {zoneHead('sideboard', 'Sideboard',
+          <span className={`db-section-count${analysis.sideboardCount > R.sideboardMax ? ' over' : ''}`}>{analysis.sideboardCount} / {R.sideboardMax}</span>)}
+        {!collapsed.sideboard && (analysis.sideboardRows.length
+          ? <div className="db-mini-grid">{renderZoneTiles(analysis.sideboardRows, 'sideboard')}</div>
+          : <div className="db-zone-empty">Empty — drag cards here, or use a card's <b>SB</b> button (max {R.sideboardMax}).</div>)}
+      </div>
+
+      <div className={`db-line-group${dropClass('bench')}`} {...dropProps('bench')} data-drop-label="Bench">
+        {zoneHead('bench', 'Bench',
+          <span className="db-section-count">{sumQty(active.bench)}</span>)}
+        {!collapsed.bench && (analysis.benchRows.length
+          ? <div className="db-mini-grid">{renderZoneTiles(analysis.benchRows, 'bench')}</div>
+          : <div className="db-zone-empty">Empty — drag cards here to park them, or use a card's <b>B</b> button.</div>)}
+      </div>
+      </>
+    );
+  }
+
+  function renderExportBlock() {
+    return (
+      <div className="db-panel-export">
+        <button className="btn primary" onClick={copyDecklist}>{copied ? '✓ Copied' : 'Copy decklist'}</button>
+        <button className="btn" onClick={exportImage} disabled={imgBusy}>{imgBusy ? 'Generating…' : 'Export image'}</button>
+        <label className="db-export-opt" title="Also draw the bench on the exported image">
+          <input type="checkbox" checked={imgBench} onChange={e => setImgBench(e.target.checked)} />
+          <span>Include bench</span>
+        </label>
       </div>
     );
   }
@@ -1498,7 +2006,7 @@ export default function DeckBuilder({
   const pickedLive = isMobile && mobilePane === 'deck' && pickedCard && pickedQty > 0;
 
   return (
-    <div className={`db-wrap m-pane-${mobilePane}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}>
+    <div className={`db-wrap layout-${layout} m-pane-${mobilePane}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}>
       {/* ── Builder ── */}
       <div className="db-editor">
         <div className="db-editor-head">
@@ -1511,6 +2019,11 @@ export default function DeckBuilder({
           <div className="db-view-tabs seg" role="tablist" aria-label="Deck view">
             <button role="tab" aria-selected={view === 'build'} className={view === 'build' ? 'active' : ''} onClick={() => setView('build')}>Build</button>
             <button role="tab" aria-selected={view === 'details'} className={view === 'details' ? 'active' : ''} onClick={() => setView('details')}>Details</button>
+          </div>
+          <div className="db-layout-switch seg" role="group" aria-label="Builder style">
+            {DECK_LAYOUTS.map(l => (
+              <button key={l.id} className={layout === l.id ? 'active' : ''} aria-pressed={layout === l.id} title={l.blurb} onClick={() => chooseLayout(l.id)}>{l.name}</button>
+            ))}
           </div>
           <div className="db-head-actions">
             <button className="btn ghost" onClick={() => duplicateDeck(active)}>Duplicate</button>
@@ -1583,20 +2096,9 @@ export default function DeckBuilder({
                   </span>
                 )}
               </div>
+              {ws ? renderWorkspaceLibrary() : (<>
               <div className="db-lib-toolbar">
-                <div className="db-lib-search">
-                  <span className="db-lib-search-icon" aria-hidden="true">⌕</span>
-                  <input
-                    ref={libSearchRef}
-                    className="db-lib-filter"
-                    type="search"
-                    placeholder={champStage ? 'Search champions…' : bfStage ? 'Search battlefields…' : hasLegend ? 'Search name, tag or type…' : 'Search legends or champions…'}
-                    value={libFilter}
-                    onChange={e => setLibFilter(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Escape') { setLibFilter(''); e.currentTarget.blur(); } }}
-                  />
-                  {!isMobile && !libFilter && <kbd className="db-lib-kbd" title="Press / to search">/</kbd>}
-                </div>
+                {renderLibSearch()}
                 {(hasLegend || libStage === 'identity' || bonusStage) && (
                   <label className="db-lib-group">
                     <span>Group</span>
@@ -1682,26 +2184,9 @@ export default function DeckBuilder({
               )}
 
               {libResults.length
-                ? <div className="db-lib-grid">{libResults.flatMap((r, i) => {
-                    // A heading wherever a new group starts, with its size.
-                    const key = group.key(r.card);
-                    const head = i === 0 || group.key(libResults[i - 1].card) !== key;
-                    const tile = renderLibTile(r);
-                    if (!head) return [tile];
-                    let n = 0;
-                    for (let j = i; j < libResults.length && group.key(libResults[j].card) === key; j++) n++;
-                    return [
-                      <div key={`grp-${key}`} className="db-lib-set">
-                        <span>{group.title(r.card)}</span><span className="db-lib-set-n">{n}</span>
-                      </div>,
-                      tile,
-                    ];
-                  })}</div>
-                : <div className="db-zone-empty">{champStage && !libFilter
-                    ? <>No champion units match this legend yet. <button className="btn ghost" onClick={() => setChampSkipped(true)}>Continue without one</button></>
-                    : libChipsOn && libPool.length
-                      ? <>No cards match these filters. <button className="btn ghost" onClick={clearLibChips}>Clear filters</button></>
-                      : <>No {champStage ? 'champions' : bfStage ? 'battlefields' : hasLegend ? 'cards' : 'legends'} match{libFilter ? <> “{libFilter}”. <button className="btn ghost" onClick={() => setLibFilter('')}>Clear search</button></> : '.'}</>}</div>}
+                ? <div className="db-lib-grid">{renderGrouped(libResults, renderLibTile)}</div>
+                : renderLibEmpty()}
+              </>)}
             </div>
           ) : (
             /* ── Details: stats, matchups, siding, notes, change log ── */
@@ -1997,7 +2482,8 @@ export default function DeckBuilder({
 
       {/* ── Deck panel ── */}
       {active && (
-        <aside className="db-deck-panel">
+        <aside className={`db-deck-panel${ws ? ' ws-deck' : ''}`}>
+          {ws ? renderWorkspaceDeck() : (<>
           {/* Deck check — counted zones as meters, everything else as chips */}
           <div className="db-status">
             <div className="db-meters">
@@ -2119,115 +2605,9 @@ export default function DeckBuilder({
             </div>}
           </div>
 
-          {/* Deck list, grouped by zone — each section collapsible, each a drop target */}
-          <div className={`db-line-group${dropClass('main')}`} {...dropProps('main')} data-drop-label="Main deck">
-            {zoneHead('main', 'Main Deck',
-              <span className={`db-section-count${analysis.mainCount > R.main.max ? ' over' : ''}`}>
-                {analysis.mainCount} / {R.main.min === R.main.max ? R.main.max : `${R.main.min}–${R.main.max}`}
-              </span>)}
-            {!collapsed.main && analysis.mainRows.length > 0 && (
-              <div className="db-panel-curve">
-                <span className="db-panel-curve-label">
-                  <small>{R.costLabel}</small>
-                  <b>{stats.avgEnergy.toFixed(1)}</b>
-                  <small>average</small>
-                </span>
-                <div className="db-panel-curve-bars" title={`${R.costLabel} curve`}>
-                  {stats.curve.map((n, e) => (
-                    <div key={e} className="db-panel-curve-col">
-                      <span className="db-panel-curve-n">{n || ''}</span>
-                      <span className="db-panel-curve-track"><span style={{ height: `${(n / stats.maxCurve) * 100}%` }} /></span>
-                      <span className="db-panel-curve-x">{e === R.curveMax ? `${e}+` : e}</span>
-                    </div>
-                  ))}
-                </div>
-                <span className="db-panel-curve-types">
-                  {R.statTypes.filter(([, k]) => stats.types[k] > 0).map(([label, k]) => (
-                    <span key={k}><b>{stats.types[k]}</b>{label}</span>
-                  ))}
-                </span>
-              </div>
-            )}
-            {!collapsed.main && (analysis.mainRows.length
-              ? <div className="db-mini-grid">{renderZoneTiles(analysis.mainRows, 'main')}</div>
-              : <div className="db-zone-empty">{R.stepCopy.mainEmpty}</div>)}
-          </div>
-
-          {analysis.battlefieldRows.length > 0 && (
-            <div className={`db-line-group${dropClass('main')}`} {...dropProps('main')} data-drop-label="Battlefields">
-              {zoneHead('battlefields', 'Battlefields',
-                <span className="db-section-count">{analysis.battlefieldRows.reduce((n, r) => n + r.qty, 0)}</span>)}
-              {!collapsed.battlefields && <div className="db-mini-grid">{renderZoneTiles(analysis.battlefieldRows, 'main')}</div>}
-            </div>
-          )}
-
-          {R.hasRunes && <div className="db-line-group">
-            {zoneHead('runes', 'Rune Deck',
-              <span className={`db-section-count${analysis.runeCount > R.runeTarget ? ' over' : ''}`}>{analysis.runeCount} / {R.runeTarget}</span>)}
-            {!collapsed.runes && (!analysis.legend ? (
-              <div className="db-zone-empty">Add a legend to set up runes.</div>
-            ) : (
-              <div className="db-rune-deck">
-                {[...new Set([...R.identityFactions(analysis.legend), ...Object.keys(active.runes)])].map(dm => {
-                  const rune = runeCardFor(dm);
-                  const runeArt = rune && artOf(rune);
-                  const custom = rune && active.arts[rune.id];
-                  return (
-                  <div key={dm} className="db-rune-row">
-                    {rune && (
-                      <span className="db-rune-thumb">
-                        <button className="db-rune-img" onClick={() => onOpenModal?.(runeArt)} title={`${rune.name} — ${printingLabel(runeArt)}`}>
-                          {runeArt.media?.image_url
-                            ? <img src={runeArt.media.image_url} alt={rune.name} loading="lazy" />
-                            : <span className="db-rune-dot" style={{ background: `var(--d-${dm.toLowerCase()})` }} />}
-                        </button>
-                        {renderArtPicker(rune, 'rune', `rune-${dm}`)}
-                      </span>
-                    )}
-                    <span className="db-rune-info">
-                      <span className="db-rune-name" style={{ color: `var(--d-${dm.toLowerCase()})` }}>
-                        {!rune && <span className="db-rune-dot" style={{ background: `var(--d-${dm.toLowerCase()})` }} />}{dm}
-                      </span>
-                      {rune && <span className="db-rune-art-label">{custom ? printingLabel(runeArt) : `${printingLabel(runeArt)} art`}</span>}
-                    </span>
-                    <div className="stepper">
-                      <button onClick={() => adjustRune(dm, -1)} disabled={!active.runes[dm]}>−</button>
-                      <span className="val">{active.runes[dm] ?? 0}</span>
-                      <button onClick={() => adjustRune(dm, 1)}>+</button>
-                    </div>
-                  </div>
-                  );
-                })}
-                <button className="btn ghost" style={{ marginTop: 4 }} onClick={resetRunesFromLegend}>↻ Reset from legend</button>
-              </div>
-            ))}
-          </div>}
-
-          <div className={`db-line-group${dropClass('sideboard')}`} {...dropProps('sideboard')} data-drop-label="Sideboard">
-            {zoneHead('sideboard', 'Sideboard',
-              <span className={`db-section-count${analysis.sideboardCount > R.sideboardMax ? ' over' : ''}`}>{analysis.sideboardCount} / {R.sideboardMax}</span>)}
-            {!collapsed.sideboard && (analysis.sideboardRows.length
-              ? <div className="db-mini-grid">{renderZoneTiles(analysis.sideboardRows, 'sideboard')}</div>
-              : <div className="db-zone-empty">Empty — drag cards here, or use a card's <b>SB</b> button (max {R.sideboardMax}).</div>)}
-          </div>
-
-          <div className={`db-line-group${dropClass('bench')}`} {...dropProps('bench')} data-drop-label="Bench">
-            {zoneHead('bench', 'Bench',
-              <span className="db-section-count">{sumQty(active.bench)}</span>)}
-            {!collapsed.bench && (analysis.benchRows.length
-              ? <div className="db-mini-grid">{renderZoneTiles(analysis.benchRows, 'bench')}</div>
-              : <div className="db-zone-empty">Empty — drag cards here to park them, or use a card's <b>B</b> button.</div>)}
-          </div>
-
-          {/* Export */}
-          <div className="db-panel-export">
-            <button className="btn primary" onClick={copyDecklist}>{copied ? '✓ Copied' : 'Copy decklist'}</button>
-            <button className="btn" onClick={exportImage} disabled={imgBusy}>{imgBusy ? 'Generating…' : 'Export image'}</button>
-            <label className="db-export-opt" title="Also draw the bench on the exported image">
-              <input type="checkbox" checked={imgBench} onChange={e => setImgBench(e.target.checked)} />
-              <span>Include bench</span>
-            </label>
-          </div>
+          {renderClassicZones()}
+          {renderExportBlock()}
+          </>)}
         </aside>
       )}
 
