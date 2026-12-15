@@ -271,6 +271,11 @@ export default function DeckBuilder({
   const [copied, setCopied] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
   const [imgBench, setImgBench] = useState(false); // include the bench in the deck image
+  // Deck image look: 'showcase' (glow, foil, rays) or 'material' (Material 3), per device.
+  const [imgStyle, setImgStyle] = useState(() => {
+    try { return localStorage.getItem('card-manager-deck-image-style') || 'showcase'; } catch { return 'showcase'; }
+  });
+  const chooseImgStyle = (v) => { setImgStyle(v); try { localStorage.setItem('card-manager-deck-image-style', v); } catch { /* per-device only */ } };
   // In-progress match entry (opponent legend, game result, dice-roll result).
   const [mOpp, setMOpp] = useState('');
   const [mResult, setMResult] = useState('W');
@@ -1015,6 +1020,7 @@ export default function DeckBuilder({
           ...(imgBench ? [{ label: 'Bench', rows: shown(byTypeThenCost(analysis.benchRows)) }] : []),
         ],
         meta: {
+          style: imgStyle,
           gameLabel: game.label,
           factions: factions.map(f => ({ label: f, color: `var(--d-${factionKey(f)})` })),
           counts: [
@@ -1815,6 +1821,13 @@ export default function DeckBuilder({
       <div className="db-panel-export">
         <button className="btn primary" onClick={copyDecklist}>{copied ? '✓ Copied' : 'Copy decklist'}</button>
         <button className="btn" onClick={exportImage} disabled={imgBusy}>{imgBusy ? 'Generating…' : 'Export image'}</button>
+        <label className="db-export-style">
+          <span>Image style</span>
+          <select value={imgStyle} onChange={e => chooseImgStyle(e.target.value)}>
+            <option value="showcase">Showcase (glow &amp; foil)</option>
+            <option value="material">Material</option>
+          </select>
+        </label>
         <label className="db-export-opt" title="Also draw the bench on the exported image">
           <input type="checkbox" checked={imgBench} onChange={e => setImgBench(e.target.checked)} />
           <span>Include bench</span>

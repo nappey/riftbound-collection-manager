@@ -396,7 +396,7 @@ function paintBackdrop(ctx, { W, H, heroH, heroImg, colors, c1, c2 }) {
 
 // Kicker ("◆ RIFTBOUND DECK"), gradient title, subtitle and domain pills.
 // Returns the y below the block.
-function paintTitle(ctx, { x, y, w, kicker, title, subtitle, factions = [], factionColors = [], colors, c1 }) {
+function paintTitle(ctx, { x, y, w, kicker, title, subtitle, factions = [], factionColors = [], colors, c1, c2, shine = false }) {
   let ty = y;
   if (kicker) {
     ctx.save();
@@ -409,19 +409,52 @@ function paintTitle(ctx, { x, y, w, kicker, title, subtitle, factions = [], fact
     ty += 28;
   }
   ctx.save();
-  ctx.font = '800 52px Geist, sans-serif';
+  ctx.font = `800 ${shine ? 58 : 52}px Geist, sans-serif`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '-1px';
+  const lh = shine ? 64 : 58;
   const lines = wrapLines(ctx, title || 'Deck', w, 2);
-  const tg = ctx.createLinearGradient(x, ty, x + Math.min(w, 700), ty + 60);
-  tg.addColorStop(0, colors.fg);
-  tg.addColorStop(0.55, colors.fg);
-  tg.addColorStop(1, cssColor(`color-mix(in oklch, ${c1} 55%, white)`, colors.fg));
-  ctx.shadowColor = withAlpha(c1, 0.55);
-  ctx.shadowBlur = 28;
-  ctx.fillStyle = tg;
-  lines.forEach((ln, i) => ctx.fillText(ln, x, ty + i * 58));
+  if (shine) {
+    // Two-tone halo behind the letters, then a metallic fill with a bright
+    // band across the middle and a hairline outline.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.shadowColor = withAlpha(c1, 0.9);
+    ctx.shadowBlur = 46;
+    ctx.fillStyle = withAlpha(c1, 0.35);
+    lines.forEach((ln, i) => ctx.fillText(ln, x, ty + i * lh));
+    ctx.shadowColor = withAlpha(c2 ?? c1, 0.7);
+    ctx.shadowBlur = 90;
+    lines.forEach((ln, i) => ctx.fillText(ln, x, ty + i * lh));
+    ctx.restore();
+    const mg = ctx.createLinearGradient(0, ty, 0, ty + lh);
+    mg.addColorStop(0, '#ffffff');
+    mg.addColorStop(0.42, cssColor(`color-mix(in oklch, ${c1} 18%, white)`, '#f4f0ff'));
+    mg.addColorStop(0.5, '#ffffff');
+    mg.addColorStop(0.58, cssColor(`color-mix(in oklch, ${c1} 45%, white)`, '#d8ccff'));
+    mg.addColorStop(1, cssColor(`color-mix(in oklch, ${c2 ?? c1} 55%, white)`, '#c8d4ff'));
+    ctx.fillStyle = mg;
+    lines.forEach((ln, i) => {
+      // per-line gradient so every line gets the full metallic sweep
+      ctx.save();
+      ctx.translate(0, i * lh);
+      ctx.fillText(ln, x, ty);
+      ctx.restore();
+    });
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    lines.forEach((ln, i) => ctx.strokeText(ln, x, ty + i * lh));
+  } else {
+    const tg = ctx.createLinearGradient(x, ty, x + Math.min(w, 700), ty + 60);
+    tg.addColorStop(0, colors.fg);
+    tg.addColorStop(0.55, colors.fg);
+    tg.addColorStop(1, cssColor(`color-mix(in oklch, ${c1} 55%, white)`, colors.fg));
+    ctx.shadowColor = withAlpha(c1, 0.55);
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = tg;
+    lines.forEach((ln, i) => ctx.fillText(ln, x, ty + i * lh));
+  }
   ctx.restore();
-  ty += lines.length * 58 + 6;
+  ty += lines.length * lh + 6;
 
   if (subtitle) {
     ctx.fillStyle = colors.sub;
@@ -548,7 +581,7 @@ function paintGrain(ctx, W, H) {
 }
 
 // A tilted card with a colored aura and a role tag along its bottom edge.
-function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, primary = true, colors }) {
+function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, primary = true, colors, holo = 0 }) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(angle);
@@ -558,6 +591,7 @@ function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, pr
     glow: primary ? withAlpha(color, 0.75) : 'rgba(0,0,0,0.75)',
     glowBlur: primary ? 46 : 26,
   });
+  if (holo) paintHolo(ctx, -w / 2, -h / 2, w, h, Math.round(w * 0.06), holo);
   if (tag) {
     ctx.font = '800 11px Geist, sans-serif';
     if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
@@ -576,6 +610,568 @@ function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, pr
   ctx.restore();
 }
 
+// ── flashy extras (deck image) ──────────────────────────────────
+
+// Small seeded PRNG so a deck always renders the same sparkles.
+function seededRandom(seedText) {
+  let h = 2166136261;
+  for (const ch of String(seedText)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return () => {
+    h += 0x6d2b79f5;
+    let t = h;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Holographic foil: rainbow bands laid over the art in "overlay", plus a
+// bright diagonal glint. `strength` 0–1.
+function paintHolo(ctx, x, y, w, h, radius, strength = 1) {
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, radius);
+  ctx.clip();
+  const band = ctx.createLinearGradient(x, y, x + w, y + h);
+  const hues = [330, 270, 200, 150, 60, 20, 330];
+  hues.forEach((hue, i) => band.addColorStop(i / (hues.length - 1), `hsla(${hue}, 95%, 62%, ${0.42 * strength})`));
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.fillStyle = band;
+  ctx.fillRect(x, y, w, h);
+  // Fine diagonal foil lines.
+  ctx.globalCompositeOperation = 'soft-light';
+  ctx.strokeStyle = `rgba(255,255,255,${0.22 * strength})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let d = -h; d < w; d += 5) { ctx.moveTo(x + d, y + h); ctx.lineTo(x + d + h, y); }
+  ctx.stroke();
+  // Glint: a soft white band from upper-left to lower-right.
+  ctx.globalCompositeOperation = 'screen';
+  const glint = ctx.createLinearGradient(x, y, x + w, y + h);
+  glint.addColorStop(0.28, 'rgba(255,255,255,0)');
+  glint.addColorStop(0.4, `rgba(255,255,255,${0.38 * strength})`);
+  glint.addColorStop(0.46, `rgba(255,255,255,${0.12 * strength})`);
+  glint.addColorStop(0.58, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glint;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+
+// Light rays fanning out from a point, alternating the deck's two colors.
+function paintRays(ctx, cx, cy, radius, c1, c2, rand) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand() * 0.15;
+    const span = 0.06 + rand() * 0.07;
+    const r = radius * (0.7 + rand() * 0.45);
+    const col = i % 2 ? c2 : c1;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, withAlpha(col, 0.32));
+    g.addColorStop(0.45, withAlpha(col, 0.12));
+    g.addColorStop(1, withAlpha(col, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, a - span, a + span);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Four-point star sparkle with a soft core.
+function drawSparkle(ctx, x, y, size, color, alpha) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const core = ctx.createRadialGradient(x, y, 0, x, y, size * 1.6);
+  core.addColorStop(0, `rgba(255,255,255,${alpha})`);
+  core.addColorStop(0.25, withAlpha(color, alpha * 0.8));
+  core.addColorStop(1, withAlpha(color, 0));
+  ctx.fillStyle = core;
+  ctx.fillRect(x - size * 1.6, y - size * 1.6, size * 3.2, size * 3.2);
+  ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+  ctx.beginPath();
+  ctx.moveTo(x, y - size * 2.4);
+  ctx.quadraticCurveTo(x, y, x + size * 2.4, y);
+  ctx.quadraticCurveTo(x, y, x, y + size * 2.4);
+  ctx.quadraticCurveTo(x, y, x - size * 2.4, y);
+  ctx.quadraticCurveTo(x, y, x, y - size * 2.4);
+  ctx.fill();
+  ctx.restore();
+}
+
+// Scatter of sparkles and soft bokeh dots over a region.
+// `avoid` is a list of [x, y, w, h] rects (cards, stats) to keep clear.
+function paintSparkles(ctx, { x, y, w, h, count, c1, c2, rand, avoid = [] }) {
+  for (let i = 0; i < count; i++) {
+    const px = x + rand() * w, py = y + rand() * h;
+    const col = rand() < 0.5 ? c1 : c2;
+    const pad = 14;
+    if (avoid.some(([ax, ay, aw, ah]) => px > ax - pad && px < ax + aw + pad && py > ay - pad && py < ay + ah + pad)) {
+      rand(); rand(); // keep the sequence (and so the layout) stable
+      continue;
+    }
+    if (rand() < 0.35) {
+      drawSparkle(ctx, px, py, 1.5 + rand() * 3.5, col, 0.5 + rand() * 0.5);
+    } else {
+      const r = 2 + rand() * 7;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, withAlpha(col, 0.45 * rand() + 0.15));
+      g.addColorStop(1, withAlpha(col, 0));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+// A glowing horizon line, brightest in the middle.
+function paintGlowLine(ctx, x1, x2, y, c1, c2) {
+  ctx.save();
+  const g = ctx.createLinearGradient(x1, 0, x2, 0);
+  g.addColorStop(0, withAlpha(c1, 0));
+  g.addColorStop(0.3, withAlpha(c1, 0.9));
+  g.addColorStop(0.5, '#ffffff');
+  g.addColorStop(0.7, withAlpha(c2, 0.9));
+  g.addColorStop(1, withAlpha(c2, 0));
+  ctx.shadowColor = withAlpha(c1, 0.9);
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = g;
+  ctx.fillRect(x1, y - 1, x2 - x1, 2);
+  ctx.restore();
+}
+
+// Ornate frame: an outer and inner rule in the deck's colors, with corner
+// brackets and diamonds.
+function paintFrame(ctx, W, H, c1, c2) {
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, c1);
+  g.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, c2);
+  ctx.save();
+  ctx.strokeStyle = g;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(14, 14, W - 28, H - 28);
+  ctx.globalAlpha = 0.25;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(20, 20, W - 40, H - 40);
+  ctx.globalAlpha = 1;
+  ctx.shadowColor = withAlpha(c1, 0.8);
+  ctx.shadowBlur = 12;
+  ctx.lineWidth = 3;
+  const L = 54;
+  for (const [cx, cy, sx, sy] of [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * L);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + sx * L, cy);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(cx + sx * 10, cy + sy * 10);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = g;
+    ctx.fillRect(-5, -5, 10, 10);
+    ctx.restore();
+  }
+  // Diamonds midway along the top and bottom edges.
+  for (const yy of [14, H - 14]) {
+    ctx.save();
+    ctx.translate(W / 2, yy);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = g;
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.fillStyle = '#0b0b12';
+    ctx.fillRect(-2.5, -2.5, 5, 5);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// ── deck image: Material 3 style ────────────────────────────────
+// A calm Material 3 (dark scheme) layout: tonal surfaces generated from the
+// deck's main domain color, rounded containers, soft elevation, Roboto type.
+// Same inputs as the showcase image; picked by meta.style === 'material'.
+
+const M3_FONT = '"Roboto", Geist, system-ui, sans-serif';
+const m3 = (weight, size) => `${weight} ${size}px ${M3_FONT}`;
+
+// Material 3 dark-scheme roles, approximated from a seed color with
+// oklch mixes (tone 80 primary on tone 20, tonal containers, tinted surfaces).
+function m3Scheme(seed, seed2) {
+  const mix = (a, pct, b, fb) => cssColor(`color-mix(in oklch, ${a} ${pct}%, ${b})`, fb);
+  return {
+    surface: mix(seed, 6, '#111014', '#131216'),
+    surfaceLow: mix(seed, 8, '#19171c', '#1a191d'),
+    surfaceContainer: mix(seed, 9, '#1e1c21', '#1f1d22'),
+    surfaceHigh: mix(seed, 11, '#28262b', '#29272c'),
+    surfaceHighest: mix(seed, 13, '#333036', '#343137'),
+    onSurface: '#e7e1e7',
+    onSurfaceVariant: mix(seed, 12, '#cbc4cf', '#cbc4cf'),
+    outline: mix(seed, 12, '#958f99', '#958f99'),
+    outlineVariant: mix(seed, 12, '#4a454f', '#4a454f'),
+    primary: mix(seed, 55, 'white', '#d0bcff'),
+    onPrimary: mix(seed, 45, '#0b0a0d', '#381e72'),
+    primaryContainer: mix(seed, 48, '#16151a', '#4f378b'),
+    onPrimaryContainer: mix(seed, 22, 'white', '#eaddff'),
+    secondaryContainer: mix(seed2, 32, '#1d1b20', '#4a4458'),
+    onSecondaryContainer: mix(seed2, 20, 'white', '#e8def8'),
+  };
+}
+
+// Elevation as Material does it on dark surfaces: a soft key shadow.
+function m3Shadow(ctx, level = 1) {
+  ctx.shadowColor = `rgba(0,0,0,${0.32 + level * 0.06})`;
+  ctx.shadowBlur = 3 + level * 4;
+  ctx.shadowOffsetY = 1 + level;
+}
+
+function m3Surface(ctx, x, y, w, h, r, fill, { elevation = 0, stroke = null } = {}) {
+  ctx.save();
+  if (elevation) m3Shadow(ctx, elevation);
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.restore();
+  if (stroke) {
+    roundRectPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+// Card art clipped to a rounded rect, on a level-1 shadow.
+function m3Card(ctx, img, name, x, y, w, h, r, s, alignY = 0) {
+  m3Surface(ctx, x, y, w, h, r, s.surfaceHighest, { elevation: 1 });
+  ctx.save();
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.clip();
+  if (img) drawCover(ctx, img, x, y, w, h, alignY);
+  else {
+    ctx.fillStyle = s.onSurfaceVariant;
+    ctx.font = m3(500, 12);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name ?? '', x + w / 2, y + h / 2, w - 16);
+  }
+  ctx.restore();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+}
+
+// Outlined chip with a leading color dot (Material 3 chips are 32px, 8px radius).
+function m3Chip(ctx, x, y, label, dot, s) {
+  ctx.font = m3(500, 14);
+  const w = ctx.measureText(label).width + (dot ? 42 : 32);
+  roundRectPath(ctx, x + 0.5, y + 0.5, w - 1, 31, 8);
+  ctx.strokeStyle = s.outline;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  let tx = x + 16;
+  if (dot) {
+    ctx.beginPath();
+    ctx.arc(x + 17, y + 16, 5, 0, Math.PI * 2);
+    ctx.fillStyle = dot;
+    ctx.fill();
+    tx = x + 30;
+  }
+  ctx.fillStyle = s.onSurfaceVariant;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, tx, y + 16.5);
+  ctx.textBaseline = 'top';
+  return w;
+}
+
+// Small badge (count) — Material "large badge": 16px+ pill.
+function m3Badge(ctx, cx, cy, text, s) {
+  ctx.font = m3(500, 12);
+  const w = Math.max(24, ctx.measureText(text).width + 14);
+  ctx.save();
+  m3Shadow(ctx, 1);
+  roundRectPath(ctx, cx - w / 2, cy - 11, w, 22, 11);
+  ctx.fillStyle = s.primary;
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = s.onPrimary;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 0.5);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+}
+
+async function exportDeckImageMaterial({ deckName, identity, sections: sectionsIn, meta = {} }) {
+  const W = 1440, P = 40, PAD = 24, GAP = 16, COLS = 8;
+  const MW = (W - 2 * P - 2 * PAD - (COLS - 1) * GAP) / COLS;
+  const MH = Math.round(MW * 7 / 5);
+  const LW = MW * 2 + GAP, LH = Math.round(LW * 5 / 7);
+  const ROW_GAP = 24, SEC_HEAD = 56, SEC_GAP = 20;
+
+  if (typeof document !== 'undefined' && document.fonts) {
+    try {
+      await Promise.all(['400 36px Roboto', '500 14px Roboto', '700 14px Roboto'].map(f => document.fonts.load(f)));
+    } catch { /* fall back to Geist */ }
+  }
+  const colors = themeColors();
+  const { factionColors, c1, c2 } = deckPalette(colors, meta.factions);
+  const s = m3Scheme(c1, c2);
+
+  const sections = (sectionsIn ?? []).filter(sec => sec.rows?.length).map(sec => {
+    const perRow = sec.landscape ? Math.floor(COLS / 2) : COLS;
+    const cw = sec.landscape ? LW : MW, ch = sec.landscape ? LH : MH;
+    const gridRows = Math.ceil(sec.rows.length / perRow);
+    return { ...sec, perRow, cw, ch, gridRows, h: PAD + SEC_HEAD + gridRows * ch + (gridRows - 1) * ROW_GAP + PAD + 6 };
+  });
+
+  // Hero geometry.
+  const ids = identity ?? [];
+  const IDW = ids.length <= 2 ? 196 : ids.length <= 3 ? 150 : 118;
+  const IDH = Math.round(IDW * 7 / 5);
+  const idsW = ids.length ? ids.length * IDW + (ids.length - 1) * 16 : 0;
+  const TOPBAR = 64;
+  const HERO_INNER = Math.max(ids.length ? IDH + 44 : 0, 430);
+  const HERO_H = HERO_INNER + 2 * 28;
+  const FOOT = 56;
+  const H = P + TOPBAR + HERO_H + SEC_GAP + sections.reduce((n, sec, i) => n + sec.h + (i ? SEC_GAP : 0), 0) + FOOT + P / 2;
+
+  const scale = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.textBaseline = 'top';
+
+  const idImgs = await Promise.all(ids.map(([, c]) => loadImage(c.media?.image_url)));
+  const secImgs = await Promise.all(sections.map(sec => Promise.all(sec.rows.map(({ card }) => loadImage(card.media?.image_url)))));
+
+  // Background.
+  ctx.fillStyle = s.surface;
+  ctx.fillRect(0, 0, W, H);
+
+  // ── top app bar ──
+  let y = P;
+  ctx.save();
+  roundRectPath(ctx, P, y + 8, 40, 40, 20);
+  ctx.fillStyle = s.primaryContainer;
+  ctx.fill();
+  ctx.translate(P + 20, y + 28);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = s.onPrimaryContainer;
+  ctx.fillRect(-7, -7, 14, 14);
+  ctx.fillStyle = s.primaryContainer;
+  ctx.fillRect(-3, -3, 6, 6);
+  ctx.restore();
+  ctx.fillStyle = s.onSurface;
+  ctx.font = m3(400, 22);
+  ctx.fillText(meta.gameLabel ? `${meta.gameLabel} deck` : 'Deck', P + 56, y + 16);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = s.onSurfaceVariant;
+  ctx.font = m3(500, 14);
+  ctx.fillText(new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }), W - P, y + 20);
+  ctx.textAlign = 'left';
+  y += TOPBAR;
+
+  // ── hero card ──
+  m3Surface(ctx, P, y, W - 2 * P, HERO_H, 28, s.surfaceContainer);
+  const hx = P + 28, hy = y + 28;
+  ids.forEach(([label, c], i) => {
+    const x = hx + i * (IDW + 16);
+    m3Card(ctx, idImgs[i], c.name, x, hy, IDW, IDH, 16, s);
+    // Label pill under each card (tonal for the starting legend).
+    ctx.font = m3(500, 12);
+    const text = label;
+    const tw = ctx.measureText(text).width + 24;
+    roundRectPath(ctx, x, hy + IDH + 12, tw, 28, 14);
+    ctx.fillStyle = i === 0 ? s.secondaryContainer : s.surfaceHigh;
+    ctx.fill();
+    ctx.fillStyle = i === 0 ? s.onSecondaryContainer : s.onSurfaceVariant;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 12, hy + IDH + 26.5);
+    ctx.textBaseline = 'top';
+  });
+
+  const rx = hx + (idsW ? idsW + 36 : 0);
+  const rw = W - P - 28 - rx;
+  let ry = hy;
+  // Display Small deck name, body subtitle.
+  ctx.fillStyle = s.onSurface;
+  ctx.font = m3(400, 40);
+  const titleLines = wrapLines(ctx, deckName || 'Deck', rw, 2);
+  titleLines.forEach((ln, i) => ctx.fillText(ln, rx, ry + i * 48));
+  ry += titleLines.length * 48 + 4;
+  const sub = ids.map(([label, c]) => (/champ/i.test(label) ? `${c.name} (champion)` : c.name)).join('  •  ');
+  if (sub) {
+    ctx.fillStyle = s.onSurfaceVariant;
+    ctx.font = m3(400, 16);
+    const [line] = wrapLines(ctx, sub, rw, 1);
+    ctx.fillText(line ?? sub, rx, ry);
+    ry += 32;
+  }
+  // Domain chips.
+  if (meta.factions?.length) {
+    let cx = rx;
+    meta.factions.forEach((f, i) => { cx += m3Chip(ctx, cx, ry, f.label, factionColors[i], s) + 8; });
+    ry += 48;
+  }
+
+  // Metric tiles (tonal).
+  const counts = meta.counts ?? [];
+  const tiles = counts.length;
+  const tileGap = 12;
+  const tileW = tiles ? (rw - (tiles - 1) * tileGap) / tiles : 0;
+  counts.forEach(([label, n, target], i) => {
+    const x = rx + i * (tileW + tileGap);
+    const done = target != null && n === target;
+    m3Surface(ctx, x, ry, tileW, 84, 16, done ? s.secondaryContainer : s.surfaceHigh);
+    ctx.fillStyle = done ? s.onSecondaryContainer : s.onSurface;
+    ctx.font = m3(400, 28);
+    ctx.fillText(String(n), x + 16, ry + 14);
+    if (target != null) {
+      const nw = ctx.measureText(String(n)).width;
+      ctx.fillStyle = s.onSurfaceVariant;
+      ctx.font = m3(400, 16);
+      ctx.fillText(`/ ${target}`, x + 22 + nw, ry + 24);
+    }
+    ctx.fillStyle = done ? s.onSecondaryContainer : s.onSurfaceVariant;
+    ctx.font = m3(500, 12);
+    ctx.fillText(label, x + 16, ry + 56);
+    if (target) {
+      // Linear progress indicator: track + active segment.
+      const px = x + 16, pw = tileW - 32;
+      roundRectPath(ctx, px, ry + 74, pw, 4, 2);
+      ctx.fillStyle = s.outlineVariant;
+      ctx.fill();
+      roundRectPath(ctx, px, ry + 74, Math.max(4, pw * Math.min(1, n / target)), 4, 2);
+      ctx.fillStyle = s.primary;
+      ctx.fill();
+    }
+  });
+  ry += 84 + 16;
+
+  // Energy curve card.
+  const curve = meta.curve ?? [];
+  const curveH = hy + HERO_INNER - ry;
+  if (curve.some(n => n > 0) && curveH > 120) {
+    m3Surface(ctx, rx, ry, rw, curveH, 16, s.surfaceHigh);
+    const cx0 = rx + 20, cy0 = ry + 16;
+    ctx.fillStyle = s.onSurface;
+    ctx.font = m3(500, 16);
+    ctx.fillText(`${meta.costLabel ?? 'Cost'} curve`, cx0, cy0);
+    ctx.fillStyle = s.onSurfaceVariant;
+    ctx.font = m3(400, 14);
+    ctx.fillText(`Average ${(meta.avg ?? 0).toFixed(1)}`, cx0, cy0 + 24);
+    const typesW = meta.types?.length ? 150 : 0;
+    const bx0 = cx0, bwTotal = rw - 40 - typesW;
+    const bw = bwTotal / curve.length;
+    const baseY = ry + curveH - 34;
+    const top = cy0 + 70;
+    const maxH = baseY - top;
+    const max = Math.max(1, ...curve);
+    const peak = Math.max(...curve);
+    ctx.fillStyle = s.outlineVariant;
+    ctx.fillRect(bx0, baseY, bwTotal, 1);
+    curve.forEach((n, e) => {
+      const w = Math.min(bw * 0.52, 40);
+      const x = bx0 + e * bw + (bw - w) / 2;
+      ctx.textAlign = 'center';
+      if (n) {
+        const h = Math.max(8, (n / max) * maxH);
+        const tr = Math.min(w / 2, h / 2);
+        roundRectPath(ctx, x, baseY - h, w, h, [tr, tr, Math.min(4, tr), Math.min(4, tr)]);
+        ctx.fillStyle = n === peak ? s.primary : s.primaryContainer;
+        ctx.fill();
+        ctx.fillStyle = n === peak ? s.primary : s.onSurfaceVariant;
+        ctx.font = m3(500, 12);
+        ctx.fillText(String(n), x + w / 2, baseY - h - 18);
+      }
+      ctx.fillStyle = s.onSurfaceVariant;
+      ctx.font = m3(500, 12);
+      ctx.fillText(e === (meta.curveMax ?? curve.length - 1) ? `${e}+` : String(e), x + w / 2, baseY + 10);
+      ctx.textAlign = 'left';
+    });
+    if (typesW) {
+      const lx = rx + rw - typesW;
+      meta.types.slice(0, 5).forEach(([label, n], i) => {
+        const ly = cy0 + 4 + i * 26;
+        ctx.fillStyle = s.onSurface;
+        ctx.font = m3(500, 14);
+        ctx.textAlign = 'right';
+        ctx.fillText(String(n), lx + 26, ly);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = s.onSurfaceVariant;
+        ctx.font = m3(400, 14);
+        ctx.fillText(label, lx + 36, ly);
+      });
+    }
+  }
+  y += HERO_H + SEC_GAP;
+
+  // ── sections ──
+  const champName = ids.find(([label]) => /champ/i.test(label))?.[1]?.name ?? null;
+  sections.forEach((sec, si) => {
+    if (si) y += SEC_GAP;
+    m3Surface(ctx, P, y, W - 2 * P, sec.h, 24, s.surfaceLow);
+    const sx = P + PAD;
+    // Title Large + count badge.
+    ctx.fillStyle = s.onSurface;
+    ctx.font = m3(400, 22);
+    ctx.fillText(sec.label, sx, y + PAD + 2);
+    const lw = ctx.measureText(sec.label).width;
+    const total = String(sec.rows.reduce((n, r) => n + r.qty, 0));
+    ctx.font = m3(500, 12);
+    const bw = Math.max(28, ctx.measureText(total).width + 16);
+    roundRectPath(ctx, sx + lw + 12, y + PAD + 4, bw, 24, 12);
+    ctx.fillStyle = s.secondaryContainer;
+    ctx.fill();
+    ctx.fillStyle = s.onSecondaryContainer;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(total, sx + lw + 12 + bw / 2, y + PAD + 16.5);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    const gy = y + PAD + SEC_HEAD;
+    sec.rows.forEach(({ card, qty }, i) => {
+      const cx = sx + (i % sec.perRow) * (sec.cw + GAP);
+      const cy = gy + Math.floor(i / sec.perRow) * (sec.ch + ROW_GAP);
+      m3Card(ctx, secImgs[si][i], card.name, cx, cy, sec.cw, sec.ch, 12, s, sec.landscape ? 0.5 : 0);
+      // Badges hang off the bottom corners so they never cover the card's own icons.
+      if (qty > 1 || !sec.landscape) m3Badge(ctx, cx + sec.cw - 18, cy + sec.ch, `×${qty}`, s);
+      if (champName && card.name === champName) {
+        ctx.save();
+        m3Shadow(ctx, 1);
+        ctx.beginPath();
+        ctx.arc(cx + 18, cy + sec.ch, 13, 0, Math.PI * 2);
+        ctx.fillStyle = s.primary;
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = s.onPrimary;
+        ctx.font = m3(700, 14);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★', cx + 18, cy + sec.ch + 1);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+      }
+    });
+    y += sec.h;
+  });
+
+  // ── footer ──
+  ctx.fillStyle = s.onSurfaceVariant;
+  ctx.font = m3(500, 12);
+  ctx.fillText(`${deckName || 'Deck'}${meta.gameLabel ? `  •  ${meta.gameLabel}` : ''}`, P + 4, H - FOOT + 8);
+
+  await downloadCanvas(canvas, deckName || 'deck', { jpeg: true });
+}
+
 /**
  * Build and download a PNG of the deck.
  * @param {object} deck
@@ -591,6 +1187,14 @@ function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, pr
  *     curve: number[], curveMax, costLabel, avg, types: [[label, n]] }
  */
 export async function exportDeckImage({ deckName, identity: identityIn, legend, champion, mainRows, sections: sectionsIn, meta = {} }) {
+  if (meta.style === 'material') {
+    return exportDeckImageMaterial({
+      deckName,
+      identity: (identityIn ?? [['Legend', legend], ['Champion', champion]]).filter(([, c]) => c),
+      sections: sectionsIn ?? [{ label: 'Main Deck', rows: mainRows ?? [] }],
+      meta,
+    });
+  }
   const P = 48, GAP = 16, COLS = 8;
   const MW = 150, MH = Math.round(MW * 7 / 5);
   const ROW_GAP = 30;                      // room for the qty pill + stack under/over each card
@@ -622,7 +1226,9 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
   const IDH = Math.round(IDW * 7 / 5);
   const OVERLAP = idCount > 2 ? Math.round(IDW * 0.22) : idCount > 1 ? Math.round(IDW * 0.06) : 0;
   const idsW = idCount ? IDW + (idCount - 1) * (IDW - OVERLAP) : 0;
-  const HERO_H = Math.max(idCount ? IDH + 40 : 0, 320) + P * 2;
+  // Extra height in the header gives the energy curve room to breathe.
+  const CURVE_ROOM = meta.curve?.some(n => n > 0) ? 50 : 0;
+  const HERO_H = Math.max(idCount ? IDH + 40 : 0, 320) + P * 2 + CURVE_ROOM;
   const FOOT_H = 64;
   const sectionsH = sections.reduce((n, s, i) => n + s.h + (i ? SEC_GAP : 0), 0);
   const H = HERO_H + 10 + sectionsH + FOOT_H + P / 2;
@@ -640,16 +1246,21 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     Promise.all(sec.rows.map(({ card }) => loadImage(card.media?.image_url)))));
 
   paintBackdrop(ctx, { W, H, heroH: HERO_H, heroImg: idImgs[0], colors, c1, c2 });
+  const rand = seededRandom(`${deckName}|${identity.map(([, c]) => c.id).join(',')}`);
 
-  // ── identity cards: fanned, with an aura behind the stack ──
+  // ── identity cards: fanned, with rays and an aura behind the stack ──
   const fanX = P + 10, fanY = P + 14;
   if (idCount) {
+    paintRays(ctx, fanX + idsW / 2, fanY + IDH / 2, Math.max(idsW, IDH) * 1.25, c1, c2, rand);
     glowAt(ctx, fanX + idsW / 2, fanY + IDH / 2, Math.max(idsW, IDH) * 0.75, c1, 0.45);
+    const statsTop = P + 6 + 28 + 64 + 40; // below the kicker, title and subtitle
+    paintSparkles(ctx, { x: 24, y: 24, w: W - 48, h: HERO_H - 30, count: 80, c1, c2, rand,
+      avoid: [[fanX - 20, fanY - 10, idsW + 40, IDH + 40], [P + idsW + 54, statsTop, W, HERO_H]] });
     // Draw back-to-front so the starting legend ends up on top.
     for (let i = idCount - 1; i >= 0; i--) {
       const [label, c] = identity[i];
       paintHeroCard(ctx, {
-        img: idImgs[i], card: c, w: IDW, h: IDH, tag: label, color: c1, colors, primary: i === 0,
+        img: idImgs[i], card: c, w: IDW, h: IDH, tag: label, color: c1, colors, primary: i === 0, holo: i === 0 ? 1 : 0.45,
         cx: fanX + i * (IDW - OVERLAP) + IDW / 2,
         cy: fanY + IDH / 2 + (i === 0 ? 0 : 10),
         angle: ((i - (idCount - 1) / 2) * (idCount > 2 ? 4 : 6)) * Math.PI / 180,
@@ -665,7 +1276,7 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     kicker: meta.gameLabel ? `${meta.gameLabel} deck` : null,
     title: deckName || 'Deck',
     subtitle: identity.map(([label, c]) => (/champ/i.test(label) ? `★ ${c.name}` : c.name)).join('   ·   '),
-    factions: meta.factions ?? [], factionColors, colors, c1,
+    factions: meta.factions ?? [], factionColors, colors, c1, c2, shine: true,
   });
 
   // Glass stat tiles.
@@ -702,29 +1313,82 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     const bw = (tw - labelW - typesW - 10) / curve.length;
     const barMaxH = curveH - 36;
     const baseY = curveTop + 14 + barMaxH;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(bx0, baseY + 1, bw * curve.length, 1);
+    // One color throughout: the deck's main domain color, from a light tint at
+    // the top of each bar to a deep shade at the base.
+    const tint = cssColor(`color-mix(in oklch, ${c1} 62%, white)`, c1);
+    const deep = cssColor(`color-mix(in oklch, ${c1} 62%, black)`, c1);
+    const peak = Math.max(...curve);
+    // Baseline: a hairline in the same color, fading out at both ends.
+    const base = ctx.createLinearGradient(bx0, 0, bx0 + bw * curve.length, 0);
+    base.addColorStop(0, withAlpha(c1, 0));
+    base.addColorStop(0.15, withAlpha(c1, 0.45));
+    base.addColorStop(0.85, withAlpha(c1, 0.45));
+    base.addColorStop(1, withAlpha(c1, 0));
+    ctx.fillStyle = base;
+    ctx.fillRect(bx0, baseY, bw * curve.length, 1);
     curve.forEach((n, e) => {
       const bx = bx0 + e * bw;
-      const h = n ? Math.max(4, (n / max) * barMaxH) : 2;
-      const by = baseY - h;
-      const bg = ctx.createLinearGradient(0, by, 0, baseY);
-      bg.addColorStop(0, c1);
-      bg.addColorStop(1, withAlpha(c2, 0.55));
-      ctx.save();
-      if (n) { ctx.shadowColor = withAlpha(c1, 0.6); ctx.shadowBlur = 14; }
-      roundRectPath(ctx, bx + 5, by, bw - 10, h, 5);
-      ctx.globalAlpha = n ? 1 : 0.25;
-      ctx.fillStyle = bg;
-      ctx.fill();
-      ctx.restore();
+      const w = Math.min(bw * 0.56, 46);
+      const x = bx + (bw - w) / 2;
       ctx.textAlign = 'center';
-      if (n) {
-        ctx.fillStyle = colors.fg;
-        ctx.font = '700 12px "Geist Mono", monospace';
-        ctx.fillText(String(n), bx + bw / 2, by - 16);
+      if (!n) {
+        // Empty cost: a faint placeholder tick.
+        roundRectPath(ctx, x + w * 0.3, baseY - 3, w * 0.4, 3, 1.5);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fill();
+      } else {
+        const h = Math.max(6, (n / max) * barMaxH);
+        const by = baseY - h;
+        const r = Math.min(7, w / 2);
+        // Bar body with a soft glow in its own color.
+        const body = ctx.createLinearGradient(0, by, 0, baseY);
+        body.addColorStop(0, tint);
+        body.addColorStop(0.35, c1);
+        body.addColorStop(1, deep);
+        ctx.save();
+        ctx.shadowColor = withAlpha(c1, 0.55);
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 4;
+        roundRectPath(ctx, x, by, w, h, r);
+        ctx.fillStyle = body;
+        ctx.fill();
+        ctx.restore();
+        // Glass: a narrow sheen down the left side and a crisp top edge.
+        ctx.save();
+        roundRectPath(ctx, x, by, w, h, r);
+        ctx.clip();
+        const sheen = ctx.createLinearGradient(x, 0, x + w, 0);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.05)');
+        sheen.addColorStop(0.18, 'rgba(255,255,255,0.32)');
+        sheen.addColorStop(0.34, 'rgba(255,255,255,0.04)');
+        sheen.addColorStop(1, 'rgba(0,0,0,0.12)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(x, by, w, h);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillRect(x + r * 0.6, by + 1, w - r * 1.2, 1.5);
+        ctx.restore();
+        // A lit cap: soft light pooling on top of the bar.
+        const cap = ctx.createRadialGradient(x + w / 2, by, 0, x + w / 2, by, w * 0.9);
+        cap.addColorStop(0, withAlpha(tint, 0.55));
+        cap.addColorStop(1, withAlpha(tint, 0));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = cap;
+        ctx.fillRect(x - w * 0.4, by - w * 0.9, w * 1.8, w * 1.8);
+        ctx.restore();
+        // Reflection on the "floor", fading out quickly.
+        const refH = Math.min(18, h * 0.35);
+        const refl = ctx.createLinearGradient(0, baseY + 1, 0, baseY + 1 + refH);
+        refl.addColorStop(0, withAlpha(c1, 0.28));
+        refl.addColorStop(1, withAlpha(c1, 0));
+        ctx.fillStyle = refl;
+        ctx.fillRect(x, baseY + 1, w, refH);
+        // Count above the bar; the peak gets the accent tint.
+        ctx.fillStyle = n === peak ? tint : colors.fg;
+        ctx.font = `${n === peak ? 800 : 700} ${n === peak ? 13 : 12}px "Geist Mono", monospace`;
+        ctx.fillText(String(n), bx + bw / 2, by - 18);
       }
-      ctx.fillStyle = colors.faint;
+      ctx.fillStyle = n ? colors.sub : colors.faint;
       ctx.font = '600 11px "Geist Mono", monospace';
       ctx.fillText(e === (meta.curveMax ?? curve.length - 1) ? `${e}+` : String(e), bx + bw / 2, baseY + 8);
       ctx.textAlign = 'left';
@@ -746,12 +1410,26 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     }
   }
 
+  paintGlowLine(ctx, P, W - P, HERO_H - 14, c1, c2);
+
   // ── sections ──
+  const champName = identity.find(([label]) => /champ/i.test(label))?.[1]?.name ?? null;
+  const SHINY = new Set(['showcase', 'epic', 'rare', 'promo']);
+  const cardRects = [];
   let y = HERO_H + 10;
   sections.forEach((sec, si) => {
     if (si) y += SEC_GAP;
     const total = sec.rows.reduce((n, r) => n + r.qty, 0);
     paintHeading(ctx, { x: P, y, right: W - P, label: sec.label, count: total, colors, c1, c2 });
+    // A glowing diamond at the end of the divider.
+    ctx.save();
+    ctx.translate(W - P - 6, y + 12.5);
+    ctx.rotate(Math.PI / 4);
+    ctx.shadowColor = withAlpha(c2, 0.9);
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = c2;
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.restore();
     const gy = y + SEC_HEAD;
 
     sec.rows.forEach(({ card, qty }, i) => {
@@ -760,18 +1438,46 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
       const cx = P + col * (sec.cw + GAP);
       const cy = gy + row * (sec.ch + ROW_GAP);
       const tint = cardColor(card);
+      cardRects.push([cx, cy - 12, sec.cw + 12, sec.ch + 24]);
       if (qty > 1) drawStack(ctx, qty, cx, cy, sec.cw, sec.ch, tint ? withAlpha(tint, 0.55) : 'rgba(255,255,255,0.18)');
       drawCardFancy(ctx, sectionImgs[si][i], card.name, cx, cy, sec.cw, sec.ch, {
         alignY: sec.landscape ? 0.5 : 0,
         glow: tint ? withAlpha(tint, 0.5) : 'rgba(0,0,0,0.6)',
         edge: tint ? withAlpha(tint, 0.45) : 'rgba(255,255,255,0.16)',
       });
+      // Foil shine on showcase / epic / rare printings and alternate arts.
+      if (SHINY.has(String(card.classification?.rarity ?? '').toLowerCase()) || card.metadata?.alternate_art) {
+        paintHolo(ctx, cx, cy, sec.cw, sec.ch, 10, String(card.classification?.rarity ?? '').toLowerCase() === 'rare' ? 0.35 : 0.6);
+      }
+      // The chosen champion gets a star.
+      if (champName && card.name === champName) {
+        ctx.save();
+        ctx.translate(cx + sec.cw - 14, cy + 14);
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(10,10,16,0.85)';
+        ctx.shadowColor = withAlpha(c1, 0.9);
+        ctx.shadowBlur = 12;
+        ctx.fill();
+        ctx.strokeStyle = c1;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#ffd86b';
+        ctx.font = '700 15px Geist, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★', 0, 1);
+        ctx.restore();
+      }
       if (qty > 1 || !sec.landscape) drawQtyPill(ctx, qty, cx, cy, sec.cw, sec.ch, tint ?? c1, tint ? cssColor(`color-mix(in oklch, ${tint} 60%, black)`, c2) : c2);
     });
     y += sec.h;
   });
 
   paintFooter(ctx, { W, P, y: H - FOOT_H, name: deckName || 'Deck', gameLabel: meta.gameLabel, colors, c1, c2 });
+  // A few sparkles drifting down the page, then the frame and grain on top.
+  paintSparkles(ctx, { x: 24, y: HERO_H + 20, w: W - 48, h: H - HERO_H - FOOT_H - 40, count: 34, c1, c2, rand, avoid: cardRects });
+  paintFrame(ctx, W, H, c1, c2);
   paintGrain(ctx, W, H);
 
   await downloadCanvas(canvas, deckName || 'deck', { jpeg: true });

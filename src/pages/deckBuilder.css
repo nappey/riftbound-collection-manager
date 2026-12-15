@@ -340,3 +340,8 @@
   .db-wrap .ws-stepper button { width: 40px; height: 40px; }
   .db-wrap .db-layout-switch { display: none; }
 }
+
+/* Export image style picker */
+.db-wrap .db-export-style { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); }
+.db-wrap .db-export-style select { flex: 1; height: 32px; border-radius: 8px; border: 1px solid var(--border-0); background: var(--bg-2); color: var(--text-0); padding: 0 8px; font: inherit; }
+.db-wrap .db-export-style select:focus { outline: none; border-color: var(--accent-line); }
