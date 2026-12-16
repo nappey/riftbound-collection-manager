@@ -7,6 +7,8 @@ import { indexPrintings, printingLabel } from '../utils/printings';
 import { useGame } from '../games/GameContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
+import { initBuilds, snapshotZones } from '../utils/deckBuilds';
+import DeckBuildGraph from '../components/DeckBuildGraph';
 import './deckBuilder.css';
 
 // Deck shape (v2):
@@ -33,6 +35,8 @@ const POP_MAX_H = 320;
 const uid = () => `deck-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const sumQty = (m) => Object.values(m || {}).reduce((n, q) => n + q, 0);
 
+const NO_LIB = { pool: [], results: [] };
+
 const ZONE_LABEL = { main: 'main deck', sideboard: 'sideboard', bench: 'bench' };
 const LOG_MAX = 400;
 
@@ -47,6 +51,7 @@ const LOG_CATS = {
   tag:      { label: 'Tag',      color: 'oklch(0.72 0.18 340)' }, // magenta
   art:      { label: 'Art',      color: 'oklch(0.77 0.15 120)' }, // lime
   import:   { label: 'Import',   color: 'oklch(0.72 0.17 45)'  }, // orange
+  build:    { label: 'Build',    color: 'oklch(0.75 0.13 175)' }, // teal
   other:    { label: 'Other',    color: 'oklch(0.66 0.04 282)' }, // neutral
 };
 const LOG_CAT_ORDER = Object.keys(LOG_CATS);
@@ -121,14 +126,14 @@ const newDeckObj = () => ({
   id: uid(), name: 'Untitled Deck', updatedAt: Date.now(),
   legendId: null, legendIds: [], bonusLegendIds: [], championId: null,
   main: {}, sideboard: {}, bench: {}, runes: {}, tags: {}, arts: {},
-  notes: '', noteLog: [], log: [], matches: [], siding: [],
+  notes: '', noteLog: [], log: [], matches: [], siding: [], builds: null,
 });
 
 // Ensure a deck has all v2 fields, migrating an old { cards } deck if needed.
 function normalizeDeck(deck, cardById) {
   const d = {
     legendId: null, legendIds: [], bonusLegendIds: [], championId: null, main: {}, sideboard: {}, bench: {}, runes: {}, tags: {}, arts: {},
-    notes: '', noteLog: [], log: [], matches: [], siding: [],
+    notes: '', noteLog: [], log: [], matches: [], siding: [], builds: null,
     ...deck,
   };
   if (deck && !deck.main && deck.cards) {
@@ -252,7 +257,7 @@ export default function DeckBuilder({
   const [champSkipped, setChampSkipped] = useState(false);
   const [libPickBonus, setLibPickBonus] = useState(false); // picking bonus legends (Neeko)
   const [libSection, setLibSection] = useState('main');     // after the champion: 'main' | 'battlefields'
-  const [view, setView] = useState('build');         // center view: 'build' | 'details'
+  const [view, setView] = useState('build');         // center view: 'build' | 'builds' | 'details'
   // Phones: one pane at a time (library or deck), tap-to-select deck tiles
   // with an action bar in place of the hover overlay, and a toast on add.
   const isMobile = useIsMobile();
@@ -609,6 +614,56 @@ export default function DeckBuilder({
   function deleteNote(id) {
     mutate(active.id, d => ({ ...d, noteLog: (d.noteLog ?? []).filter(n => n.id !== id) }));
   }
+  // ── builds: core package + hot-swappable variations ──────────
+  function startBuilds() {
+    mutate(active.id, d => withLog({ ...d, builds: initBuilds(d) }, 'Started a build tree', 'build'));
+  }
+  // Hot swap: the loaded build's list goes back into its node, then the
+  // target's list is copied into the deck's zones.
+  function switchBuild(id) {
+    const shown = active.builds?.nodes.find(n => n.id === id);
+    mutate(active.id, d => {
+      const b = d.builds;
+      const target = b?.nodes.find(n => n.id === id);
+      if (!target || target.kind === 'note' || b.activeId === id) return d;
+      const nodes = b.nodes.map(n => (n.id === b.activeId && n.kind !== 'note' ? { ...n, list: snapshotZones(d) } : n));
+      const L = target.list ?? {};
+      return withLog({
+        ...d,
+        main: { ...(L.main || {}) }, sideboard: { ...(L.sideboard || {}) }, bench: { ...(L.bench || {}) },
+        runes: L.runes ? { ...L.runes } : d.runes,
+        championId: L.championId ?? null,
+        builds: { ...b, nodes, activeId: id },
+      }, `Loaded build: ${target.name}`, 'build');
+    });
+    setPicked(null);
+    if (shown && shown.kind !== 'note' && active.builds.activeId !== id) flashToast(`Loaded ${shown.name}`);
+  }
+  const buildName = (id) => active?.builds?.nodes.find(n => n.id === id)?.name ?? null;
+  // Card search for the Builds panel's "Add a card" box: canonical printings
+  // this deck's identity allows, names starting with the query first.
+  function searchBuildCards(query) {
+    const q = query.toLowerCase().trim();
+    if (!q) return [];
+    const hits = [];
+    for (const c of allCards) {
+      if (printings.get(c.id)?.base !== c || R.libraryExclude?.(c)) continue;
+      if (c.classification?.type === 'Legend' || !c.name.toLowerCase().includes(q)) continue;
+      if (!R.libraryFilter(c, identityCards)) continue;
+      hits.push(c);
+      if (hits.length >= 60) break;
+    }
+    const starts = (c) => (c.name.toLowerCase().startsWith(q) ? 0 : 1);
+    return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, 8);
+  }
+  // Decklist text for any build list, in the builder's own export format.
+  function decklistFor(list) {
+    if (!active || !list) return '';
+    const d = { ...active, main: list.main || {}, sideboard: list.sideboard || {}, bench: list.bench || {}, runes: list.runes || active.runes, championId: list.championId ?? null };
+    const an = computeAnalysis(d);
+    const champ = d.championId && d.main[d.championId] ? cardById.get(d.championId) ?? null : null;
+    return R.buildDecklistText({ deck: d, analysis: an, identityCards, champion: champ, bonusCards });
+  }
   function clearLog() {
     mutate(active.id, d => ({ ...d, log: [] }));
   }
@@ -618,7 +673,7 @@ export default function DeckBuilder({
     const oppLegendId = mOpp, result = mResult, dice = mDice;
     mutate(active.id, d => ({
       ...d,
-      matches: [...(d.matches ?? []), { id: uid(), ts: Date.now(), oppLegendId, result, dice }],
+      matches: [...(d.matches ?? []), { id: uid(), ts: Date.now(), oppLegendId, result, dice, buildId: d.builds?.activeId ?? null }],
     }));
     setMOpp('');
   }
@@ -809,7 +864,9 @@ export default function DeckBuilder({
         a.card.name.localeCompare(b.card.name));
     return { pool, results };
   }
-  const { pool: libPool, results: libResults } = computeLibResults();
+  // The library only shows on the Build tab — skip filtering and sorting the
+  // whole card pool on every render elsewhere (Builds graph, Details).
+  const { pool: libPool, results: libResults } = view === 'build' ? computeLibResults() : NO_LIB;
   // Chip options come from the pool, so a chip never leads to an empty grid.
   const libDomainOpts = (() => {
     const present = new Set(libPool.flatMap(r => factionsOf(r.card)));
@@ -851,15 +908,17 @@ export default function DeckBuilder({
   }
 
   // ── analysis (plain function; React Compiler memoizes) ────────
-  function computeAnalysis() {
-    if (!active) return null;
+  // `deck` defaults to the open deck; the Builds tab passes a build's list
+  // dressed as a deck to export it without loading it.
+  function computeAnalysis(deck = active) {
+    if (!deck) return null;
     const zoneCard = (id) => cardById.get(id);
     const legend = identityCards[0] ?? null;
 
     const mainRows = [];
     const battlefieldRows = [];
     let mainCount = 0;
-    for (const [id, qty] of Object.entries(active.main)) {
+    for (const [id, qty] of Object.entries(deck.main)) {
       const card = zoneCard(id); if (!card) continue;
       const row = { card, qty, owned: ownedTotal(card, collection, foilCollection), price: unitPrice(card, prices) };
       if (R.hasBattlefields && card.classification?.type === 'Battlefield') battlefieldRows.push(row);
@@ -874,7 +933,7 @@ export default function DeckBuilder({
       a.card.name.localeCompare(b.card.name));
     sortRows(mainRows); sortRows(battlefieldRows);
 
-    const zoneRows = (zone) => Object.entries(active[zone]).map(([id, qty]) => {
+    const zoneRows = (zone) => Object.entries(deck[zone] || {}).map(([id, qty]) => {
       const card = zoneCard(id); return card ? { card, qty } : null;
     }).filter(Boolean).sort((a, b) => a.card.name.localeCompare(b.card.name));
 
@@ -899,7 +958,7 @@ export default function DeckBuilder({
       legend, identityCards,
       mainRows, battlefieldRows, battlefieldCount: battlefieldRows.reduce((n, r) => n + r.qty, 0),
       sideboardRows: zoneRows('sideboard'), benchRows: zoneRows('bench'),
-      mainCount, runeCount: sumQty(active.runes), sideboardCount: sumQty(active.sideboard),
+      mainCount, runeCount: sumQty(deck.runes), sideboardCount: sumQty(deck.sideboard),
       deckValue, missingCost, missing,
     };
   }
@@ -2019,7 +2078,7 @@ export default function DeckBuilder({
   const pickedLive = isMobile && mobilePane === 'deck' && pickedCard && pickedQty > 0;
 
   return (
-    <div className={`db-wrap layout-${layout} m-pane-${mobilePane}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}>
+    <div className={`db-wrap layout-${layout} view-${view} m-pane-${mobilePane}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}>
       {/* ── Builder ── */}
       <div className="db-editor">
         <div className="db-editor-head">
@@ -2031,8 +2090,20 @@ export default function DeckBuilder({
           />
           <div className="db-view-tabs seg" role="tablist" aria-label="Deck view">
             <button role="tab" aria-selected={view === 'build'} className={view === 'build' ? 'active' : ''} onClick={() => setView('build')}>Build</button>
+            <button role="tab" aria-selected={view === 'builds'} className={view === 'builds' ? 'active' : ''} onClick={() => setView('builds')}>Builds</button>
             <button role="tab" aria-selected={view === 'details'} className={view === 'details' ? 'active' : ''} onClick={() => setView('details')}>Details</button>
           </div>
+          {active.builds && (
+            <label className="db-build-switch" title="Hot-swap which build is loaded">
+              <span>Build</span>
+              <select value={active.builds.activeId ?? ''} onChange={(e) => switchBuild(e.target.value)}>
+                {!active.builds.activeId && <option value="">Unsaved list</option>}
+                {active.builds.nodes.filter(n => n.kind !== 'note').map(n => (
+                  <option key={n.id} value={n.id}>{n.kind === 'core' ? `◆ ${n.name}` : n.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="db-layout-switch seg" role="group" aria-label="Builder style">
             {DECK_LAYOUTS.map(l => (
               <button key={l.id} className={layout === l.id ? 'active' : ''} aria-pressed={layout === l.id} title={l.blurb} onClick={() => chooseLayout(l.id)}>{l.name}</button>
@@ -2201,6 +2272,22 @@ export default function DeckBuilder({
                 : renderLibEmpty()}
               </>)}
             </div>
+          ) : view === 'builds' ? (
+            <DeckBuildGraph
+              deck={active}
+              cardById={cardById}
+              artOf={artOf}
+              costOf={costOf}
+              capOf={deckCap}
+              searchCards={searchBuildCards}
+              decklistFor={decklistFor}
+              R={R}
+              mutateDeck={(fn) => mutate(active.id, fn)}
+              onLoad={switchBuild}
+              onGoBuild={() => setView('build')}
+              onOpenModal={onOpenModal}
+              onStart={startBuilds}
+            />
           ) : (
             /* ── Details: stats, matchups, siding, notes, change log ── */
             <div className="db-contents">
@@ -2349,7 +2436,10 @@ export default function DeckBuilder({
                           <button className="db-match-thumb" onClick={() => opp && onOpenModal?.(opp)} title={opp?.name}>
                             {opp?.media?.image_url ? <img src={opp.media.image_url} alt="" loading="lazy" /> : null}
                           </button>
-                          <span className="db-match-opp">{opp?.name ?? 'Unknown legend'}</span>
+                          <span className="db-match-opp">
+                            {opp?.name ?? 'Unknown legend'}
+                            {m.buildId && buildName(m.buildId) && <span className="db-match-build">{buildName(m.buildId)}</span>}
+                          </span>
                           <span className={`db-match-badge ${m.result === 'W' ? 'win' : 'loss'}`}>{m.result === 'W' ? 'Win' : 'Loss'}</span>
                           <span className={`db-match-roll ${m.dice === 'W' ? 'win' : 'loss'}`}>roll {m.dice}</span>
                           <span className="db-match-date">{fmtLogTime(m.ts)}</span>
