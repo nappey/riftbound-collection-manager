@@ -1,14 +1,22 @@
-import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import { memo, useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import { isAlwaysFoil } from '../utils/playset';
 import { ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
-import { exportDeckImage, exportSidingImage } from '../utils/deckImage';
+import { exportDeckImage, exportSidingImage, exportBuildMapImage } from '../utils/deckImage';
 import { buildNameMap, deckFromImport } from '../utils/parseDeckList';
 import { indexPrintings, printingLabel } from '../utils/printings';
 import { useGame } from '../games/GameContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
-import { initBuilds, snapshotZones } from '../utils/deckBuilds';
+import { initBuilds, snapshotZones, withVersion, promoteToCore } from '../utils/deckBuilds';
 import DeckBuildGraph from '../components/DeckBuildGraph';
+import DraftInput from '../components/DraftInput';
+import PlaytestModal from '../components/PlaytestModal';
+import MatchTracker from '../components/MatchTracker';
+import OverflowMenu from '../components/OverflowMenu';
+import { playtestPool } from '../utils/playtest';
+import { sharePayload, shareUrl, findShareCode, decodeShare } from '../utils/shareLink';
+import { useStoredState } from '../hooks/useStoredState';
+import { storageKeys } from '../games/storage';
 import './deckBuilder.css';
 
 // Deck shape (v2):
@@ -36,6 +44,8 @@ const uid = () => `deck-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 const sumQty = (m) => Object.values(m || {}).reduce((n, q) => n + q, 0);
 
 const NO_LIB = { pool: [], results: [] };
+const UNDO_MAX = 60;
+const UNDO_MERGE_MS = 600;
 
 const ZONE_LABEL = { main: 'main deck', sideboard: 'sideboard', bench: 'bench' };
 const LOG_MAX = 400;
@@ -129,6 +139,104 @@ const newDeckObj = () => ({
   notes: '', noteLog: [], log: [], matches: [], siding: [], builds: null,
 });
 
+// One library grid tile. Props are primitives (plus the card and a stable
+// ref of handlers) so memo skips every tile whose state didn't change.
+const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, inMain, draggable, title, chosen, check, kind, factions: factionStr, badge, costLabel, landscape, acts }) {
+  const cost = card.attributes?.energy;
+  const factions = factionStr ? factionStr.split('|') : [];
+  return (
+    <div
+      className={`db-lib-tile${inDeck > 0 ? ' in-deck' : ''}${atCap ? ' at-cap' : ''}${flagged ? ' flagged' : ''}${chosen ? ' chosen' : ''}${landscape ? ' landscape' : ''}`}
+      onContextMenu={inMain ? (e) => { e.preventDefault(); acts.current.remove(card); } : undefined}
+      draggable={draggable}
+      onDragStart={draggable ? (e) => acts.current.dragStart(e, card) : undefined}
+      onDragEnd={draggable ? (e) => acts.current.dragEnd(e) : undefined}
+    >
+      <span className="db-lib-art-wrap">
+      <button
+        className="db-lib-art"
+        onClick={() => acts.current.click(card)}
+        disabled={atCap}
+        title={title}
+      >
+        {card.media?.image_url
+          ? <img src={card.media.image_url} alt={card.name} loading="lazy" />
+          : <span className="db-lib-ph">{card.name}</span>}
+        {flagged && <span className="db-lib-flag" title="Outside your legends' budget">{badge}</span>}
+        {!atCap && <span className="db-lib-add">＋</span>}
+        {factions.length > 0 && (
+          <span className="db-lib-stripe" aria-hidden="true">
+            {factions.map(f => <span key={f} style={{ background: `var(--d-${factionKey(f)})` }} />)}
+          </span>
+        )}
+      </button>
+      {(inDeck > 0 || chosen) && (
+        <span className="db-lib-qty">
+          {inMain > 0 && (
+            <button className="db-lib-minus" onClick={() => acts.current.remove(card)} title={`Remove one ${card.name} from the main deck`} aria-label={`Remove one ${card.name}`}>−</button>
+          )}
+          <span className="db-lib-qty-n">{chosen ? '★ Chosen' : check ? '✓' : `×${inDeck}`}</span>
+        </span>
+      )}
+      </span>
+      <span className="db-lib-name" title={card.name}>{card.name}</span>
+      <span className="db-lib-meta">
+        {cost != null && !isLegend && <span className="db-lib-cost" title={costLabel}>{cost}</span>}
+        {kind}
+        {factions.length > 0 && <span className="db-lib-meta-dom">{factions.join(' / ')}</span>}
+      </span>
+    </div>
+  );
+});
+
+// One deck-zone copy tile, memoized like LibTile. The art picker is passed
+// in only while it is open; otherwise the tile draws its closed 🖌 button.
+const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, chosen, tag, isPicked, dragging, canDrag, foil, artCount, customArt, picker, landscape, acts }) {
+  return (
+    <div
+      className={`db-mini-tile${missing ? ' short' : ''}${chosen ? ' chosen' : ''}${isPicked ? ' picked' : ''}${dragging ? ' dragging' : ''}${landscape ? ' landscape' : ''}`}
+      draggable={canDrag}
+      onDragStart={canDrag ? (e) => acts.current.dragStart(e, zone, card.id) : undefined}
+      onDragEnd={canDrag ? () => acts.current.dragEnd() : undefined}
+    >
+      <button
+        className="db-mini-tile-art"
+        onClick={() => acts.current.open(card, zone, tileKey, isPicked)}
+        title={card.name}
+      >
+        {artUrl
+          ? <img src={artUrl} alt={card.name} loading="lazy" />
+          : <span className="db-lib-ph">{card.name}</span>}
+        {foil && <span className="db-mini-foil">✦</span>}
+        {chosen && <span className="db-mini-star">★</span>}
+        {tag && <span className="db-mini-tag" style={{ background: TAG_COLOR[tag] }} />}
+        {missing && <span className="db-mini-need" title="Not enough copies in your collection" />}
+      </button>
+      {picker ?? (artCount > 0 && (
+        <div className="db-art tile">
+          <button
+            className={`db-art-btn${customArt ? ' custom' : ''}`}
+            title={`Choose art — ${artCount} printings`}
+            onClick={e => acts.current.openArt(e, tileKey)}
+          >
+            🖌
+          </button>
+        </div>
+      ))}
+      <div className="db-mini-controls">
+        <button className="db-mini-rm" title="Remove this copy" onClick={() => acts.current.remove(zone, card.id)}>✕</button>
+        {zone !== 'main' && <button className="db-mini-to-main" title="To main deck" onClick={() => acts.current.move(card.id, zone, 'main')}>M</button>}
+        {zone !== 'sideboard' && <button className="db-mini-to-sideboard" title="To sideboard" onClick={() => acts.current.move(card.id, zone, 'sideboard')}>SB</button>}
+        {zone !== 'bench' && <button className="db-mini-to-bench" title="To bench" onClick={() => acts.current.move(card.id, zone, 'bench')}>B</button>}
+        <select className="db-tag-select" value={tag} onChange={(e) => acts.current.tag(card.id, e.target.value)} title="Tag">
+          <option value="">🏷 tag…</option>
+          {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+});
+
 // Ensure a deck has all v2 fields, migrating an old { cards } deck if needed.
 function normalizeDeck(deck, cardById) {
   const d = {
@@ -154,7 +262,8 @@ function normalizeDeck(deck, cardById) {
 
 export default function DeckBuilder({
   allCards, collection, foilCollection, prices, pricesLoading,
-  decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed,
+  decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed,
+  sharedDeck, onSharedDeckConsumed, onEditingChange,
   // false on the GitHub Pages build, which has no collection: hides the
   // "need" markers, "To complete" and the Missing list.
   ownership = true,
@@ -176,6 +285,8 @@ export default function DeckBuilder({
   const withIdentity = (d, ids) => (multi ? { ...d, legendIds: ids } : { ...d, legendId: ids[0] ?? null });
 
   const [activeId, setActiveId] = useState(null); // null → deck gallery; id → builder
+  // Tell the Decks page whether a deck is open (it hides its mode switch then).
+  useEffect(() => { onEditingChange?.(activeId != null); }, [activeId, onEditingChange]);
   const [libFilter, setLibFilter] = useState('');   // library search text
   const [libType, setLibType] = useState('');        // library type quick-filter ('' = all)
   const [libDomain, setLibDomain] = useState('');    // library domain/color filter ('' = all)
@@ -183,6 +294,16 @@ export default function DeckBuilder({
   const [libGroup, setLibGroup] = useState(() => {   // library grouping: set | cost | type | domain
     try { return localStorage.getItem('db-lib-group') || 'set'; } catch { return 'set'; }
   });
+  // Cards per row in the library and deck grids (null = the default sizing).
+  const readCols = (k) => { try { const n = parseInt(localStorage.getItem(k), 10); return Number.isFinite(n) ? n : null; } catch { return null; } };
+  const [libCols, setLibColsState] = useState(() => readCols('db-lib-cols'));
+  const [deckCols, setDeckColsState] = useState(() => readCols('db-deck-cols'));
+  const saveCols = (k, set) => (n) => {
+    set(n);
+    try { if (n == null) localStorage.removeItem(k); else localStorage.setItem(k, String(n)); } catch { /* per-viewer convenience only */ }
+  };
+  const setLibCols = saveCols('db-lib-cols', setLibColsState);
+  const setDeckCols = saveCols('db-deck-cols', setDeckColsState);
   const chooseLibGroup = (g) => {
     setLibGroup(g);
     try { localStorage.setItem('db-lib-group', g); } catch { /* per-viewer convenience only */ }
@@ -212,6 +333,7 @@ export default function DeckBuilder({
   //                                          or removes one when dropped outside them
   // `dropZone` is the zone under the pointer, for the highlight.
   const [drag, setDrag] = useState(null);
+  const [playtest, setPlaytest] = useState(null); // { list, name } while the playtest window is open
   const [dropZone, setDropZone] = useState(null);
   // While a deck card is being dragged, the rest of the page is a drop target
   // that removes one copy ("drag out of the deck to remove"). Zones stop the
@@ -276,7 +398,8 @@ export default function DeckBuilder({
   const [copied, setCopied] = useState(false);
   const [imgBusy, setImgBusy] = useState(false);
   const [imgBench, setImgBench] = useState(false); // include the bench in the deck image
-  // Deck image look: 'showcase' (glow, foil, rays) or 'material' (Material 3), per device.
+  // Deck image look, per device: 'showcase' (clean, the default), 'vivid'
+  // (glow, foil, rays) or 'material' (Material 3).
   const [imgStyle, setImgStyle] = useState(() => {
     try { return localStorage.getItem('card-manager-deck-image-style') || 'showcase'; } catch { return 'showcase'; }
   });
@@ -285,6 +408,9 @@ export default function DeckBuilder({
   const [mOpp, setMOpp] = useState('');
   const [mResult, setMResult] = useState('W');
   const [mDice, setMDice] = useState('W');
+  const [tracker, setTracker] = useState(false);   // live match tracker open
+  const [eventName, setEventName] = useState('');  // "start an event" input
+  const [gallerySort, setGallerySort] = useState('recent'); // 'recent' | 'need'
   const [sidingOpp, setSidingOpp] = useState('');
   const [sidingCopied, setSidingCopied] = useState(false);
   const [sidingImgBusy, setSidingImgBusy] = useState(false);
@@ -293,6 +419,8 @@ export default function DeckBuilder({
   // Open art popover: { token, left, top, bottom } — the anchor's viewport rect,
   // since the popover is positioned fixed to escape the deck panel's clipping.
   const [artPicker, setArtPicker] = useState(null);
+  // Notes per opposing legend, shared by every deck (synced with the rest).
+  const [oppNotes, setOppNotes] = useStoredState(storageKeys(game.id).oppNotes, {});
   const [logCats, setLogCats] = useState([]); // active change-log filters ([] = all)
   const toggleLogCat = (c) => setLogCats(prev => prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]);
 
@@ -344,11 +472,76 @@ export default function DeckBuilder({
     };
   }, [artPicker]);
 
+  // A pasted share link is decoded (async) instead of parsed as a list.
+  const shareCode = findShareCode(importText);
+  const [sharedImport, setSharedImport] = useState(null); // { code, payload | null }
+  useEffect(() => {
+    if (!shareCode) return undefined;
+    let live = true;
+    decodeShare(shareCode).then(payload => { if (live) setSharedImport({ code: shareCode, payload }); });
+    return () => { live = false; };
+  }, [shareCode]);
+  const sharedPreview = shareCode && sharedImport?.code === shareCode ? sharedImport : null;
+
   // Live preview of a pasted decklist — same parser the Deck Check uses.
   const importPreview = useMemo(
-    () => (importText.trim() ? deckFromImport(importText, nameMap, game) : null),
-    [importText, nameMap, game],
+    () => (importText.trim() && !shareCode ? deckFromImport(importText, nameMap, game) : null),
+    [importText, nameMap, game, shareCode],
   );
+
+  // A deck from a share link → a new deck, opened.
+  function addSharedDeck(p) {
+    if (!p) return false;
+    const known = (m) => Object.fromEntries(Object.entries(m || {}).filter(([id, q]) => cardById.has(id) && q > 0));
+    const ids = (p.id ?? []).filter(id => cardById.has(id));
+    const deck = {
+      ...withIdentity(newDeckObj(), ids),
+      name: p.n || 'Shared deck',
+      bonusLegendIds: (p.bl ?? []).filter(id => cardById.has(id)),
+      championId: p.ch && cardById.has(p.ch) ? p.ch : null,
+      main: known(p.m), sideboard: known(p.s), bench: known(p.b), runes: { ...(p.r || {}) },
+      notes: p.no ?? '',
+      log: [{ ts: Date.now(), cat: 'import', text: 'Opened from a share link' }],
+    };
+    setDecks(prev => [deck, ...prev]);
+    setActiveId(deck.id);
+    return true;
+  }
+  const sharedRef = useRef(null);
+  useEffect(() => {
+    if (!sharedDeck || cardById.size === 0 || sharedRef.current === sharedDeck) return;
+    sharedRef.current = sharedDeck;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off request from the page (a #deck= link)
+    if (sharedDeck.g === game.id) addSharedDeck(sharedDeck);
+    onSharedDeckConsumed?.();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedDeck, cardById]);
+
+  // Open a list (the deck, or one build of it) on an outside deck site, e.g.
+  // RiftAtlas. The legend(s) always come from the deck itself.
+  function openOnline(list, name) {
+    const O = R.openOnline;
+    if (!O || !active) return;
+    const { url, skipped } = O.link({
+      ...list, legendId: active.legendId, bonusLegendIds: active.bonusLegendIds ?? [],
+      championId: list.championId ?? null,
+    }, cardById, name);
+    if (!url) { flashToast(`Couldn't open this deck on ${O.site}`); return; }
+    window.open(url, '_blank', 'noopener');
+    if (skipped.length) flashToast(`Opened on ${O.site} without: ${[...new Set(skipped)].join(', ')}`);
+  }
+
+  async function shareList(list, name, notes) {
+    const url = await shareUrl(sharePayload({
+      gameId: game.id, name, identityIds: activeIdentityIds, bonusLegendIds: active?.bonusLegendIds ?? [], list, notes,
+    }));
+    try {
+      await navigator.clipboard.writeText(url);
+      flashToast('Share link copied');
+    } catch {
+      window.prompt('Copy this link:', url);
+    }
+  }
 
   // Legends for the opponent dropdown — one per name (a legend can be reprinted
   // across sets), preferring the base (non-promo) printing's art.
@@ -369,15 +562,80 @@ export default function DeckBuilder({
 
   const rawActive = decks.find(d => d.id === activeId) ?? null;
   const active = rawActive ? normalizeDeck(rawActive, cardById) : null;
+  // Siding plans for the loaded build: its own plus the ones for every build.
+  // A plan whose build was deleted falls back to every build.
+  const visibleSiding = !active ? [] : (active.siding ?? []).filter(p => !p.buildId
+    || p.buildId === active.builds?.activeId
+    || !active.builds?.nodes.some(n => n.id === p.buildId));
 
   // ── deck mutations ────────────────────────────────────────────
+  // Undo / redo, per deck. Each change records the deck as it was before it;
+  // changes within UNDO_MERGE_MS of each other (typing) merge into one step.
+  const undoRef = useRef(new Map()); // deckId → { past: [], future: [], at }
+  const [, setHistTick] = useState(0);
+  const histOf = (id) => {
+    if (!undoRef.current.has(id)) undoRef.current.set(id, { past: [], future: [], at: 0 });
+    return undoRef.current.get(id);
+  };
   const mutate = useCallback((id, fn) => {
     setDecks(prev => prev.map(d => {
       if (d.id !== id) return d;
       const norm = normalizeDeck(d, cardById);
-      return { ...fn(norm), updatedAt: Date.now() };
+      const next = fn(norm);
+      if (next === norm) return d; // nothing changed
+      // StrictMode runs updaters twice in dev — the same `d` is only recorded once.
+      const h = histOf(id);
+      const now = Date.now();
+      if (h.past[h.past.length - 1] !== d && now - h.at > UNDO_MERGE_MS) {
+        h.past.push(d);
+        if (h.past.length > UNDO_MAX) h.past.shift();
+      }
+      h.at = now;
+      h.future = [];
+      return { ...next, updatedAt: now };
     }));
+    setHistTick(t => t + 1);
   }, [setDecks, cardById]);
+  function undoDeck() {
+    if (!rawActive) return;
+    const h = histOf(rawActive.id);
+    if (!h.past.length) return;
+    const back = h.past.pop();
+    h.future.push(rawActive);
+    h.at = 0;
+    setDecks(prev => prev.map(d => (d.id === back.id ? back : d)));
+    setHistTick(t => t + 1);
+    flashToast('Undone');
+  }
+  function redoDeck() {
+    if (!rawActive) return;
+    const h = histOf(rawActive.id);
+    if (!h.future.length) return;
+    const fwd = h.future.pop();
+    h.past.push(rawActive);
+    h.at = 0;
+    setDecks(prev => prev.map(d => (d.id === fwd.id ? fwd : d)));
+    setHistTick(t => t + 1);
+    flashToast('Redone');
+  }
+  const canUndo = rawActive ? (undoRef.current.get(rawActive.id)?.past.length ?? 0) > 0 : false;
+  const canRedo = rawActive ? (undoRef.current.get(rawActive.id)?.future.length ?? 0) > 0 : false;
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y — not while typing in a field.
+  const undoKeys = useRef(null);
+  const libActs = useRef(null);
+  const copyActs = useRef(null);
+  undoKeys.current = { undoDeck, redoDeck };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoKeys.current.undoDeck(); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); undoKeys.current.redoDeck(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   function createDeck() {
     const deck = newDeckObj();
@@ -413,6 +671,12 @@ export default function DeckBuilder({
     setActiveId(copy.id);
   }
   function deleteDeck(id) {
+    const d = decks.find(x => x.id === id);
+    const extra = [
+      d?.builds?.nodes?.length ? `${d.builds.nodes.filter(n => n.kind !== 'note').length} builds` : '',
+      d?.matches?.length ? `${d.matches.length} logged matches` : '',
+    ].filter(Boolean).join(' and ');
+    if (!window.confirm(`Delete "${d?.name ?? 'this deck'}"${extra ? ` and its ${extra}` : ''}? This can't be undone.`)) return;
     setDecks(prev => prev.filter(d => d.id !== id));
     if (activeId === id) { setActiveId(null); resetLibFilters(); } // back to gallery
   }
@@ -620,13 +884,16 @@ export default function DeckBuilder({
   }
   // Hot swap: the loaded build's list goes back into its node, then the
   // target's list is copied into the deck's zones.
-  function switchBuild(id) {
-    const shown = active.builds?.nodes.find(n => n.id === id);
-    mutate(active.id, d => {
+  function switchBuild(id, deckId = active?.id) {
+    const owner = deckId === active?.id ? active : decks.find(d => d.id === deckId);
+    if (!owner) return;
+    const shown = owner.builds?.nodes.find(n => n.id === id);
+    mutate(deckId, d => {
       const b = d.builds;
       const target = b?.nodes.find(n => n.id === id);
       if (!target || target.kind === 'note' || b.activeId === id) return d;
-      const nodes = b.nodes.map(n => (n.id === b.activeId && n.kind !== 'note' ? { ...n, list: snapshotZones(d) } : n));
+      // The outgoing build keeps its list, plus a version if it changed since the last one.
+      const nodes = b.nodes.map(n => (n.id === b.activeId && n.kind !== 'note' ? withVersion({ ...n, list: snapshotZones(d) }, snapshotZones(d)) : n));
       const L = target.list ?? {};
       return withLog({
         ...d,
@@ -637,7 +904,40 @@ export default function DeckBuilder({
       }, `Loaded build: ${target.name}`, 'build');
     });
     setPicked(null);
-    if (shown && shown.kind !== 'note' && active.builds.activeId !== id) flashToast(`Loaded ${shown.name}`);
+    if (shown && shown.kind !== 'note' && owner.builds.activeId !== id) flashToast(`Loaded ${shown.name}`);
+  }
+  // Open a deck (and load one of its builds) on request from Ctrl+K.
+  useEffect(() => {
+    if (!openDeck) return;
+    if (decks.some(d => d.id === openDeck.deckId)) {
+      // A one-off request from outside (also updates the parent's decks) — an effect is the right place.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActiveId(openDeck.deckId);
+      if (openDeck.buildId) { switchBuild(openDeck.buildId, openDeck.deckId); setView('builds'); }
+    }
+    onOpenDeckConsumed?.();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openDeck]);
+  function renderOppNote(legendId, compact = false) {
+    if (!legendId) return null;
+    const opp = cardById.get(legendId);
+    return (
+      <label className={`db-opp-note${compact ? ' compact' : ''}`}>
+        <span>Notes vs {opp?.name ?? 'this legend'} <em>· every deck</em></span>
+        <DraftInput
+          key={legendId}
+          multiline
+          rows={compact ? 2 : 2}
+          value={oppNotes[legendId] ?? ''}
+          placeholder="How they play, what to hold, what to mulligan for…"
+          onCommit={(v) => setOppNotes(m => {
+            const next = { ...m };
+            if (v.trim()) next[legendId] = v; else delete next[legendId];
+            return next;
+          })}
+        />
+      </label>
+    );
   }
   const buildName = (id) => active?.builds?.nodes.find(n => n.id === id)?.name ?? null;
   // Card search for the Builds panel's "Add a card" box: canonical printings
@@ -668,15 +968,47 @@ export default function DeckBuilder({
     mutate(active.id, d => ({ ...d, log: [] }));
   }
 
+  // A match is tagged with the loaded build and, during an event, the event + round.
+  function saveMatch(fields) {
+    mutate(active.id, d => {
+      const ev = d.activeEventId ? (d.events ?? []).find(e => e.id === d.activeEventId) : null;
+      const round = ev ? (d.matches ?? []).filter(m => m.eventId === ev.id).length + 1 : undefined;
+      return {
+        ...d,
+        matches: [...(d.matches ?? []), {
+          id: uid(), ts: Date.now(), ...fields, buildId: d.builds?.activeId ?? null,
+          ...(ev ? { eventId: ev.id, round } : {}),
+        }],
+      };
+    });
+  }
   function addMatch() {
     if (!mOpp) return;
-    const oppLegendId = mOpp, result = mResult, dice = mDice;
-    mutate(active.id, d => ({
-      ...d,
-      matches: [...(d.matches ?? []), { id: uid(), ts: Date.now(), oppLegendId, result, dice, buildId: d.builds?.activeId ?? null }],
-    }));
+    saveMatch({ oppLegendId: mOpp, result: mResult, dice: mDice });
     setMOpp('');
   }
+  function startEvent() {
+    const name = eventName.trim() || `Event ${new Date().toLocaleDateString()}`;
+    const id = uid();
+    mutate(active.id, d => ({ ...d, events: [...(d.events ?? []), { id, name, ts: Date.now() }], activeEventId: id }));
+    setEventName('');
+  }
+  function endEvent() {
+    mutate(active.id, d => ({
+      ...d, activeEventId: null,
+      events: (d.events ?? []).map(e => (e.id === d.activeEventId ? { ...e, endedAt: Date.now() } : e)),
+    }));
+  }
+  function deleteEvent(id) {
+    mutate(active.id, d => ({
+      ...d, events: (d.events ?? []).filter(e => e.id !== id),
+      activeEventId: d.activeEventId === id ? null : d.activeEventId ?? null,
+      matches: (d.matches ?? []).map(m => (m.eventId === id ? { ...m, eventId: undefined, round: undefined } : m)),
+    }));
+  }
+  // The plan for this opponent: this build's own first, then a shared one.
+  const sidingFor = (oppId) => visibleSiding.find(p => p.oppLegendId === oppId && p.buildId)
+    ?? visibleSiding.find(p => p.oppLegendId === oppId) ?? null;
   function deleteMatch(id) {
     mutate(active.id, d => ({ ...d, matches: (d.matches ?? []).filter(m => m.id !== id) }));
   }
@@ -686,10 +1018,17 @@ export default function DeckBuilder({
     if (!sidingOpp) return;
     const oppLegendId = sidingOpp;
     mutate(active.id, d => {
-      if ((d.siding ?? []).some(p => p.oppLegendId === oppLegendId)) return d; // one plan per legend
-      return { ...d, siding: [...(d.siding ?? []), { id: uid(), oppLegendId, out: {}, in: {} }] };
+      // One plan per legend per build (a plan with no build covers every build).
+      const buildId = d.builds?.activeId ?? null;
+      if ((d.siding ?? []).some(p => p.oppLegendId === oppLegendId && (p.buildId ?? null) === buildId)) return d;
+      return { ...d, siding: [...(d.siding ?? []), { id: uid(), oppLegendId, buildId, out: {}, in: {} }] };
     });
     setSidingOpp('');
+  }
+  // A plan belongs to one build, or to all of them (no buildId).
+  function toggleSidingScope(plan) {
+    const buildId = active.builds?.activeId ?? null;
+    mutate(active.id, d => ({ ...d, siding: d.siding.map(p => (p.id === plan.id ? { ...p, buildId: p.buildId ? null : buildId } : p)) }));
   }
   function deleteSidingPlan(id) {
     mutate(active.id, d => ({ ...d, siding: (d.siding ?? []).filter(p => p.id !== id) }));
@@ -907,6 +1246,28 @@ export default function DeckBuilder({
     return n;
   }
 
+  // What a list still needs from the collection: copies short and their cost.
+  // `idIds` are legend / identity cards (one copy each).
+  function shortfall(list, idIds = []) {
+    if (!ownership || !list) return null;
+    const want = new Map();
+    for (const z of ['main', 'sideboard', 'bench']) {
+      for (const [id, q] of Object.entries(list[z] || {})) want.set(id, (want.get(id) ?? 0) + q);
+    }
+    for (const id of idIds) want.set(id, (want.get(id) ?? 0) + 1);
+    let cards = 0, cost = 0, unpriced = 0;
+    for (const [id, q] of want) {
+      const card = cardById.get(id);
+      if (!card) continue;
+      const short = Math.max(0, q - ownedTotal(card, collection, foilCollection));
+      if (!short) continue;
+      cards += short;
+      const p = unitPrice(card, prices);
+      if (p == null) unpriced += short; else cost += p * short;
+    }
+    return { cards, cost, unpriced };
+  }
+
   // ── analysis (plain function; React Compiler memoizes) ────────
   // `deck` defaults to the open deck; the Builds tab passes a build's list
   // dressed as a deck to export it without loading it.
@@ -995,7 +1356,6 @@ export default function DeckBuilder({
   ];
   const stepIndex = Math.max(0, steps.findIndex(st => st.id === libStage));
   const nextStep = steps[stepIndex + 1] ?? null;
-  const prevStep = stepIndex > 0 ? steps[stepIndex - 1] : null;
 
   // Match record for this deck.
   const matches = active?.matches ?? [];
@@ -1003,19 +1363,30 @@ export default function DeckBuilder({
   const mLosses = matches.length - mWins;
   const mWinPct = matches.length ? Math.round((mWins / matches.length) * 100) : 0;
   const mDiceWins = matches.filter(m => m.dice === 'W').length;
-  const mDiceLosses = matches.length - mDiceWins;
+  const mDiceLosses = matches.filter(m => m.dice === 'L').length;
+  const events = active?.events ?? [];
+  const activeEvent = active?.activeEventId ? events.find(e => e.id === active.activeEventId) ?? null : null;
+  const eventRecord = (id) => {
+    const ms = matches.filter(m => m.eventId === id);
+    const w = ms.filter(m => m.result === 'W').length;
+    return { w, l: ms.length - w, n: ms.length, ms };
+  };
 
   const stats = analysis ? computeDeckStats(analysis, active, R) : null;
   const hasBaitedHook = analysis?.mainRows.some(r => r.card.name === 'Baited Hook') ?? false;
   const baitedHookOdds = hasBaitedHook ? computeBaitedHookOdds(analysis) : null;
   const checklist = analysis ? R.validate({ deck: active, analysis, identityCards, champion, bonusCards }) : [];
+  // The loaded build. The core is a partial list by design, so while it's
+  // loaded, "not finished yet" checks are ignored (going over a limit isn't).
+  const loadedNode = active?.builds?.nodes.find(n => n.id === active.builds.activeId) ?? null;
+  const coreLoaded = loadedNode?.kind === 'core';
   // Counted zones render as progress meters in the deck panel; every other
   // checklist row (legend, champion, RAM…) stays a chip.
   const meterKeys = new Set(['main', 'battlefields', 'runes', 'sb']);
   const meter = (key, label, n, min, max, extra = {}) => ({
     key, label, n, target: min === max ? max : `${min}–${max}`,
     // A sideboard (min 0) is never "to do"; a zone with a target is done when it's in range.
-    state: n > max ? 'over' : n >= min && (min > 0 || n > 0) ? 'ok' : 'todo',
+    state: n > max ? 'over' : n >= min && (min > 0 || n > 0) ? 'ok' : coreLoaded ? 'core' : 'todo',
     pct: Math.min(100, (n / Math.max(1, max)) * 100),
     ...extra,
   });
@@ -1025,7 +1396,8 @@ export default function DeckBuilder({
     ...(R.hasBattlefields ? [meter('battlefields', 'Battlefields', analysis.battlefieldCount, R.battlefieldTarget, R.battlefieldTarget)] : []),
     { ...meter('sb', 'Sideboard', analysis.sideboardCount, 0, R.sideboardMax, { hint: `Up to ${R.sideboardMax} cards` }), target: R.sideboardMax },
   ];
-  const checkChips = checklist.filter(r => !meterKeys.has(r.key));
+  const checkChips = checklist.filter(r => !meterKeys.has(r.key)
+    && !(coreLoaded && !r.ok && !r.warn && !r.over && !r.key.startsWith('ram')));
   const hasTags = stats && Object.values(stats.tags).some(n => n > 0);
   const domainEntries = stats ? Object.entries(stats.domains).sort((a, b) => b[1] - a[1]) : [];
   const maxDomain = domainEntries.length ? domainEntries[0][1] : 1;
@@ -1103,9 +1475,9 @@ export default function DeckBuilder({
   }
 
   async function copySidingGuide() {
-    if (!active || !active.siding.length) return;
+    if (!active || !visibleSiding.length) return;
     let out = `${active.name} — Siding Guide\n\n`;
-    for (const p of active.siding) {
+    for (const p of visibleSiding) {
       const opp = cardById.get(p.oppLegendId)?.name ?? 'Unknown legend';
       const outList = Object.entries(p.out).map(([id, q]) => `-${q} ${cardById.get(id)?.name ?? ''}`).join(', ');
       const inList = Object.entries(p.in).map(([id, q]) => `+${q} ${cardById.get(id)?.name ?? ''}`).join(', ');
@@ -1117,7 +1489,7 @@ export default function DeckBuilder({
   }
 
   async function exportSidingGuideImage() {
-    if (!active || !active.siding.length) return;
+    if (!active || !visibleSiding.length) return;
     setSidingImgBusy(true);
     // Show the art the deck displays for each card, but keep its own name.
     const asShown = (card) => card && { ...card, media: artOf(card).media };
@@ -1133,7 +1505,7 @@ export default function DeckBuilder({
           factions: [...new Set(identityCards.flatMap(c => R.identityFactions(c)))]
             .map(f => ({ label: f, color: `var(--d-${factionKey(f)})` })),
         },
-        plans: active.siding.map(p => ({
+        plans: visibleSiding.map(p => ({
           opp: asShown(cardById.get(p.oppLegendId)),
           out: rowsOf(p.out),
           in: rowsOf(p.in),
@@ -1273,44 +1645,35 @@ export default function DeckBuilder({
   // ── deck-zone card tile (one tile per physical copy) ─────────────
   // Each copy of a card shows as its own small image, so a 3-of appears as
   // three cards. Remove / move / tag controls appear on hover.
+  copyActs.current = {
+    open: (card, zone, key, isPicked) => (isMobile ? setPicked(isPicked ? null : { cardId: card.id, zone, key }) : onOpenModal?.(card)),
+    remove: (zone, cardId) => adjustZone(zone, cardId, -1),
+    move: (cardId, from, to) => moveCard(cardId, from, to),
+    tag: (cardId, v) => setTag(cardId, v),
+    openArt: (e, token) => {
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      setArtPicker({ token, left: r.right, top: r.top, bottom: r.bottom });
+    },
+    dragStart: (e, zone, cardId) => startDrag(e, { from: zone, cardId }),
+    dragEnd: () => endDrag(),
+  };
   function renderCopyTile(card, zone, key, missing) {
-    const chosen = active.championId === card.id;
-    const tag = active.tags[card.id];
-    const art = artOf(card);
     const isPicked = picked?.zone === zone && picked?.key === key;
+    const group = printings.get(card.id);
     return (
-      <div
+      <CopyTile
         key={key}
-        className={`db-mini-tile${missing ? ' short' : ''}${chosen ? ' chosen' : ''}${isPicked ? ' picked' : ''}${drag && drag.from === zone && drag.cardId === card.id ? ' dragging' : ''}`}
-        draggable={canDrag}
-        onDragStart={canDrag ? (e) => startDrag(e, { from: zone, cardId: card.id }) : undefined}
-        onDragEnd={canDrag ? endDrag : undefined}
-      >
-        <button
-          className="db-mini-tile-art"
-          onClick={() => (isMobile ? setPicked(isPicked ? null : { cardId: card.id, zone, key }) : onOpenModal?.(card))}
-          title={card.name}
-        >
-          {art.media?.image_url
-            ? <img src={art.media.image_url} alt={card.name} loading="lazy" />
-            : <span className="db-lib-ph">{card.name}</span>}
-          {isAlwaysFoil(card) && <span className="db-mini-foil">✦</span>}
-          {chosen && <span className="db-mini-star">★</span>}
-          {tag && <span className="db-mini-tag" style={{ background: TAG_COLOR[tag] }} />}
-          {missing && <span className="db-mini-need" title="Not enough copies in your collection" />}
-        </button>
-        {renderArtPicker(card, 'tile', key)}
-        <div className="db-mini-controls">
-          <button className="db-mini-rm" title="Remove this copy" onClick={() => adjustZone(zone, card.id, -1)}>✕</button>
-          {zone !== 'main' && <button className="db-mini-to-main" title="To main deck" onClick={() => moveCard(card.id, zone, 'main')}>M</button>}
-          {zone !== 'sideboard' && <button className="db-mini-to-sideboard" title="To sideboard" onClick={() => moveCard(card.id, zone, 'sideboard')}>SB</button>}
-          {zone !== 'bench' && <button className="db-mini-to-bench" title="To bench" onClick={() => moveCard(card.id, zone, 'bench')}>B</button>}
-          <select className="db-tag-select" value={tag ?? ''} onChange={(e) => setTag(card.id, e.target.value)} title="Tag">
-            <option value="">🏷 tag…</option>
-            {TAGS.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
-      </div>
+        card={card} artUrl={artOf(card).media?.image_url ?? ''} zone={zone} tileKey={key} missing={!!missing}
+        landscape={R.typeOf(card) === 'Battlefield'}
+        chosen={active.championId === card.id} tag={active.tags[card.id] ?? ''} isPicked={isPicked}
+        dragging={!!(drag && drag.from === zone && drag.cardId === card.id)} canDrag={canDrag}
+        foil={isAlwaysFoil(card)}
+        artCount={group && group.printings.length >= 2 ? group.printings.length : 0}
+        customArt={!!active.arts[card.id]}
+        picker={artPicker?.token === key ? renderArtPicker(card, 'tile', key) : null}
+        acts={copyActs}
+      />
     );
   }
 
@@ -1372,55 +1735,27 @@ export default function DeckBuilder({
     return { isLegend, bonusPicked, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel };
   }
 
-  // A library grid tile — click to add the card to the deck.
+  // A library grid tile — click to add the card to the deck. The tile is a
+  // memoized component: adding one card re-renders that tile only, not the
+  // whole library. Handlers go through a ref so they stay current.
+  libActs.current = {
+    click: (card) => libCardInfo(card).onClick(),
+    remove: (card) => libCardInfo(card).removeOne(),
+    dragStart: (e, card) => startDrag(e, { from: 'library', cardId: card.id }),
+    dragEnd: (e) => endDrag(e),
+  };
   function renderLibTile({ card, flagged }) {
-    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title } = libCardInfo(card);
-    const kind = R.typeOf(card);
-    const cost = card.attributes?.energy;
-    const factions = factionsOf(card);
+    const { isLegend, inDeck, atCap, inMain, libDraggable, title } = libCardInfo(card);
+    const chosen = champStage && active.championId === card.id;
     return (
-      <div
+      <LibTile
         key={card.id}
-        className={`db-lib-tile${inDeck > 0 ? ' in-deck' : ''}${atCap ? ' at-cap' : ''}${flagged ? ' flagged' : ''}${champStage && active.championId === card.id ? ' chosen' : ''}`}
-        onContextMenu={inMain ? (e) => { e.preventDefault(); removeOne(); } : undefined}
-        draggable={libDraggable}
-        onDragStart={libDraggable ? (e) => startDrag(e, { from: 'library', cardId: card.id }) : undefined}
-        onDragEnd={libDraggable ? endDrag : undefined}
-      >
-        <span className="db-lib-art-wrap">
-        <button
-          className="db-lib-art"
-          onClick={onClick}
-          disabled={atCap}
-          title={title}
-        >
-          {card.media?.image_url
-            ? <img src={card.media.image_url} alt={card.name} loading="lazy" />
-            : <span className="db-lib-ph">{card.name}</span>}
-          {flagged && <span className="db-lib-flag" title="Outside your legends' budget">{R.libraryFilterBadge}</span>}
-          {!atCap && <span className="db-lib-add">＋</span>}
-          {factions.length > 0 && (
-            <span className="db-lib-stripe" aria-hidden="true">
-              {factions.map(f => <span key={f} style={{ background: `var(--d-${factionKey(f)})` }} />)}
-            </span>
-          )}
-        </button>
-        {(inDeck > 0 || (champStage && active.championId === card.id)) && (
-          <span className="db-lib-qty">
-            {inMain > 0 && (
-              <button className="db-lib-minus" onClick={removeOne} title={`Remove one ${card.name} from the main deck`} aria-label={`Remove one ${card.name}`}>−</button>
-            )}
-            <span className="db-lib-qty-n">{champStage && active.championId === card.id ? '★ Chosen' : isLegend || bonusStage ? '✓' : `×${inDeck}`}</span>
-          </span>
-        )}
-        </span>
-        <span className="db-lib-name" title={card.name}>{card.name}</span>
-        <span className="db-lib-meta">
-          {cost != null && !isLegend && <span className="db-lib-cost" title={R.costLabel}>{cost}</span>}
-          {kind}
-          {factions.length > 0 && <span className="db-lib-meta-dom">{factions.join(' / ')}</span>}
-        </span>
-      </div>
+        card={card} flagged={flagged} isLegend={isLegend} inDeck={inDeck} atCap={atCap} inMain={inMain}
+        draggable={libDraggable} title={title} chosen={chosen} check={isLegend || bonusStage}
+        landscape={R.typeOf(card) === 'Battlefield'}
+        kind={R.typeOf(card)} factions={factionsOf(card).join('|')}
+        badge={R.libraryFilterBadge} costLabel={R.costLabel} acts={libActs}
+      />
     );
   }
 
@@ -1679,10 +2014,10 @@ export default function DeckBuilder({
     // Plain-language "what's left", from the counted zones and failing checks.
     const issues = [];
     const left = R.main.min - analysis.mainCount;
-    if (left > 0) issues.push(`${left} more card${left === 1 ? '' : 's'} to reach ${R.main.min}`);
+    if (left > 0 && !coreLoaded) issues.push(`${left} more card${left === 1 ? '' : 's'} to reach ${R.main.min}`);
     if (analysis.mainCount > R.main.max) issues.push(`${analysis.mainCount - R.main.max} over the ${R.main.max}-card limit`);
-    if (R.hasBattlefields && analysis.battlefieldCount < R.battlefieldTarget) issues.push(`${R.battlefieldTarget - analysis.battlefieldCount} battlefield${R.battlefieldTarget - analysis.battlefieldCount === 1 ? '' : 's'} to choose`);
-    if (R.hasRunes && analysis.runeCount !== R.runeTarget) issues.push(`runes at ${analysis.runeCount}/${R.runeTarget}`);
+    if (R.hasBattlefields && !coreLoaded && analysis.battlefieldCount < R.battlefieldTarget) issues.push(`${R.battlefieldTarget - analysis.battlefieldCount} battlefield${R.battlefieldTarget - analysis.battlefieldCount === 1 ? '' : 's'} to choose`);
+    if (R.hasRunes && !coreLoaded && analysis.runeCount !== R.runeTarget) issues.push(`runes at ${analysis.runeCount}/${R.runeTarget}`);
     for (const row of checkChips) if (!row.ok) issues.push(row.label.charAt(0).toLowerCase() + row.label.slice(1));
     const zoneSection = (zone, title, count, rows, empty, extra) => (
       <section className={`ws-zone${dropClass(zone)}`} {...dropProps(zone)} data-drop-label={title} aria-label={title}>
@@ -1721,8 +2056,10 @@ export default function DeckBuilder({
           </div>
         )}
         {issues.length > 0
-          ? <div className="ws-issues" role="status"><b>To finish:</b> {issues.join(' · ')}</div>
-          : <div className="ws-issues ok" role="status">Deck is complete and legal.</div>}
+          ? <div className="ws-issues" role="status"><b>{coreLoaded ? 'Fix:' : 'To finish:'}</b> {issues.join(' · ')}</div>
+          : coreLoaded
+            ? <div className="ws-issues core" role="status">◆ Core package — deck size and requirements aren't checked.</div>
+            : <div className="ws-issues ok" role="status">Deck is complete and legal.</div>}
 
         <div className="seg ws-deck-tabs" role="tablist" aria-label="Deck view">
           <button role="tab" aria-selected={deckView === 'list'} className={deckView === 'list' ? 'active' : ''} onClick={() => setDeckView('list')}>List</button>
@@ -1883,7 +2220,8 @@ export default function DeckBuilder({
         <label className="db-export-style">
           <span>Image style</span>
           <select value={imgStyle} onChange={e => chooseImgStyle(e.target.value)}>
-            <option value="showcase">Showcase (glow &amp; foil)</option>
+            <option value="showcase">Showcase</option>
+            <option value="vivid">Vivid (glow &amp; foil)</option>
             <option value="material">Material</option>
           </select>
         </label>
@@ -1951,9 +2289,19 @@ export default function DeckBuilder({
             {opp?.media?.image_url ? <img src={opp.media.image_url} alt="" loading="lazy" /> : null}
           </button>
           <span className="db-siding-opp">vs {opp?.name ?? 'Unknown legend'}</span>
+          {active.builds?.activeId && (
+            <button
+              className={`db-siding-scope${plan.buildId ? ' own' : ''}`}
+              onClick={() => toggleSidingScope(plan)}
+              title={plan.buildId ? 'Only for this build — click to share with every build' : 'Shared by every build — click to keep it to this build'}
+            >
+              {plan.buildId ? buildName(plan.buildId) ?? 'This build' : 'All builds'}
+            </button>
+          )}
           <span className={`db-siding-balance ${balanced ? 'ok' : 'warn'}`}>−{outTotal} / +{inTotal} {balanced ? '✓' : '⚠'}</span>
           <button className="db-match-del" onClick={() => deleteSidingPlan(plan.id)} title="Delete plan">×</button>
         </div>
+        {renderOppNote(plan.oppLegendId)}
         <div className="db-siding-cols">
           {sideCol('Side out', 'out', outRows, analysis.mainRows, id => active.main[id] ?? 0)}
           {sideCol('Side in', 'in', inRows, analysis.sideboardRows, id => active.sideboard[id] ?? 0)}
@@ -1964,6 +2312,11 @@ export default function DeckBuilder({
 
   // ── deck gallery (landing view — legend art + New deck) ───────
   function renderGallery() {
+    // "Closest to buildable" puts decks you can already make first.
+    const galleryDecks = gallerySort === 'need' && ownership
+      ? [...decks].map(d => { const nd = normalizeDeck(d, cardById); return { d, n: shortfall(nd, identityIds(nd)) }; })
+        .sort((a, b) => (a.n?.cost ?? 0) - (b.n?.cost ?? 0) || (a.n?.cards ?? 0) - (b.n?.cards ?? 0)).map(x => x.d)
+      : decks;
     return (
       <div className="db-gallery">
         <div className="db-gallery-head">
@@ -1976,6 +2329,12 @@ export default function DeckBuilder({
             >
               ⤓ Import
             </button>
+            {ownership && decks.length > 1 && (
+              <div className="seg" role="radiogroup" aria-label="Sort decks">
+                <button role="radio" aria-checked={gallerySort !== 'need'} className={gallerySort !== 'need' ? 'active' : ''} onClick={() => setGallerySort('recent')}>Recent</button>
+                <button role="radio" aria-checked={gallerySort === 'need'} className={gallerySort === 'need' ? 'active' : ''} onClick={() => setGallerySort('need')} title="Decks you can build first, then the cheapest to finish">Cheapest to build</button>
+              </div>
+            )}
             <button className="btn primary" onClick={() => { createDeck(); resetLibFilters(); }}>+ New deck</button>
           </div>
         </div>
@@ -1989,6 +2348,14 @@ export default function DeckBuilder({
               placeholder={R.importPlaceholder}
               spellCheck={false}
             />
+            {shareCode && (
+              <div className="db-import-report">
+                {!sharedPreview ? <span>Reading link…</span>
+                  : !sharedPreview.payload || sharedPreview.payload.g !== game.id
+                    ? <span className="db-import-miss">That share link isn't a {game.label} deck this app can read.</span>
+                    : <span className="db-import-ok">Shared deck: {sharedPreview.payload.n} · {Object.values(sharedPreview.payload.m).reduce((a, b) => a + b, 0)} cards</span>}
+              </div>
+            )}
             {importPreview && (
               <div className="db-import-report">
                 <span className="db-import-ok">{importPreview.matchedCount} matched</span>
@@ -2002,8 +2369,11 @@ export default function DeckBuilder({
             <div className="deck-btns">
               <button
                 className="btn primary"
-                onClick={importDeck}
-                disabled={!importPreview || importPreview.matchedCount === 0}
+                onClick={() => {
+                  if (shareCode) { if (addSharedDeck(sharedPreview?.payload?.g === game.id ? sharedPreview.payload : null)) { setImportText(''); setImportOpen(false); } }
+                  else importDeck();
+                }}
+                disabled={shareCode ? !(sharedPreview?.payload?.g === game.id) : (!importPreview || importPreview.matchedCount === 0)}
               >
                 Import as new deck
               </button>
@@ -2016,7 +2386,7 @@ export default function DeckBuilder({
           <div className="db-gallery-empty">No decks yet — click <b>+ New deck</b> to build one.</div>
         ) : (
           <div className="db-gallery-grid">
-            {decks.map(d => {
+            {galleryDecks.map(d => {
               const nd = normalizeDeck(d, cardById);
               const idCards = identityIds(nd).map(id => cardById.get(id)).filter(Boolean);
               const legend = idCards[0] ?? null;
@@ -2028,6 +2398,7 @@ export default function DeckBuilder({
               const factions = [...new Set(idCards.flatMap(c => R.identityFactions(c)))];
               const full = count >= R.main.min && count <= R.main.max;
               const pct = Math.min(100, (count / R.main.max) * 100);
+              const need = shortfall(nd, identityIds(nd));
               return (
                 <button
                   key={d.id}
@@ -2054,6 +2425,13 @@ export default function DeckBuilder({
                       <span className="db-gallery-bar"><span style={{ width: `${pct}%` }} /></span>
                       <span className="db-gallery-n">{count}/{R.main.max}</span>
                     </span>
+                    {need && count > 0 && (
+                      <span className={`db-gallery-need${need.cards ? '' : ' ok'}`} title={need.cards ? `${need.cards} card${need.cards === 1 ? '' : 's'} short of your collection` : 'You own every card'}>
+                        {need.cards
+                          ? <>Need {need.cards} · {fmt$(need.cost)}{need.unpriced ? '+' : ''}</>
+                          : <>✓ You can build this</>}
+                      </span>
+                    )}
                     <span className="db-gallery-date">Edited {fmtLogTime(d.updatedAt ?? Date.now())}</span>
                   </span>
                 </button>
@@ -2078,45 +2456,113 @@ export default function DeckBuilder({
   const pickedLive = isMobile && mobilePane === 'deck' && pickedCard && pickedQty > 0;
 
   return (
-    <div className={`db-wrap layout-${layout} view-${view} m-pane-${mobilePane}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}>
+    <div
+      className={`db-wrap layout-${layout} view-${view} m-pane-${mobilePane}${libCols ? ' lib-cols' : ''}${deckCols ? ' deck-cols' : ''}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}
+      style={{ ...(libCols ? { '--lib-cols': libCols } : {}), ...(deckCols ? { '--deck-cols': deckCols } : {}) }}
+    >
       {/* ── Builder ── */}
       <div className="db-editor">
         <div className="db-editor-head">
-          <button className="db-back" onClick={() => { setActiveId(null); resetLibFilters(); }} title="Back to your decks">← Decks</button>
-          <input
-            className="db-name-input"
-            value={active.name}
-            onChange={e => mutate(active.id, d => ({ ...d, name: e.target.value }))}
-          />
-          <div className="db-view-tabs seg" role="tablist" aria-label="Deck view">
-            <button role="tab" aria-selected={view === 'build'} className={view === 'build' ? 'active' : ''} onClick={() => setView('build')}>Build</button>
-            <button role="tab" aria-selected={view === 'builds'} className={view === 'builds' ? 'active' : ''} onClick={() => setView('builds')}>Builds</button>
-            <button role="tab" aria-selected={view === 'details'} className={view === 'details' ? 'active' : ''} onClick={() => setView('details')}>Details</button>
+          {/* Row 1: back · name (+ loaded build) · deck actions */}
+          <div className="db-titlebar">
+            <button className="db-back" onClick={() => { setActiveId(null); resetLibFilters(); }} title="Back to your decks" aria-label="Back to your decks">
+              <span aria-hidden="true">‹</span><span className="db-back-label">Decks</span>
+            </button>
+            <div className="db-title">
+              <input
+                className="db-name-input"
+                value={active.name}
+                aria-label="Deck name"
+                onChange={e => mutate(active.id, d => ({ ...d, name: e.target.value }))}
+              />
+              {active.builds && (
+                <label className="db-build-chip" title="Hot-swap which build is loaded">
+                  <span className="db-build-chip-k">Build</span>
+                  <select value={active.builds.activeId ?? ''} onChange={(e) => switchBuild(e.target.value)} aria-label="Loaded build">
+                    {!active.builds.activeId && <option value="">Unsaved list</option>}
+                    {active.builds.nodes.filter(n => n.kind !== 'note').map(n => (
+                      <option key={n.id} value={n.id}>{n.kind === 'core' ? `◆ ${n.name}` : n.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="db-head-actions">
+              {activeEvent && (
+                <button className="db-event-pill" onClick={() => { setView('details'); }} title={`${activeEvent.name} is running — matches you log count as rounds`}>
+                  <span className="db-event-dot" aria-hidden="true" />{activeEvent.name} · R{eventRecord(activeEvent.id).n + 1}
+                </button>
+              )}
+              <span className="db-undo-group">
+                <button className="db-icon-btn" onClick={undoDeck} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+                <button className="db-icon-btn" onClick={redoDeck} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+              </span>
+              {R.openOnline && (
+                <button className="btn ghost db-online-btn" onClick={() => openOnline(active, active.name)} title={`View this deck on ${R.openOnline.site} — opens your browser`}>
+                  {R.openOnline.label} <span aria-hidden="true">↗</span>
+                </button>
+              )}
+              {R.playtest && (
+                <button className="btn ghost" onClick={() => setPlaytest({ list: active, name: active.name })} title="Draw sample hands and see the odds">Playtest</button>
+              )}
+              <button className="btn" onClick={() => setTracker(true)} title="Score, turns and a clock for a live game">▶ Match</button>
+              <OverflowMenu
+                label="More deck actions"
+                items={[
+                  loadedNode?.kind === 'build' && { label: `Tag "${loadedNode.name}" as core`, hint: 'Main branch', onSelect: () => mutate(active.id, d => ({ ...d, builds: promoteToCore(d.builds, d.builds.activeId) })) },
+                  { label: 'Copy share link', hint: 'Web builder', onSelect: () => shareList(active, active.name, active.notes) },
+                  { label: 'Duplicate deck', onSelect: () => duplicateDeck(active) },
+                  { label: 'Jump to…', hint: 'Ctrl K', onSelect: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })) },
+                  'divider',
+                  { label: 'Delete deck…', danger: true, onSelect: () => deleteDeck(active.id) },
+                ]}
+              />
+            </div>
           </div>
-          {active.builds && (
-            <label className="db-build-switch" title="Hot-swap which build is loaded">
-              <span>Build</span>
-              <select value={active.builds.activeId ?? ''} onChange={(e) => switchBuild(e.target.value)}>
-                {!active.builds.activeId && <option value="">Unsaved list</option>}
-                {active.builds.nodes.filter(n => n.kind !== 'note').map(n => (
-                  <option key={n.id} value={n.id}>{n.kind === 'core' ? `◆ ${n.name}` : n.name}</option>
+          {/* Row 2: view tabs · builder style */}
+          <div className="db-tabbar">
+            <div className="db-tabs" role="tablist" aria-label="Deck view">
+              {[
+                ['build', 'Build', null],
+                ['builds', 'Builds', active.builds ? active.builds.nodes.filter(n => n.kind !== 'note').length : null],
+                ['details', 'Details', active.matches?.length || null],
+              ].map(([id, label, n]) => (
+                <button key={id} role="tab" aria-selected={view === id} className={`db-tab${view === id ? ' active' : ''}`} onClick={() => setView(id)}>
+                  {label}{n != null && <span className="db-tab-n">{n}</span>}
+                </button>
+              ))}
+            </div>
+            {view === 'build' && !isMobile && (
+              <div className="db-size" role="group" aria-label="Cards per row">
+                <span className="db-size-k">Per row</span>
+                <label title="Cards per row in the card library — double-click to reset">
+                  <span>Library</span>
+                  <input type="range" min="3" max="14" step="1" value={libCols ?? 8}
+                    onChange={e => setLibCols(+e.target.value)} onDoubleClick={() => setLibCols(null)} aria-label="Library cards per row" />
+                  <b>{libCols ?? 'Auto'}</b>
+                </label>
+                {!ws && (
+                  <label title="Cards per row in the deck — double-click to reset">
+                    <span>Deck</span>
+                    <input type="range" min="4" max="16" step="1" value={deckCols ?? 10}
+                      onChange={e => setDeckCols(+e.target.value)} onDoubleClick={() => setDeckCols(null)} aria-label="Deck cards per row" />
+                    <b>{deckCols ?? 10}</b>
+                  </label>
+                )}
+              </div>
+            )}
+            {view === 'build' && (
+              <div className="db-layout-switch" role="group" aria-label="Builder style">
+                {DECK_LAYOUTS.map(l => (
+                  <button key={l.id} className={layout === l.id ? 'active' : ''} aria-pressed={layout === l.id} title={l.blurb} onClick={() => chooseLayout(l.id)}>{l.name}</button>
                 ))}
-              </select>
-            </label>
-          )}
-          <div className="db-layout-switch seg" role="group" aria-label="Builder style">
-            {DECK_LAYOUTS.map(l => (
-              <button key={l.id} className={layout === l.id ? 'active' : ''} aria-pressed={layout === l.id} title={l.blurb} onClick={() => chooseLayout(l.id)}>{l.name}</button>
-            ))}
-          </div>
-          <div className="db-head-actions">
-            <button className="btn ghost" onClick={() => duplicateDeck(active)}>Duplicate</button>
-            <button className="btn ghost danger" onClick={() => deleteDeck(active.id)}>Delete</button>
+              </div>
+            )}
           </div>
         </div>
 
           {/* Phones: switch between the library and the deck */}
-          {isMobile && (
+          {isMobile && view === 'build' && (
             <div className="db-mobile-switch seg">
               <button className={mobilePane === 'cards' ? 'active' : ''} onClick={() => setMobilePane('cards')}>Cards</button>
               <button className={mobilePane === 'deck' ? 'active' : ''} onClick={() => { setMobilePane('deck'); setPicked(null); }}>
@@ -2132,6 +2578,7 @@ export default function DeckBuilder({
                 <div className="db-remove-drop" aria-hidden="true"><span>🗑 Drop here to remove</span></div>
               )}
               {/* Step bar — every step can be revisited once the identity is set */}
+              <div className="db-stepbar">
               <ol className="db-steps">
                 {steps.map((st, i) => (
                   <li key={st.id}>
@@ -2147,8 +2594,13 @@ export default function DeckBuilder({
                   </li>
                 ))}
               </ol>
+              {identityComplete && nextStep && (
+                <button className={`btn db-step-next${steps[stepIndex]?.done ? ' primary' : ' ghost'}`} onClick={() => goStep(nextStep.id)}>
+                  {champStage && !active.championId ? 'Skip' : 'Next'}: {nextStep.label} →
+                </button>
+              )}
+              </div>
               <div className="db-lib-step">
-                <span className="db-lib-step-n">Step {stepIndex + 1}</span>{' '}
                 {bonusStage ? (
                   <>Choose {BL.count} legends in addition to your starting legend — any domain, no two with the same name.</>
                 ) : champStage ? (
@@ -2166,18 +2618,6 @@ export default function DeckBuilder({
                   </>
                 ) : (
                   <>{R.stepCopy.pickIdentity}{multi ? ` (${activeIdentityIds.length}/${R.identity.max} chosen)` : ''}</>
-                )}
-                {identityComplete && (
-                  <span className="db-step-nav">
-                    {prevStep && (
-                      <button className="btn ghost" onClick={() => goStep(prevStep.id)}>← {prevStep.label}</button>
-                    )}
-                    {nextStep && (
-                      <button className={`btn${steps[stepIndex]?.done ? ' primary' : ' ghost'}`} onClick={() => goStep(nextStep.id)}>
-                        {champStage && !active.championId ? 'Skip' : 'Next'}: {nextStep.label} →
-                      </button>
-                    )}
-                  </span>
                 )}
               </div>
               {ws ? renderWorkspaceLibrary() : (<>
@@ -2287,6 +2727,20 @@ export default function DeckBuilder({
               onGoBuild={() => setView('build')}
               onOpenModal={onOpenModal}
               onStart={startBuilds}
+              onPlaytest={R.playtest ? (list, name) => setPlaytest({ list, name }) : undefined}
+              needOf={ownership ? (list) => shortfall(list, activeIdentityIds) : undefined}
+              onShare={(list, name, notes) => shareList(list, `${active.name} — ${name}`, notes)}
+              onOpenOnline={R.openOnline ? (list, name) => openOnline(list, `${active.name} — ${name}`) : undefined}
+              onExportImage={({ nodes, lists, records, activeId, statusLabel }) => exportBuildMapImage({
+                deckName: active.name, nodes, lists, records, activeId, cardById,
+                artOf: (c) => ({ ...c, media: artOf(c).media }),
+                identity: identityCards.map(c => ({ ...c, media: artOf(c).media })),
+                meta: {
+                  gameLabel: game.label, statusLabel, mainMax: R.main.max,
+                  factions: [...new Set(identityCards.flatMap(c => R.identityFactions(c)))].map(f => ({ label: f, color: `var(--d-${factionKey(f)})` })),
+                },
+              })}
+              fmtMoney={fmt$}
             />
           ) : (
             /* ── Details: stats, matchups, siding, notes, change log ── */
@@ -2410,6 +2864,33 @@ export default function DeckBuilder({
                   {identityCards.length > 0 && <div className="db-record-legend">as {identityCards.map(c => c.name).join(' · ')}</div>}
                 </div>
 
+                <div className={`db-event${activeEvent ? ' live' : ''}`}>
+                  {activeEvent ? (() => {
+                    const r = eventRecord(activeEvent.id);
+                    return (
+                      <>
+                        <span className="db-event-dot" aria-hidden="true" />
+                        <span className="db-event-name"><b>{activeEvent.name}</b> · round {r.n + 1} next · <b className="ok">{r.w}</b>–<b className="bad">{r.l}</b></span>
+                        <button className="btn" onClick={endEvent}>End event</button>
+                      </>
+                    );
+                  })() : (
+                    <>
+                      <input
+                        className="db-event-input"
+                        value={eventName}
+                        onChange={(e) => setEventName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') startEvent(); }}
+                        placeholder="Event name (Nexus Night, regional…)"
+                        aria-label="Event name"
+                      />
+                      <button className="btn" onClick={startEvent}>Start event</button>
+                    </>
+                  )}
+                  <button className="btn primary db-track-btn" onClick={() => setTracker(true)}>▶ Track a game</button>
+                </div>
+                {activeEvent && <p className="db-siding-scope-hint">Matches you log now count as rounds of <b>{activeEvent.name}</b>.</p>}
+
                 <div className="db-match-add">
                   <select className="db-champ-select" value={mOpp} onChange={e => setMOpp(e.target.value)}>
                     <option value="">Opponent legend…</option>
@@ -2426,6 +2907,32 @@ export default function DeckBuilder({
                   </div>
                   <button className="btn primary" onClick={addMatch} disabled={!mOpp}>Add match</button>
                 </div>
+                {renderOppNote(mOpp, true)}
+
+                {events.filter(e => e.id !== activeEvent?.id).length > 0 && (
+                  <details className="db-event-history">
+                    <summary>Events · {events.filter(e => e.id !== activeEvent?.id).length}</summary>
+                    <ul>
+                      {[...events].reverse().filter(e => e.id !== activeEvent?.id).map(e => {
+                        const r = eventRecord(e.id);
+                        return (
+                          <li key={e.id}>
+                            <span className="db-event-name"><b>{e.name}</b> · {new Date(e.ts).toLocaleDateString()}</span>
+                            <span className="db-event-rec"><b className="ok">{r.w}</b>–<b className="bad">{r.l}</b></span>
+                            <span className="db-event-rounds">
+                              {r.ms.map(m => (
+                                <span key={m.id} className={`db-event-round ${m.result === 'W' ? 'win' : 'loss'}`} title={`Round ${m.round}: ${m.result === 'W' ? 'win' : 'loss'} vs ${cardById.get(m.oppLegendId)?.name ?? '?'}`}>
+                                  {m.result}
+                                </span>
+                              ))}
+                            </span>
+                            <button className="db-match-del" onClick={() => deleteEvent(e.id)} title="Delete event (its matches stay)" aria-label={`Delete event ${e.name}`}>×</button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
+                )}
 
                 {matches.length > 0 && (
                   <div className="db-match-list">
@@ -2439,9 +2946,19 @@ export default function DeckBuilder({
                           <span className="db-match-opp">
                             {opp?.name ?? 'Unknown legend'}
                             {m.buildId && buildName(m.buildId) && <span className="db-match-build">{buildName(m.buildId)}</span>}
+                            {m.eventId && events.some(e => e.id === m.eventId) && (
+                              <span className="db-match-event">R{m.round} · {events.find(e => e.id === m.eventId).name}</span>
+                            )}
+                            {(m.score || m.turns || m.durationMs) && (
+                              <span className="db-match-meta">
+                                {m.score ? `${m.score[0]}–${m.score[1]}` : ''}
+                                {m.turns ? ` · ${m.turns} turns` : ''}
+                                {m.durationMs ? ` · ${Math.round(m.durationMs / 60000)} min` : ''}
+                              </span>
+                            )}
                           </span>
                           <span className={`db-match-badge ${m.result === 'W' ? 'win' : 'loss'}`}>{m.result === 'W' ? 'Win' : 'Loss'}</span>
-                          <span className={`db-match-roll ${m.dice === 'W' ? 'win' : 'loss'}`}>roll {m.dice}</span>
+                          {m.dice && <span className={`db-match-roll ${m.dice === 'W' ? 'win' : 'loss'}`}>roll {m.dice}</span>}
                           <span className="db-match-date">{fmtLogTime(m.ts)}</span>
                           <button className="db-match-del" onClick={() => deleteMatch(m.id)} title="Delete match">×</button>
                         </div>
@@ -2453,7 +2970,7 @@ export default function DeckBuilder({
             ))}
 
             {/* Siding — per-opponent-legend side-out / side-in plans */}
-            {renderSection('Siding', active.siding.length || null, null, (
+            {renderSection('Siding', visibleSiding.length || null, null, (
               <div className="db-siding">
                 <div className="db-siding-add">
                   <select className="db-champ-select" value={sidingOpp} onChange={e => setSidingOpp(e.target.value)}>
@@ -2461,7 +2978,7 @@ export default function DeckBuilder({
                     {legendCards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                   <button className="btn primary" onClick={addSidingPlan} disabled={!sidingOpp}>Add siding plan</button>
-                  {active.siding.length > 0 && (
+                  {visibleSiding.length > 0 && (
                     <>
                       <button className="btn" style={{ marginLeft: 'auto' }} onClick={copySidingGuide}>
                         {sidingCopied ? '✓ Copied' : 'Copy siding guide'}
@@ -2472,9 +2989,14 @@ export default function DeckBuilder({
                     </>
                   )}
                 </div>
-                {active.siding.length === 0
+                {active.builds?.activeId && (
+                  <p className="db-siding-scope-hint">
+                    Showing plans for <b>{buildName(active.builds.activeId)}</b> and plans shared by every build. New plans belong to this build.
+                  </p>
+                )}
+                {visibleSiding.length === 0
                   ? <div className="db-zone-empty">No siding plans. Pick an opponent legend to plan what to <b>side out</b> (from your main deck) and <b>side in</b> (from your sideboard).</div>
-                  : active.siding.map(p => renderSidingPlan(p))}
+                  : visibleSiding.map(p => renderSidingPlan(p))}
               </div>
             ))}
 
@@ -2589,6 +3111,11 @@ export default function DeckBuilder({
           {ws ? renderWorkspaceDeck() : (<>
           {/* Deck check — counted zones as meters, everything else as chips */}
           <div className="db-status">
+            {coreLoaded && (
+              <div className="db-core-note" role="status">
+                <b>◆ Core package</b> — the main branch of this deck. It's a partial list, so deck size and requirements aren't checked.
+              </div>
+            )}
             <div className="db-meters">
               {meters.map(m => (
                 <div key={m.key} className={`db-meter ${m.state}`} title={m.hint ?? ''}>
@@ -2744,6 +3271,33 @@ export default function DeckBuilder({
         </div>
       )}
       {toast && <div key={toast} className="db-toast" role="status">{toast}</div>}
+      {tracker && (
+        <MatchTracker
+          title={active.name}
+          subtitle={active.builds?.activeId ? `Playing ${buildName(active.builds.activeId)}` : identityCards.map(c => c.name).join(' · ')}
+          legendCards={legendCards}
+          cardById={cardById}
+          scoreToWin={R.scoreToWin ?? 8}
+          event={activeEvent ? { name: activeEvent.name, round: eventRecord(activeEvent.id).n + 1 } : null}
+          onSave={saveMatch}
+          onClose={() => setTracker(false)}
+          sidingFor={sidingFor}
+          renderOppNote={(id) => renderOppNote(id)}
+          onOpenModal={onOpenModal}
+        />
+      )}
+      {playtest && R.playtest && (
+        <PlaytestModal
+          title={playtest.name}
+          deckIds={playtestPool(playtest.list, cardById, R.typeOf, R.playtest.skipTypes)}
+          cardById={cardById}
+          artOf={artOf}
+          costOf={costOf}
+          rules={R.playtest}
+          onOpenModal={onOpenModal}
+          onClose={() => setPlaytest(null)}
+        />
+      )}
     </div>
   );
 }

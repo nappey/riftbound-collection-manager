@@ -2,7 +2,7 @@
 // it also runs in Node: scripts/build-web-data.mjs uses it to snapshot the
 // data for the GitHub Pages deck builder, where the browser can't reach Riot's
 // gallery or tcgcsv directly (no CORS). riftbound.js wraps it for the app.
-import { dedupeCards } from '../utils/dedupeCards.js';
+import { dedupeCards, uniqueById } from '../utils/dedupeCards.js';
 import { fetchTcgProducts, augmentCards } from '../utils/tcgAugment.js';
 import { fetchRiotCards, enrichFromTcg, fixDomainOutliers } from './riotGallery.js';
 import * as rules from './riftboundRules.js';
@@ -68,10 +68,10 @@ export async function loadCardData({ tcgcsvBase, riotBase }, onProgress) {
     promos = augmentCards(promos, tcg);
   } catch { /* tcgcsv unavailable — keep riftcodex's promo art */ }
   try {
-    return await addMissingPrintings([...main, ...promos], tcgcsvBase);
+    return uniqueById(await addMissingPrintings([...main, ...promos], tcgcsvBase));
   } catch (e) {
     console.warn('[runes] tcgcsv rune printings unavailable:', e?.message ?? e);
-    return [...main, ...promos];
+    return uniqueById([...main, ...promos]);
   }
 }
 

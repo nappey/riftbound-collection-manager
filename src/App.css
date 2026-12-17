@@ -1742,3 +1742,15 @@ img.rb-glyph { display: inline-block; vertical-align: -0.2em; object-fit: contai
 .tag-btn.merchant.compact { padding: 0 6px; }
 .card-trade-row .tag-btn.merchant { flex: 0 0 auto; padding: 0 9px; }
 .list-row .tag-btn.merchant { height: 24px; }
+
+/* Ctrl+K hint in the header search */
+.global-search input { padding-right: 84px; }
+.global-search-kbd { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; gap: 3px; align-items: center;
+  padding: 3px 4px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.global-search-kbd kbd { font: inherit; font-size: 10.5px; line-height: 1; padding: 3px 5px; border-radius: 4px; color: var(--text-2);
+  background: var(--bg-2); border: 1px solid var(--border-1); }
+.global-search-kbd:hover kbd, .global-search-kbd:focus-visible kbd { color: var(--text-0); border-color: var(--accent-line); }
+@media (hover: none), (max-width: 640px) {
+  .global-search-kbd { display: none; }
+  .global-search input { padding-right: 12px; }
+}

@@ -18,6 +18,9 @@ export const ENTRY_VIEW_KEY = 'card-manager-entry-view';
 // Deck builder: Classic or Workspace layout, per device.
 export const DECK_LAYOUT_KEY = 'card-manager-deck-layout';
 
+// Fired after a hook-managed key changes, so the app can mirror it to sync.
+export const DATA_CHANGED_EVENT = 'card-manager-data-changed';
+
 export function storageKeys(gameId) {
   const p = gameId; // 'riftbound' → the legacy keys below, byte-for-byte
   return {
@@ -28,5 +31,8 @@ export function storageKeys(gameId) {
     decks:      `${p}-decks`,
     merchant:   `${p}-merchant`,
     vendor:     `${p}-merchant-vendor`,
+    oppNotes:   `${p}-opponent-notes`,  // { legendId: text } — shared by every deck
+    alerts:     `${p}-price-alerts`,    // { cardId: { target, notifiedAt } }
+    goals:      `${p}-set-goals`,       // { setId: true }
   };
 }

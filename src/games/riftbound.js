@@ -9,6 +9,7 @@ import { SET_LOGOS } from '../utils/setLogos';
 import { toCSV, buildRidMap, matchCSVRows } from '../utils/csvImport';
 import * as rules from './riftboundRules';
 import { defineGame } from './defineGame';
+import { riftAtlasLink } from './riftAtlas';
 import legacyIds from './riftboundLegacyIds.json';
 
 // Card data comes from riftboundData.js (shared with the Pages snapshot
@@ -132,6 +133,10 @@ const deck = {
   championFits: (card, legend) => (card?.tags ?? []).includes(legendChampion(legend)),
   hasRunes: true,
   scoreToWin: 8, // victory score — the match tracker's default target
+  // Playtest: 4-card opening hand, set aside up to 2 to redraw, 1 draw a turn.
+  playtest: { hand: 4, mulligan: 2, draw: 1, skipTypes: ['Battlefield', 'Legend', 'Rune'] },
+  // "Open in RiftAtlas" — returns { url, skipped } for a deck.
+  openOnline: { label: 'Open in RiftAtlas', site: 'RiftAtlas', link: riftAtlasLink },
   hasBattlefields: true,
   main: { min: MAIN_TARGET, max: MAIN_TARGET },
   sideboardMax: SIDEBOARD_MAX,

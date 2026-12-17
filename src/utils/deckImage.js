@@ -4,6 +4,8 @@
 // packaged/Electron app, main.cjs injects CORS headers so the canvas stays
 // clean and can be exported.
 
+import { diffLists, countZone, tagHue } from './deckBuilds';
+
 const BG = '#0f0f17';
 const FG = '#f2f2f5';
 const MUTED = '#8a8a98';
@@ -139,7 +141,7 @@ function drawCover(ctx, img, x, y, w, h, alignY = 0) {
 // A card with a colored under-glow, rounded corners, a hairline edge and a
 // soft top-left sheen.
 function drawCardFancy(ctx, img, name, x, y, w, h, {
-  radius = 10, edge = 'rgba(255,255,255,0.16)', alignY = 0, glow = 'rgba(0,0,0,0.6)', glowBlur = 22,
+  radius = 10, edge = 'rgba(255,255,255,0.16)', alignY = 0, glow = 'rgba(0,0,0,0.6)', glowBlur = 22, sheen: withSheen = true,
 } = {}) {
   ctx.save();
   ctx.shadowColor = glow;
@@ -165,12 +167,14 @@ function drawCardFancy(ctx, img, name, x, y, w, h, {
     ctx.textBaseline = 'top';
   }
   // Sheen: a faint diagonal highlight across the top-left of the card.
-  const sheen = ctx.createLinearGradient(x, y, x + w * 0.9, y + h * 0.6);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
-  sheen.addColorStop(0.35, 'rgba(255,255,255,0.03)');
-  sheen.addColorStop(0.36, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(x, y, w, h);
+  if (withSheen) {
+    const sheen = ctx.createLinearGradient(x, y, x + w * 0.9, y + h * 0.6);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+    sheen.addColorStop(0.35, 'rgba(255,255,255,0.03)');
+    sheen.addColorStop(0.36, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(x, y, w, h);
+  }
   ctx.restore();
 
   roundRectPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, radius);
@@ -228,6 +232,34 @@ function drawQtyPill(ctx, qty, x, y, w, h, c1, c2, textColor = '#fff') {
   ctx.textBaseline = 'middle';
   ctx.fillText(text, bx + bw / 2, by + bh / 2 + 1);
   ctx.restore();
+}
+
+// Calm "×3" badge: a dark pill with a hairline edge, no glow.
+function drawQtyPillCalm(ctx, qty, x, y, w, h, accent) {
+  const text = `×${qty}`;
+  ctx.font = '700 13px "Geist Mono", monospace';
+  const bw = Math.max(38, ctx.measureText(text).width + 20);
+  const bh = 22;
+  const bx = x + (w - bw) / 2;
+  const by = y + h - bh / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
+  roundRectPath(ctx, bx, by, bw, bh, bh / 2);
+  ctx.fillStyle = 'rgba(16,16,22,0.94)';
+  ctx.fill();
+  ctx.restore();
+  roundRectPath(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, bh / 2);
+  ctx.strokeStyle = withAlpha(accent, 0.55);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#f2f2f5';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx + bw / 2, by + bh / 2 + 1);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
 }
 
 // Rounded pill with a tinted fill and colored text; returns its width.
@@ -332,7 +364,7 @@ function cardColorResolver() {
 
 // Background: page color, the hero art blurred and faded out, domain glows,
 // diagonal hatching, a vignette and the two-color top rule.
-function paintBackdrop(ctx, { W, H, heroH, heroImg, colors, c1, c2 }) {
+function paintBackdrop(ctx, { W, H, heroH, heroImg, colors, c1, c2, calm = false }) {
   ctx.fillStyle = colors.bg;
   ctx.fillRect(0, 0, W, H);
   if (heroImg) {
@@ -340,8 +372,8 @@ function paintBackdrop(ctx, { W, H, heroH, heroImg, colors, c1, c2 }) {
     ctx.beginPath();
     ctx.rect(0, 0, W, heroH + 140);
     ctx.clip();
-    if ('filter' in ctx) ctx.filter = 'blur(42px) saturate(1.5)';
-    ctx.globalAlpha = 0.5;
+    if ('filter' in ctx) ctx.filter = calm ? 'blur(56px) saturate(1.05)' : 'blur(42px) saturate(1.5)';
+    ctx.globalAlpha = calm ? 0.3 : 0.5;
     drawCover(ctx, heroImg, -80, -100, W + 160, heroH + 300, 0.15);
     ctx.restore();
     // Darken toward the text block, then fade the whole hero into the page.
@@ -365,6 +397,22 @@ function paintBackdrop(ctx, { W, H, heroH, heroImg, colors, c1, c2 }) {
     ctx.fillRect(0, heroH - 60, W, 201);
   }
   // Glows go on after the backdrop has faded out, so neither leaves an edge.
+  if (calm) {
+    // One soft wash of the deck color behind the header, a light vignette and
+    // a thin top rule — nothing else.
+    glowAt(ctx, W * 0.15, 120, 900, c1, 0.12);
+    const vg = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.4, W / 2, H * 0.45, Math.max(W, H) * 0.85);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.3)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+    const tr = ctx.createLinearGradient(0, 0, W, 0);
+    tr.addColorStop(0, withAlpha(c1, 0.9));
+    tr.addColorStop(1, withAlpha(c2, 0.9));
+    ctx.fillStyle = tr;
+    ctx.fillRect(0, 0, W, 3);
+    return;
+  }
   glowAt(ctx, W * 0.12, 140, 820, c1, 0.30);
   glowAt(ctx, W * 0.95, heroH * 0.9, 900, c2, 0.22);
   glowAt(ctx, W * 0.05, H * 0.72, 700, c2, 0.10);
@@ -396,7 +444,7 @@ function paintBackdrop(ctx, { W, H, heroH, heroImg, colors, c1, c2 }) {
 
 // Kicker ("◆ RIFTBOUND DECK"), gradient title, subtitle and domain pills.
 // Returns the y below the block.
-function paintTitle(ctx, { x, y, w, kicker, title, subtitle, factions = [], factionColors = [], colors, c1, c2, shine = false }) {
+function paintTitle(ctx, { x, y, w, kicker, title, subtitle, factions = [], factionColors = [], colors, c1, c2, shine = false, glow = true }) {
   let ty = y;
   if (kicker) {
     ctx.save();
@@ -448,9 +496,11 @@ function paintTitle(ctx, { x, y, w, kicker, title, subtitle, factions = [], fact
     tg.addColorStop(0, colors.fg);
     tg.addColorStop(0.55, colors.fg);
     tg.addColorStop(1, cssColor(`color-mix(in oklch, ${c1} 55%, white)`, colors.fg));
-    ctx.shadowColor = withAlpha(c1, 0.55);
-    ctx.shadowBlur = 28;
-    ctx.fillStyle = tg;
+    if (glow) {
+      ctx.shadowColor = withAlpha(c1, 0.55);
+      ctx.shadowBlur = 28;
+    }
+    ctx.fillStyle = glow ? tg : colors.fg;
     lines.forEach((ln, i) => ctx.fillText(ln, x, ty + i * lh));
   }
   ctx.restore();
@@ -513,13 +563,15 @@ function paintStatTile(ctx, { x, y, w = 118, h = 70, n, target, label, color, co
 }
 
 // Section heading: glowing tick · LABEL · count pill · divider fading out.
-function paintHeading(ctx, { x, y, right, label, count, colors, c1, c2, size = 17 }) {
+function paintHeading(ctx, { x, y, right, label, count, colors, c1, c2, size = 17, calm = false }) {
   ctx.save();
   const g = ctx.createLinearGradient(0, y, 0, y + 24);
   g.addColorStop(0, c1);
   g.addColorStop(1, c2);
-  ctx.shadowColor = withAlpha(c1, 0.8);
-  ctx.shadowBlur = 12;
+  if (!calm) {
+    ctx.shadowColor = withAlpha(c1, 0.8);
+    ctx.shadowBlur = 12;
+  }
   roundRectPath(ctx, x, y, 5, 24, 2.5);
   ctx.fillStyle = g;
   ctx.fill();
@@ -532,8 +584,8 @@ function paintHeading(ctx, { x, y, right, label, count, colors, c1, c2, size = 1
   }
   if (right > lineX) {
     const lg = ctx.createLinearGradient(lineX, 0, right, 0);
-    lg.addColorStop(0, withAlpha(c1, 0.6));
-    lg.addColorStop(1, withAlpha(c2, 0));
+    lg.addColorStop(0, calm ? 'rgba(255,255,255,0.14)' : withAlpha(c1, 0.6));
+    lg.addColorStop(1, calm ? 'rgba(255,255,255,0)' : withAlpha(c2, 0));
     ctx.fillStyle = lg;
     ctx.fillRect(lineX, y + 12, right - lineX, 1);
   }
@@ -581,11 +633,13 @@ function paintGrain(ctx, W, H) {
 }
 
 // A tilted card with a colored aura and a role tag along its bottom edge.
-function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, primary = true, colors, holo = 0 }) {
+function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, primary = true, colors, holo = 0, calm = false }) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(angle);
-  drawCardFancy(ctx, img, card?.name, -w / 2, -h / 2, w, h, {
+  drawCardFancy(ctx, img, card?.name, -w / 2, -h / 2, w, h, calm ? {
+    radius: Math.round(w * 0.06), edge: 'rgba(255,255,255,0.14)', glow: 'rgba(0,0,0,0.6)', glowBlur: 30, sheen: false,
+  } : {
     radius: Math.round(w * 0.06),
     edge: primary ? withAlpha(color, 0.9) : 'rgba(255,255,255,0.25)',
     glow: primary ? withAlpha(color, 0.75) : 'rgba(0,0,0,0.75)',
@@ -598,11 +652,11 @@ function paintHeroCard(ctx, { img, card, cx, cy, w, h, angle = 0, tag, color, pr
     const text = tag.toUpperCase();
     const tw = ctx.measureText(text).width + 22;
     roundRectPath(ctx, -tw / 2, h / 2 - 12, tw, 24, 12);
-    ctx.fillStyle = primary ? color : 'rgba(12,12,18,0.92)';
+    ctx.fillStyle = primary && !calm ? color : 'rgba(12,12,18,0.92)';
     ctx.fill();
-    ctx.strokeStyle = primary ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.25)';
+    ctx.strokeStyle = calm ? (primary ? withAlpha(color, 0.7) : 'rgba(255,255,255,0.2)') : primary ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.25)';
     ctx.stroke();
-    ctx.fillStyle = primary ? '#fff' : colors.sub;
+    ctx.fillStyle = primary && !calm ? '#fff' : primary ? colors.fg : colors.sub;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 1, h / 2 + 1);
@@ -1195,6 +1249,9 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
       meta,
     });
   }
+  // 'showcase' is the calm default; 'vivid' keeps the rays, sparkles, foil and glow.
+  const vivid = meta.style === 'vivid';
+  const calm = !vivid;
   const P = 48, GAP = 16, COLS = 8;
   const MW = 150, MH = Math.round(MW * 7 / 5);
   const ROW_GAP = 30;                      // room for the qty pill + stack under/over each card
@@ -1245,25 +1302,27 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
   const sectionImgs = await Promise.all(sections.map(sec =>
     Promise.all(sec.rows.map(({ card }) => loadImage(card.media?.image_url)))));
 
-  paintBackdrop(ctx, { W, H, heroH: HERO_H, heroImg: idImgs[0], colors, c1, c2 });
+  paintBackdrop(ctx, { W, H, heroH: HERO_H, heroImg: idImgs[0], colors, c1, c2, calm });
   const rand = seededRandom(`${deckName}|${identity.map(([, c]) => c.id).join(',')}`);
 
   // ── identity cards: fanned, with rays and an aura behind the stack ──
   const fanX = P + 10, fanY = P + 14;
   if (idCount) {
-    paintRays(ctx, fanX + idsW / 2, fanY + IDH / 2, Math.max(idsW, IDH) * 1.25, c1, c2, rand);
-    glowAt(ctx, fanX + idsW / 2, fanY + IDH / 2, Math.max(idsW, IDH) * 0.75, c1, 0.45);
-    const statsTop = P + 6 + 28 + 64 + 40; // below the kicker, title and subtitle
-    paintSparkles(ctx, { x: 24, y: 24, w: W - 48, h: HERO_H - 30, count: 80, c1, c2, rand,
-      avoid: [[fanX - 20, fanY - 10, idsW + 40, IDH + 40], [P + idsW + 54, statsTop, W, HERO_H]] });
+    if (vivid) {
+      paintRays(ctx, fanX + idsW / 2, fanY + IDH / 2, Math.max(idsW, IDH) * 1.25, c1, c2, rand);
+      glowAt(ctx, fanX + idsW / 2, fanY + IDH / 2, Math.max(idsW, IDH) * 0.75, c1, 0.45);
+      const statsTop = P + 6 + 28 + 64 + 40; // below the kicker, title and subtitle
+      paintSparkles(ctx, { x: 24, y: 24, w: W - 48, h: HERO_H - 30, count: 80, c1, c2, rand,
+        avoid: [[fanX - 20, fanY - 10, idsW + 40, IDH + 40], [P + idsW + 54, statsTop, W, HERO_H]] });
+    }
     // Draw back-to-front so the starting legend ends up on top.
     for (let i = idCount - 1; i >= 0; i--) {
       const [label, c] = identity[i];
       paintHeroCard(ctx, {
-        img: idImgs[i], card: c, w: IDW, h: IDH, tag: label, color: c1, colors, primary: i === 0, holo: i === 0 ? 1 : 0.45,
+        img: idImgs[i], card: c, w: IDW, h: IDH, tag: label, color: c1, colors, primary: i === 0, holo: calm ? 0 : i === 0 ? 1 : 0.45, calm,
         cx: fanX + i * (IDW - OVERLAP) + IDW / 2,
         cy: fanY + IDH / 2 + (i === 0 ? 0 : 10),
-        angle: ((i - (idCount - 1) / 2) * (idCount > 2 ? 4 : 6)) * Math.PI / 180,
+        angle: ((i - (idCount - 1) / 2) * (idCount > 2 ? 4 : 6) * (calm ? 0.5 : 1)) * Math.PI / 180,
       });
     }
   }
@@ -1276,7 +1335,7 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     kicker: meta.gameLabel ? `${meta.gameLabel} deck` : null,
     title: deckName || 'Deck',
     subtitle: identity.map(([label, c]) => (/champ/i.test(label) ? `★ ${c.name}` : c.name)).join('   ·   '),
-    factions: meta.factions ?? [], factionColors, colors, c1, c2, shine: true,
+    factions: meta.factions ?? [], factionColors, colors, c1, c2, shine: vivid, glow: vivid,
   });
 
   // Glass stat tiles.
@@ -1299,8 +1358,10 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     drawCaps(ctx, meta.costLabel ?? 'Cost', tx, curveTop + 4, colors.muted, 10, 2);
     ctx.save();
     ctx.fillStyle = colors.fg;
-    ctx.shadowColor = withAlpha(c1, 0.6);
-    ctx.shadowBlur = 16;
+    if (vivid) {
+      ctx.shadowColor = withAlpha(c1, 0.6);
+      ctx.shadowBlur = 16;
+    }
     ctx.font = '800 32px "Geist Mono", monospace';
     ctx.fillText((meta.avg ?? 0).toFixed(1), tx, curveTop + 22);
     ctx.restore();
@@ -1340,6 +1401,22 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
         const h = Math.max(6, (n / max) * barMaxH);
         const by = baseY - h;
         const r = Math.min(7, w / 2);
+        if (calm) {
+          const body = ctx.createLinearGradient(0, by, 0, baseY);
+          body.addColorStop(0, n === peak ? c1 : withAlpha(c1, 0.75));
+          body.addColorStop(1, withAlpha(c1, n === peak ? 0.7 : 0.45));
+          roundRectPath(ctx, x, by, w, h, r);
+          ctx.fillStyle = body;
+          ctx.fill();
+          ctx.fillStyle = colors.fg;
+          ctx.font = '700 12px "Geist Mono", monospace';
+          ctx.fillText(String(n), bx + bw / 2, by - 18);
+          ctx.fillStyle = n ? colors.sub : colors.faint;
+          ctx.font = '600 11px "Geist Mono", monospace';
+          ctx.fillText(e === (meta.curveMax ?? curve.length - 1) ? `${e}+` : String(e), bx + bw / 2, baseY + 8);
+          ctx.textAlign = 'left';
+          return;
+        }
         // Bar body with a soft glow in its own color.
         const body = ctx.createLinearGradient(0, by, 0, baseY);
         body.addColorStop(0, tint);
@@ -1410,7 +1487,15 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     }
   }
 
-  paintGlowLine(ctx, P, W - P, HERO_H - 14, c1, c2);
+  if (vivid) paintGlowLine(ctx, P, W - P, HERO_H - 14, c1, c2);
+  else {
+    const hl = ctx.createLinearGradient(P, 0, W - P, 0);
+    hl.addColorStop(0, 'rgba(255,255,255,0)');
+    hl.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+    hl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hl;
+    ctx.fillRect(P, HERO_H - 14, W - 2 * P, 1);
+  }
 
   // ── sections ──
   const champName = identity.find(([label]) => /champ/i.test(label))?.[1]?.name ?? null;
@@ -1420,8 +1505,9 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
   sections.forEach((sec, si) => {
     if (si) y += SEC_GAP;
     const total = sec.rows.reduce((n, r) => n + r.qty, 0);
-    paintHeading(ctx, { x: P, y, right: W - P, label: sec.label, count: total, colors, c1, c2 });
+    paintHeading(ctx, { x: P, y, right: W - P, label: sec.label, count: total, colors, c1, c2, calm });
     // A glowing diamond at the end of the divider.
+    if (vivid) {
     ctx.save();
     ctx.translate(W - P - 6, y + 12.5);
     ctx.rotate(Math.PI / 4);
@@ -1430,6 +1516,7 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
     ctx.fillStyle = c2;
     ctx.fillRect(-4, -4, 8, 8);
     ctx.restore();
+    }
     const gy = y + SEC_HEAD;
 
     sec.rows.forEach(({ card, qty }, i) => {
@@ -1439,14 +1526,16 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
       const cy = gy + row * (sec.ch + ROW_GAP);
       const tint = cardColor(card);
       cardRects.push([cx, cy - 12, sec.cw + 12, sec.ch + 24]);
-      if (qty > 1) drawStack(ctx, qty, cx, cy, sec.cw, sec.ch, tint ? withAlpha(tint, 0.55) : 'rgba(255,255,255,0.18)');
-      drawCardFancy(ctx, sectionImgs[si][i], card.name, cx, cy, sec.cw, sec.ch, {
+      if (qty > 1) drawStack(ctx, qty, cx, cy, sec.cw, sec.ch, calm ? 'rgba(255,255,255,0.12)' : tint ? withAlpha(tint, 0.55) : 'rgba(255,255,255,0.18)');
+      drawCardFancy(ctx, sectionImgs[si][i], card.name, cx, cy, sec.cw, sec.ch, calm ? {
+        alignY: sec.landscape ? 0.5 : 0, glow: 'rgba(0,0,0,0.55)', glowBlur: 16, edge: 'rgba(255,255,255,0.1)', sheen: false,
+      } : {
         alignY: sec.landscape ? 0.5 : 0,
         glow: tint ? withAlpha(tint, 0.5) : 'rgba(0,0,0,0.6)',
         edge: tint ? withAlpha(tint, 0.45) : 'rgba(255,255,255,0.16)',
       });
       // Foil shine on showcase / epic / rare printings and alternate arts.
-      if (SHINY.has(String(card.classification?.rarity ?? '').toLowerCase()) || card.metadata?.alternate_art) {
+      if (vivid && SHINY.has(String(card.classification?.rarity ?? '').toLowerCase()) || card.metadata?.alternate_art) {
         paintHolo(ctx, cx, cy, sec.cw, sec.ch, 10, String(card.classification?.rarity ?? '').toLowerCase() === 'rare' ? 0.35 : 0.6);
       }
       // The chosen champion gets a star.
@@ -1456,8 +1545,8 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
         ctx.beginPath();
         ctx.arc(0, 0, 13, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(10,10,16,0.85)';
-        ctx.shadowColor = withAlpha(c1, 0.9);
-        ctx.shadowBlur = 12;
+        ctx.shadowColor = vivid ? withAlpha(c1, 0.9) : 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = vivid ? 12 : 6;
         ctx.fill();
         ctx.strokeStyle = c1;
         ctx.lineWidth = 1.5;
@@ -1469,15 +1558,21 @@ export async function exportDeckImage({ deckName, identity: identityIn, legend, 
         ctx.fillText('★', 0, 1);
         ctx.restore();
       }
-      if (qty > 1 || !sec.landscape) drawQtyPill(ctx, qty, cx, cy, sec.cw, sec.ch, tint ?? c1, tint ? cssColor(`color-mix(in oklch, ${tint} 60%, black)`, c2) : c2);
+      if (qty > 1 || !sec.landscape) {
+        if (calm) drawQtyPillCalm(ctx, qty, cx, cy, sec.cw, sec.ch, tint ?? 'rgba(255,255,255,0.4)');
+        else drawQtyPill(ctx, qty, cx, cy, sec.cw, sec.ch, tint ?? c1, tint ? cssColor(`color-mix(in oklch, ${tint} 60%, black)`, c2) : c2);
+      }
     });
     y += sec.h;
   });
 
   paintFooter(ctx, { W, P, y: H - FOOT_H, name: deckName || 'Deck', gameLabel: meta.gameLabel, colors, c1, c2 });
-  // A few sparkles drifting down the page, then the frame and grain on top.
-  paintSparkles(ctx, { x: 24, y: HERO_H + 20, w: W - 48, h: H - HERO_H - FOOT_H - 40, count: 34, c1, c2, rand, avoid: cardRects });
-  paintFrame(ctx, W, H, c1, c2);
+  // Vivid: a few sparkles drifting down the page and the ornate frame. Grain
+  // on top either way — it keeps the big gradients from banding.
+  if (vivid) {
+    paintSparkles(ctx, { x: 24, y: HERO_H + 20, w: W - 48, h: H - HERO_H - FOOT_H - 40, count: 34, c1, c2, rand, avoid: cardRects });
+    paintFrame(ctx, W, H, c1, c2);
+  }
   paintGrain(ctx, W, H);
 
   await downloadCanvas(canvas, deckName || 'deck', { jpeg: true });
@@ -1896,4 +1991,371 @@ function drawFoilBadge(ctx, x, y) {
   ctx.fillText(text, x + 5 + bw / 2, y + 5 + bh / 2 + 1);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
+}
+
+// ── build tree ("builds map") image ─────────────────────────────
+// The deck's build tree as a poster: the core on top, each branch level below
+// it (left-to-right order kept from the graph), curved links parent → child.
+// The core shows its shared cards; every build shows what it adds and cuts
+// against the build it branches from. Same calm look as the Showcase image.
+
+/**
+ * @param {object} p
+ * @param {string} p.deckName
+ * @param {object[]} p.nodes        builds.nodes
+ * @param {Map} p.lists             node id → list { main, sideboard, … }
+ * @param {Map} [p.records]         node id → { w, l, pct }
+ * @param {string} [p.activeId]     the loaded build
+ * @param {Map} p.cardById
+ * @param {(card) => object} [p.artOf]  the printing to show for a card
+ * @param {object[]} [p.identity]   legend card(s), shown in the header
+ * @param {object} [p.meta]         { gameLabel, factions: [{ label, color }], statusLabel, mainMax }
+ */
+export async function exportBuildMapImage({ deckName, nodes, lists, records = new Map(), activeId, cardById, artOf = (c) => c, identity = [], meta = {} }) {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try { await document.fonts.ready; } catch { /* fallbacks */ }
+  }
+  const colors = themeColors();
+  const { factionColors, c1, c2 } = deckPalette(colors, meta.factions);
+  const statusLabel = meta.statusLabel ?? {};
+  const statusColor = { idea: colors.muted, testing: colors.warn, ready: colors.ok, retired: colors.faint };
+
+  const P = 48, NW = 312, GX = 36, GY = 76, PAD = 16;
+  const THUMB_COLS = 6, TG = 5;
+  const TW = Math.floor((NW - PAD * 2 - (THUMB_COLS - 1) * TG) / THUMB_COLS), TH = Math.round(TW * 7 / 5);
+  const LINE_H = 30, MAX_LINES = 9, CORE_ROWS = 3;
+
+  const graph = nodes.filter(n => n.kind !== 'note');
+  const notes = nodes.filter(n => n.kind === 'note' && (n.notes?.trim() || n.name));
+  const byId = new Map(graph.map(n => [n.id, n]));
+  const card = (id) => cardById.get(id);
+  const shown = (id) => { const c = card(id); return c ? artOf(c) ?? c : null; };
+  const sortIds = (ids) => [...ids].sort((a, b) =>
+    (card(a)?.attributes?.energy ?? 99) - (card(b)?.attributes?.energy ?? 99) || (card(a)?.name ?? a).localeCompare(card(b)?.name ?? b));
+
+  // ── levels: core 0, then longest path from it ──
+  const depth = new Map();
+  const depthOf = (n, seen = new Set()) => {
+    if (depth.has(n.id)) return depth.get(n.id);
+    if (seen.has(n.id)) return 0; // a cycle: break it
+    seen.add(n.id);
+    const ps = (n.parents ?? []).map(id => byId.get(id)).filter(Boolean);
+    const d = ps.length ? 1 + Math.max(...ps.map(p => depthOf(p, seen))) : (n.kind === 'core' ? 0 : 1);
+    depth.set(n.id, d);
+    return d;
+  };
+  graph.forEach(n => depthOf(n));
+  const levels = [];
+  for (const n of graph) (levels[depth.get(n.id)] ??= []).push(n);
+  const rows = levels.filter(Boolean).map(l => l.sort((a, b) => (a.x ?? 0) - (b.x ?? 0)));
+
+  // ── what each panel shows ──
+  const measure = document.createElement('canvas').getContext('2d');
+  const info = new Map();
+  for (const n of graph) {
+    const L = lists.get(n.id) ?? { main: {}, sideboard: {} };
+    const parent = (n.parents ?? []).map(id => byId.get(id)).find(Boolean) ?? null;
+    let thumbs = [], changes = [], more;
+    if (!parent) {
+      const ids = sortIds(Object.keys(L.main ?? {}));
+      thumbs = ids.slice(0, THUMB_COLS * CORE_ROWS).map(id => ({ id, qty: L.main[id] }));
+      more = Math.max(0, ids.length - thumbs.length);
+    } else {
+      const d = diffLists(lists.get(parent.id), L);
+      for (const [z, sb] of [['main', false], ['sideboard', true]]) {
+        for (const [id, q] of d[z]?.adds ?? []) changes.push({ id, q, add: true, sb });
+        for (const [id, q] of d[z]?.cuts ?? []) changes.push({ id, q, add: false, sb });
+      }
+      more = Math.max(0, changes.length - MAX_LINES);
+      changes = changes.slice(0, MAX_LINES);
+    }
+    measure.font = 'italic 500 12px Geist, sans-serif';
+    const noteLines = n.notes?.trim() ? wrapLines(measure, n.notes.trim().replace(/\s+/g, ' '), NW - PAD * 2, 2) : [];
+    const tags = (n.tags ?? []).slice(0, 4);
+    const head = PAD + 20 + 6 + 24 + 20 + (tags.length ? 28 : 0);
+    const body = !parent
+      ? Math.ceil(Math.max(1, thumbs.length) / THUMB_COLS) * (TH + TG) + (more ? 20 : 0)
+      : (changes.length ? changes.length * LINE_H : 24) + (more ? 20 : 0);
+    const h = head + 10 + body + (noteLines.length ? 10 + noteLines.length * 17 : 0) + PAD;
+    info.set(n.id, { L, parent, thumbs, changes, more, noteLines, tags, h });
+  }
+  const rowH = rows.map(r => Math.max(...r.map(n => info.get(n.id).h)));
+  const rowW = rows.map(r => r.length * NW + (r.length - 1) * GX);
+
+  // ── canvas size ──
+  measure.font = '500 13px Geist, sans-serif';
+  const noteW = 300;
+  const noteInfo = notes.map(n => {
+    measure.font = '500 13px Geist, sans-serif';
+    const lines = wrapLines(measure, (n.notes ?? '').trim().replace(/\s+/g, ' '), noteW - 28, 6);
+    return { n, lines, h: 16 + 20 + 8 + lines.length * 18 + 14 };
+  });
+  const W = Math.max(1280, Math.max(0, ...rowW) + P * 2);
+  const notesPerRow = Math.max(1, Math.floor((W - P * 2 + 20) / (noteW + 20)));
+  const noteRows = [];
+  noteInfo.forEach((x, i) => (noteRows[Math.floor(i / notesPerRow)] ??= []).push(x));
+  const HEAD_H = 230;
+  const graphH = rowH.reduce((s, h) => s + h, 0) + Math.max(0, rows.length - 1) * GY;
+  const notesH = noteRows.length ? 60 + noteRows.reduce((s, r) => s + Math.max(...r.map(x => x.h)) + 20, 0) : 0;
+  const FOOT_H = 64;
+  const H = HEAD_H + 40 + graphH + 40 + notesH + FOOT_H + P / 2;
+
+  const scale = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.textBaseline = 'top';
+
+  // ── images (each card once) ──
+  const urls = new Map();
+  const want = (c) => { const u = c?.media?.image_url; if (u && !urls.has(u)) urls.set(u, null); return u; };
+  identity.forEach(c => want(c));
+  for (const { thumbs, changes } of info.values()) {
+    thumbs.forEach(t => want(shown(t.id)));
+    changes.forEach(ch => want(shown(ch.id)));
+  }
+  await Promise.all([...urls.keys()].map(async u => urls.set(u, await loadImage(u))));
+  const imgOf = (c) => (c?.media?.image_url ? urls.get(c.media.image_url) : null);
+
+  // ── header ──
+  paintBackdrop(ctx, { W, H, heroH: HEAD_H, heroImg: imgOf(identity[0]), colors, c1, c2, calm: true });
+  let hx = P;
+  const IW = 120, IH = Math.round(IW * 7 / 5);
+  identity.slice(0, 3).forEach((c, i) => {
+    ctx.save();
+    ctx.translate(P + IW / 2 + i * (IW * 0.55), P + IH / 2 - 6);
+    ctx.rotate((i - (Math.min(3, identity.length) - 1) / 2) * 3 * Math.PI / 180);
+    drawCardFancy(ctx, imgOf(c), c.name, -IW / 2, -IH / 2, IW, IH, { radius: 8, edge: 'rgba(255,255,255,0.14)', glow: 'rgba(0,0,0,0.6)', glowBlur: 24, sheen: false });
+    ctx.restore();
+    hx = P + IW + i * (IW * 0.55);
+  });
+  const tx = identity.length ? hx + 40 : P;
+  const builds = graph.filter(n => n.kind === 'build');
+  const tot = [...records.values()].reduce((a, r) => ({ w: a.w + r.w, l: a.l + r.l }), { w: 0, l: 0 });
+  const core = graph.find(n => n.kind === 'core');
+  const ty = paintTitle(ctx, {
+    x: tx, y: P - 4, w: W - P - tx,
+    kicker: 'Build tree',
+    title: deckName || 'Deck',
+    subtitle: identity.map(c => c.name).join('   ·   '),
+    factions: meta.factions ?? [], factionColors, colors, c1, c2, shine: false, glow: false,
+  });
+  const facts = [
+    `${builds.length} build${builds.length === 1 ? '' : 's'}`,
+    core ? `core ${countZone(lists.get(core.id)?.main)} cards` : null,
+    tot.w + tot.l ? `${tot.w}–${tot.l} logged (${Math.round((tot.w / (tot.w + tot.l)) * 100)}%)` : null,
+    notes.length ? `${notes.length} note${notes.length === 1 ? '' : 's'}` : null,
+  ].filter(Boolean);
+  ctx.font = '600 13px "Geist Mono", monospace';
+  ctx.fillStyle = colors.muted;
+  ctx.fillText(facts.join('   ·   ').toUpperCase(), tx, Math.min(ty, HEAD_H - 10));
+  {
+    const hl = ctx.createLinearGradient(P, 0, W - P, 0);
+    hl.addColorStop(0, 'rgba(255,255,255,0)');
+    hl.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+    hl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hl;
+    ctx.fillRect(P, HEAD_H + 16, W - 2 * P, 1);
+  }
+
+  // ── positions ──
+  const pos = new Map();
+  let gy = HEAD_H + 40;
+  rows.forEach((r, ri) => {
+    const x0 = (W - rowW[ri]) / 2;
+    r.forEach((n, i) => pos.set(n.id, { x: x0 + i * (NW + GX), y: gy, h: info.get(n.id).h, rowBottom: gy + rowH[ri] }));
+    gy += rowH[ri] + GY;
+  });
+
+  // ── links (under the panels) ──
+  for (const n of graph) {
+    const to = pos.get(n.id);
+    for (const pid of n.parents ?? []) {
+      const from = pos.get(pid);
+      if (!from || !to) continue;
+      // Drop straight out of the panel to the bottom of its row, then curve
+      // across the gap — so a link never cuts behind a taller neighbour.
+      const x1 = from.x + NW / 2, y0 = from.y + from.h, x2 = to.x + NW / 2, y2 = to.y;
+      const y1 = Math.min(from.rowBottom, y2);
+      const my = (y1 + y2) / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x1, y0);
+      ctx.lineTo(x1, y1);
+      ctx.bezierCurveTo(x1, my, x2, my, x2, y2);
+      ctx.strokeStyle = n.status === 'retired' ? 'rgba(255,255,255,0.14)' : withAlpha(c1, 0.55);
+      ctx.lineWidth = 2;
+      if (n.status === 'retired') ctx.setLineDash([6, 6]);
+      ctx.stroke();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(x2, y2, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = n.status === 'retired' ? colors.faint : c1;
+      ctx.fill();
+    }
+  }
+
+  // ── panels ──
+  for (const n of graph) {
+    const p = pos.get(n.id);
+    const I = info.get(n.id);
+    const isCore = n.kind === 'core';
+    const retired = n.status === 'retired';
+    ctx.save();
+    if (retired) ctx.globalAlpha = 0.6;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    roundRectPath(ctx, p.x, p.y, NW, p.h, 14);
+    ctx.fillStyle = 'rgba(19,19,27,0.95)';
+    ctx.fill();
+    ctx.restore();
+    if (isCore) {
+      ctx.save();
+      roundRectPath(ctx, p.x, p.y, NW, p.h, 14);
+      ctx.clip();
+      const wash = ctx.createLinearGradient(0, p.y, 0, p.y + 90);
+      wash.addColorStop(0, withAlpha(c1, 0.16));
+      wash.addColorStop(1, withAlpha(c1, 0));
+      ctx.fillStyle = wash;
+      ctx.fillRect(p.x, p.y, NW, 90);
+      ctx.restore();
+    }
+    roundRectPath(ctx, p.x + 0.5, p.y + 0.5, NW - 1, p.h - 1, 14);
+    ctx.strokeStyle = isCore ? withAlpha(c1, 0.7) : n.id === activeId ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = isCore ? 1.5 : 1;
+    ctx.stroke();
+
+    let y = p.y + PAD;
+    const x = p.x + PAD, w = NW - PAD * 2;
+    // badges
+    let bx = x;
+    const badge = (text, color) => { bx += drawPill(ctx, text, bx, y, color, { h: 20, font: '700 10.5px Geist, sans-serif', pad: 8, fill: 0.16 }) + 6; };
+    if (isCore) badge('◆ CORE', c1);
+    else if (n.status) badge((statusLabel[n.status] ?? n.status).toUpperCase(), statusColor[n.status] ?? colors.muted);
+    else badge('BUILD', colors.muted);
+    if (n.id === activeId) badge('LOADED', colors.sub);
+    const rec = records.get(n.id);
+    if (rec) {
+      ctx.font = '700 12px "Geist Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = rec.pct >= 50 ? colors.ok : colors.warn;
+      ctx.fillText(`${rec.w}–${rec.l} · ${rec.pct}%`, x + w, y + 4);
+      ctx.textAlign = 'left';
+    }
+    y += 26;
+    // name
+    ctx.font = '700 18px Geist, sans-serif';
+    ctx.fillStyle = colors.fg;
+    ctx.fillText(wrapLines(ctx, n.name || 'Untitled', w, 1)[0] ?? '', x, y);
+    y += 24;
+    // meta
+    const mc = countZone(I.L.main), sc = countZone(I.L.sideboard);
+    ctx.font = '500 12px "Geist Mono", monospace';
+    ctx.fillStyle = colors.muted;
+    ctx.fillText([`${mc}${isCore || !meta.mainMax ? '' : `/${meta.mainMax}`} main`, sc ? `${sc} side` : null,
+      I.parent ? `from ${I.parent.name}` : null].filter(Boolean).join('  ·  ').slice(0, 48), x, y);
+    y += 20;
+    if (I.tags.length) {
+      let tx2 = x;
+      for (const tg of I.tags) {
+        const hue = tagHue(tg);
+        const col = cssColor(`oklch(0.8 0.1 ${hue})`, colors.sub);
+        const tw2 = drawPill(ctx, tg, tx2, y + 2, col, { h: 20, font: '600 11px Geist, sans-serif', pad: 8, fill: 0.14 });
+        tx2 += tw2 + 5;
+        if (tx2 > x + w - 40) break;
+      }
+      y += 28;
+    }
+    // divider
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillRect(x, y + 2, w, 1);
+    y += 10;
+
+    if (!I.parent) {
+      I.thumbs.forEach((t, i) => {
+        const cx = x + (i % THUMB_COLS) * (TW + TG), cy = y + Math.floor(i / THUMB_COLS) * (TH + TG);
+        const c = shown(t.id);
+        drawCardFancy(ctx, imgOf(c), c?.name, cx, cy, TW, TH, { radius: 4, edge: 'rgba(255,255,255,0.12)', glow: 'rgba(0,0,0,0.4)', glowBlur: 6, sheen: false });
+        if (t.qty > 1) {
+          ctx.font = '700 10px "Geist Mono", monospace';
+          const lbl = `×${t.qty}`;
+          const lw = ctx.measureText(lbl).width + 8;
+          roundRectPath(ctx, cx + TW - lw - 2, cy + TH - 16, lw, 14, 7);
+          ctx.fillStyle = 'rgba(10,10,16,0.9)';
+          ctx.fill();
+          ctx.fillStyle = colors.fg;
+          ctx.fillText(lbl, cx + TW - lw + 2, cy + TH - 14);
+        }
+      });
+      y += Math.ceil(Math.max(1, I.thumbs.length) / THUMB_COLS) * (TH + TG);
+      if (!I.thumbs.length) { ctx.font = '500 12px Geist, sans-serif'; ctx.fillStyle = colors.faint; ctx.fillText('No cards yet', x, y - TH); }
+      if (I.more) { ctx.font = '500 12px Geist, sans-serif'; ctx.fillStyle = colors.faint; ctx.fillText(`+${I.more} more`, x, y + 2); y += 20; }
+    } else {
+      if (!I.changes.length) {
+        ctx.font = 'italic 500 12.5px Geist, sans-serif';
+        ctx.fillStyle = colors.faint;
+        ctx.fillText(`Same list as ${I.parent.name}`, x, y + 4);
+        y += 24;
+      }
+      for (const ch of I.changes) {
+        const c = shown(ch.id);
+        drawCardFancy(ctx, imgOf(c), '', x, y + 2, 19, 26, { radius: 3, edge: 'rgba(255,255,255,0.12)', glow: 'rgba(0,0,0,0)', glowBlur: 0, sheen: false });
+        ctx.font = '800 13px "Geist Mono", monospace';
+        ctx.fillStyle = ch.add ? colors.ok : '#e5484d';
+        const sign = `${ch.add ? '+' : '−'}${ch.q}`;
+        ctx.fillText(sign, x + 28, y + 8);
+        ctx.font = `500 13px Geist, sans-serif`;
+        ctx.fillStyle = ch.add ? colors.fg : colors.sub;
+        const label = `${card(ch.id)?.name ?? ch.id}${ch.sb ? '  (SB)' : ''}`;
+        ctx.fillText(wrapLines(ctx, label, w - 62, 1)[0] ?? '', x + 60, y + 8);
+        y += LINE_H;
+      }
+      if (I.more) { ctx.font = '500 12px Geist, sans-serif'; ctx.fillStyle = colors.faint; ctx.fillText(`+${I.more} more change${I.more === 1 ? '' : 's'}`, x, y + 2); y += 20; }
+    }
+    if (I.noteLines.length) {
+      y += 10;
+      ctx.font = 'italic 500 12px Geist, sans-serif';
+      ctx.fillStyle = colors.muted;
+      I.noteLines.forEach((ln, i) => ctx.fillText(ln, x, y + i * 17));
+    }
+    ctx.restore();
+  }
+
+  // ── sticky notes ──
+  if (noteRows.length) {
+    let ny = HEAD_H + 40 + graphH + 40;
+    paintHeading(ctx, { x: P, y: ny, right: W - P, label: 'Notes', count: notes.length, colors, c1, c2, size: 15, calm: true });
+    ny += 46;
+    for (const r of noteRows) {
+      r.forEach(({ n, lines, h }, i) => {
+        const nx = P + i * (noteW + 20);
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 4;
+        roundRectPath(ctx, nx, ny, noteW, h, 10);
+        ctx.fillStyle = 'rgba(46,42,26,0.92)';
+        ctx.fill();
+        ctx.restore();
+        roundRectPath(ctx, nx + 0.5, ny + 0.5, noteW - 1, h - 1, 10);
+        ctx.strokeStyle = withAlpha(colors.warn, 0.35);
+        ctx.stroke();
+        ctx.font = '700 14px Geist, sans-serif';
+        ctx.fillStyle = colors.fg;
+        ctx.fillText(wrapLines(ctx, n.name || 'Note', noteW - 28, 1)[0] ?? '', nx + 14, ny + 14);
+        ctx.font = '500 13px Geist, sans-serif';
+        ctx.fillStyle = colors.sub;
+        lines.forEach((ln, li) => ctx.fillText(ln, nx + 14, ny + 42 + li * 18));
+      });
+      ny += Math.max(...r.map(x => x.h)) + 20;
+    }
+  }
+
+  paintFooter(ctx, { W, P, y: H - FOOT_H, name: deckName || 'Deck', gameLabel: meta.gameLabel, colors, c1, c2 });
+  paintGrain(ctx, W, H);
+  await downloadCanvas(canvas, `${deckName || 'deck'} - builds`, { jpeg: true });
 }

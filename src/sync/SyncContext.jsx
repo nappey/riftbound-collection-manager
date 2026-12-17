@@ -242,6 +242,19 @@ export function SyncProvider({ children }) {
     await save(); // the restored data becomes the newest version everywhere
   }, [save]);
 
+  // Restore a backup file (Settings → Backup). The data before it is kept as
+  // the undo backup, and the restored data syncs out as the newest version.
+  const restoreFile = useCallback(async (snap) => {
+    saveBackup(deviceId);
+    applySnapshot(snap);
+    setDisplayNameState(getDisplayName());
+    setBackupAvailable(true);
+    setDataVersion((v) => v + 1);
+    setDataReplaced((r) => ({ at: Date.now(), seq: (r?.seq ?? 0) + 1 }));
+    dirtyAt.current = Date.now();
+    await save();
+  }, [deviceId, save]);
+
   const setCsvWriter = useCallback((fn) => { csvWriter.current = fn; }, []);
 
   const setDisplayName = useCallback((name) => {
@@ -255,8 +268,8 @@ export function SyncProvider({ children }) {
     config, status, error, lastSyncAt, dataVersion, backupAvailable, pendingChoice, displayName, friends,
     startupDone, dataReplaced,
     scheduleSave, syncNow: reconcile, chooseFile, resolveChoice, disable, setCsvCopy, undoLastLoad, setCsvWriter,
-    setDisplayName, refreshFriends,
-  }), [api, config, status, error, lastSyncAt, dataVersion, backupAvailable, pendingChoice, displayName, friends,
+    setDisplayName, refreshFriends, restoreFile, buildBackup: () => buildSnapshot(deviceId),
+  }), [deviceId, restoreFile, api, config, status, error, lastSyncAt, dataVersion, backupAvailable, pendingChoice, displayName, friends,
     startupDone, dataReplaced, scheduleSave, reconcile, chooseFile, resolveChoice, disable, setCsvCopy, undoLastLoad, setCsvWriter,
     setDisplayName, refreshFriends]);
 

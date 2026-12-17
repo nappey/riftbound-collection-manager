@@ -171,15 +171,16 @@
   .db-mobile-switch { display: flex; width: 100%; }
   .db-mobile-switch button { flex: 1; height: 36px; font-size: 13px; }
   .db-mobile-count { font-family: var(--font-mono); font-size: 11px; opacity: 0.75; margin-left: 4px; }
-  .db-editor-head { flex-wrap: wrap; gap: 8px; }
-  .db-editor-head .db-name-input { flex: 1 1 160px; min-width: 0; height: 36px; font-size: 16px; }
+  .db-wrap .db-titlebar { flex-wrap: wrap; gap: 6px; }
+  .db-wrap .db-title { flex: 1 1 160px; flex-wrap: wrap; }
+  .db-wrap .db-name-input { flex: 1 1 140px; min-width: 0; height: 36px; font-size: 16px; }
   .db-head-actions { width: 100%; }
   .db-head-actions .btn { flex: 1; justify-content: center; }
   .db-lib-step { flex-wrap: wrap; line-height: 1.45; }
   .db-steps li { flex: 0 0 auto; }
   .db-step { height: 36px; }
-  .db-step-nav { margin-left: 0; width: 100%; }
-  .db-step-nav .btn { flex: 1; justify-content: center; }
+  .db-wrap .db-stepbar { flex-wrap: wrap; }
+  .db-wrap .db-step-next { flex: 1 1 100%; justify-content: center; }
   .db-champ-skip { margin-left: 0; }
   .db-lib-toolbar { flex-wrap: wrap; }
   .db-lib-filter { width: 100%; height: 38px; font-size: 16px; }
@@ -194,6 +195,8 @@
   .db-lib-group select { height: 38px; }
   .db-deck-panel { position: static; max-height: none; overflow: visible; padding-right: 0; }
   .db-mini-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .db-wrap.db-wrap .db-mini-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .db-wrap.db-wrap.lib-cols .db-lib-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .db-mini-controls { display: none !important; }
   .db-mini-tile.picked .db-mini-tile-art { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); transform: translateY(-2px); }
   .db-panel-identity { flex-direction: column; }

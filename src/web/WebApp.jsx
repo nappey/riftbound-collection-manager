@@ -9,6 +9,8 @@ import { augmentRunes } from '../utils/runeArt';
 import { completePrices } from '../utils/analysis';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
 import logoUrl from '../assets/logo.png';
+import { findShareCode, decodeShare } from '../utils/shareLink';
+import { uniqueById } from '../utils/dedupeCards';
 
 // Standalone deck builder for GitHub Pages. The card list and prices come from
 // a snapshot the Pages workflow builds (scripts/build-web-data.mjs) because the
@@ -35,7 +37,7 @@ async function loadData() {
       fetchJson(`${DATA_BASE}prices.json`).catch(() => ({})),
       fetchJson(`${DATA_BASE}meta.json`).catch(() => null),
     ]);
-    return { cards: augmentRunes(cards), prices, meta };
+    return { cards: augmentRunes(uniqueById(cards)), prices, meta };
   } catch (e) {
     if (!import.meta.env.DEV) throw e;
     const tcgcsvBase = `/tcgcsv/tcgplayer/${game.prices.tcgcsvCategory}`;
@@ -63,6 +65,25 @@ export default function WebApp() {
   const [themeId, setThemeId] = useState(loadThemeId);
   const [notice, setNotice] = useState('');
   const fileRef = useRef(null);
+  const [sharedDeck, setSharedDeck] = useState(null); // decoded #deck= link, until the builder opens it
+  const consumeShared = useCallback(() => setSharedDeck(null), []);
+
+  // Share links (#deck=…) open as a new deck; the hash is cleared so a reload
+  // doesn't add it twice.
+  useEffect(() => {
+    const read = () => {
+      const code = findShareCode(window.location.hash);
+      if (!code) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      decodeShare(code).then(p => {
+        if (p) setSharedDeck(p);
+        else { setNotice("That share link couldn't be read."); setTimeout(() => setNotice(''), 2600); }
+      });
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -181,6 +202,8 @@ export default function WebApp() {
               onOpenModal={setModalCard}
               newDeckLegend={newDeckLegend}
               onNewDeckConsumed={consumeNewDeck}
+              sharedDeck={sharedDeck}
+              onSharedDeckConsumed={consumeShared}
               ownership={false}
             />
           )}

@@ -278,6 +278,152 @@ export function treeInsights(nodes, lists, { mainMax, records = new Map() } = {}
   return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
 }
 
+// ── Versions ────────────────────────────────────────────────────────────
+export const VERSION_MAX = 20;
+
+const zoneKey = (m) => Object.entries(m || {}).filter(([, q]) => q > 0).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, q]) => `${id}:${q}`).join(',');
+/** True when two lists hold the same cards in every zone. */
+export function sameList(a, b) {
+  if (!a || !b) return a === b;
+  return [...ZONES, 'runes'].every(z => zoneKey(a[z]) === zoneKey(b[z])) && (a.championId ?? null) === (b.championId ?? null);
+}
+
+/** A node with `list` saved as its newest version (skipped if unchanged). */
+export function withVersion(node, list, label = '') {
+  if (!node || node.kind === 'note' || !list) return node;
+  const history = node.history ?? [];
+  const last = history[history.length - 1];
+  if (last && sameList(last.list, list)) return label && !last.label ? { ...node, history: [...history.slice(0, -1), { ...last, label }] } : node;
+  const v = { id: buildUid(), ts: Date.now(), label, list: { ...list, main: copyMap(list.main), sideboard: copyMap(list.sideboard), bench: copyMap(list.bench), runes: copyMap(list.runes) } };
+  return { ...node, history: [...history, v].slice(-VERSION_MAX) };
+}
+
+/** Replace a node's cards — the live zones when it's the loaded node. */
+export function setNodeList(deck, nodeId, list) {
+  const b = deck.builds;
+  if (b.activeId === nodeId) {
+    return {
+      ...deck,
+      main: copyMap(list.main), sideboard: copyMap(list.sideboard), bench: copyMap(list.bench),
+      runes: list.runes ? copyMap(list.runes) : deck.runes, championId: list.championId ?? null,
+    };
+  }
+  return { ...deck, builds: { ...b, nodes: b.nodes.map(n => (n.id === nodeId ? { ...n, list: { ...list } } : n)) } };
+}
+
+/**
+ * Fold build `fromId` into `intoId`: children re-parent, matches and siding
+ * plans move over, notes are appended, and `from`'s last list is kept as a
+ * version of `into` so nothing is lost. `into` keeps its own cards.
+ */
+export function mergeBuilds(deck, fromId, intoId) {
+  const b = deck.builds;
+  const from = b?.nodes.find(n => n.id === fromId);
+  const into = b?.nodes.find(n => n.id === intoId);
+  if (!from || !into || fromId === intoId || from.kind !== 'build' || into.kind === 'note') return deck;
+  const fromList = nodeList(deck, from);
+  let d = deck;
+  if (b.activeId === fromId) {
+    // Load `into` before `from` disappears.
+    const L = into.list ?? {};
+    d = {
+      ...d,
+      main: copyMap(L.main), sideboard: copyMap(L.sideboard), bench: copyMap(L.bench),
+      runes: L.runes ? copyMap(L.runes) : d.runes, championId: L.championId ?? null,
+      builds: { ...b, activeId: intoId },
+    };
+  }
+  const notes = [into.notes, from.notes ? `— Merged from ${from.name} —\n${from.notes}` : ''].filter(Boolean).join('\n\n');
+  const tags = [...new Set([...(into.tags ?? []), ...(from.tags ?? [])])];
+  const nodes = d.builds.nodes
+    .filter(n => n.id !== fromId)
+    .map(n => {
+      if (n.id === intoId) {
+        const merged = withVersion({ ...n, history: [...(n.history ?? []), ...(from.history ?? [])].sort((x, y) => x.ts - y.ts).slice(-VERSION_MAX) }, fromList, `Merged from ${from.name}`);
+        return { ...merged, notes, tags };
+      }
+      if (!n.parents?.includes(fromId)) return n;
+      const parents = [...new Set(n.parents.map(p => (p === fromId ? intoId : p)))].filter(p => p !== n.id);
+      return { ...n, parents };
+    });
+  return {
+    ...d,
+    matches: (d.matches ?? []).map(m => (m.buildId === fromId ? { ...m, buildId: intoId } : m)),
+    siding: (d.siding ?? []).map(p => (p.buildId === fromId ? { ...p, buildId: intoId } : p)),
+    builds: { ...d.builds, nodes },
+  };
+}
+
+// ── Tags ────────────────────────────────────────────────────────────────
+const TAG_HUES = [25, 62, 95, 155, 200, 258, 305, 340];
+/** A stable hue for a tag label. */
+export function tagHue(label) {
+  let h = 0;
+  for (const ch of String(label).toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return TAG_HUES[h % TAG_HUES.length];
+}
+/** Is this tag the "core" tag (which promotes a build instead of labelling it)? */
+export const isCoreTag = (tag) => String(tag).trim().toLowerCase() === 'core';
+
+/**
+ * Make build `id` the core (the deck's main branch). The old core becomes an
+ * ordinary build hanging off the new one, its children move across, and the
+ * two swap places on the graph so the core stays on top.
+ */
+export function promoteToCore(builds, id) {
+  const target = builds?.nodes.find(n => n.id === id);
+  if (!target || target.kind !== 'build') return builds;
+  const old = builds.nodes.find(n => n.kind === 'core');
+  const nodes = builds.nodes.map(n => {
+    if (n.id === id) {
+      return {
+        ...n, kind: 'core', parents: [], status: null,
+        tags: (n.tags ?? []).filter(t => !isCoreTag(t)),
+        ...(old ? { x: old.x, y: old.y } : {}),
+      };
+    }
+    if (old && n.id === old.id) {
+      return { ...n, kind: 'build', parents: [id], name: n.name === 'Core package' ? 'Previous core' : n.name, x: target.x, y: target.y };
+    }
+    if (!old || !(n.parents ?? []).includes(old.id)) return n;
+    const parents = [...new Set(n.parents.map(p => (p === old.id ? id : p)))].filter(p => p !== n.id);
+    return { ...n, parents };
+  });
+  return { ...builds, nodes };
+}
+
+export const allTags = (nodes) => [...new Set(nodes.flatMap(n => n.tags ?? []))].sort((a, b) => a.localeCompare(b));
+
+/**
+ * Win rate with and without each card that only some builds play, from
+ * matches tagged with a build. A card needs `minGames` on both sides and a
+ * gap of `minGap` points to be listed. Sorted by the gap, best first.
+ */
+export function cardWinRates(nodes, lists, matches, { minGames = 3, minGap = 10 } = {}) {
+  const ids = new Set(nodes.filter(n => n.kind !== 'note').map(n => n.id));
+  const tagged = (matches ?? []).filter(m => m.buildId && ids.has(m.buildId));
+  if (tagged.length < minGames * 2) return [];
+  const cards = new Set();
+  for (const m of tagged) for (const id of Object.keys(lists.get(m.buildId)?.main ?? {})) cards.add(id);
+  const out = [];
+  for (const id of cards) {
+    const w = { w: 0, l: 0 }, wo = { w: 0, l: 0 };
+    const withIds = new Set();
+    for (const m of tagged) {
+      const has = (lists.get(m.buildId)?.main?.[id] ?? 0) > 0;
+      const r = has ? w : wo;
+      if (has) withIds.add(m.buildId);
+      if (m.result === 'W') r.w += 1; else r.l += 1;
+    }
+    const nW = w.w + w.l, nWo = wo.w + wo.l;
+    if (nW < minGames || nWo < minGames) continue;
+    const pW = Math.round((w.w / nW) * 100), pWo = Math.round((wo.w / nWo) * 100);
+    if (Math.abs(pW - pWo) < minGap) continue;
+    out.push({ id, with: { ...w, pct: pW }, without: { ...wo, pct: pWo }, gap: pW - pWo, nodeIds: [...withIds] });
+  }
+  return out.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+}
+
 /** The whole tree as plain text: core first, then each build with its changes. */
 export function treeText(nodes, lists, { deckName, decklistFor, nameOf, records = new Map(), statusLabel = {} }) {
   const byId = new Map(nodes.map(n => [n.id, n]));

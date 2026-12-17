@@ -71,6 +71,7 @@
     }
   },
   "dependencies": {
+    "@piltoverarchive/riftbound-deck-codes": "^1.6.0",
     "electron-updater": "^6.6.2",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"

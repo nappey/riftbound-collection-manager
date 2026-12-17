@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import DraftInput from './DraftInput';
+import OverflowMenu from './OverflowMenu';
+import { useIsMobile, MOBILE_QUERY } from '../hooks/useIsMobile';
 import {
   NODE_W, NODE_H, buildUid, nodeList, countZone, diffLists, missingCore,
-  descendantsOf, spotBelow, arrange, adjustNodeCard, STATUSES, snapshotZones, coreSuggestions, treeInsights, treeText,
-} from '../utils/deckBuilds';
+  descendantsOf, spotBelow, arrange, adjustNodeCard, STATUSES, snapshotZones, coreSuggestions, treeInsights, treeText, cardWinRates,
+  withVersion, setNodeList, mergeBuilds, tagHue, allTags, isCoreTag, promoteToCore } from '../utils/deckBuilds';
 
 const KIND_LABEL = { core: 'Core', build: 'Build', note: 'Note' };
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.15];
@@ -13,11 +16,12 @@ const THUMBS = 5;
 // Nodes drag to arrange; the inspector edits the selected one and shows what
 // it swaps in and out against any other node.
 export default function DeckBuildGraph({
-  deck, cardById, artOf, costOf, capOf, searchCards, decklistFor, R, mutateDeck, onLoad, onGoBuild, onOpenModal, onStart,
+  deck, cardById, artOf, costOf, capOf, searchCards, decklistFor, R, mutateDeck, onLoad, onGoBuild, onOpenModal, onStart, onPlaytest, needOf, fmtMoney, onShare, onOpenOnline, onExportImage,
 }) {
   const builds = deck.builds;
   const nodes = useMemo(() => builds?.nodes ?? [], [builds]);
   const [selId, setSelId] = useState(null);
+  const [imgBusy, setImgBusy] = useState(false);
   const [zoomIx, setZoomIx] = useState(3);
   const [dragPos, setDragPos] = useState(null);
   const [compareTo, setCompareTo] = useState({}); // nodeId → nodeId to diff against
@@ -25,8 +29,14 @@ export default function DeckBuildGraph({
   const [addSearch, setAddSearch] = useState({ id: null, q: '' }); // panel: add-a-card search, per node
   const [undo, setUndo] = useState(null);          // { label, builds } after a delete
   const [spot, setSpot] = useState(null);          // hovered suggestion: { id, nodeIds }
-  const [sugOpen, setSugOpen] = useState(true);
+  // Phones: the suggestions panel starts folded so the tree gets the screen.
+  const [sugOpen, setSugOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia(MOBILE_QUERY).matches);
+  const isMobile = useIsMobile();
   const [copied, setCopied] = useState(null);      // which copy button just worked
+  const [tagFilter, setTagFilter] = useState(null); // toolbar: only show nodes with this tag
+  const [tagDraft, setTagDraft] = useState({ id: null, q: '' }); // panel: new-tag input, per node
+  const [verOpen, setVerOpen] = useState(null);    // version id whose changes are shown
+  const [mergeInto, setMergeInto] = useState({});  // nodeId → target id
   const dragRef = useRef(null);
   const scrollRef = useRef(null);
   const undoTimer = useRef(null);
@@ -36,6 +46,8 @@ export default function DeckBuildGraph({
   const core = nodes.find(n => n.kind === 'core') ?? null;
   const lists = useMemo(() => new Map(nodes.map(n => [n.id, nodeList(deck, n)])), [deck, nodes]);
   const sel = selId ? byId.get(selId) ?? null : null;
+  const tagsAll = useMemo(() => allTags(nodes), [nodes]);
+  const tagOn = tagFilter && tagsAll.includes(tagFilter) ? tagFilter : null;
 
   // Find a card across builds: every card in any list whose name matches.
   const found = useMemo(() => {
@@ -75,6 +87,11 @@ export default function DeckBuildGraph({
     for (const r of m.values()) r.pct = Math.round((r.w / (r.w + r.l)) * 100);
     return m;
   }, [deck.matches]);
+  // Cards whose builds win noticeably more (or less) than builds without them.
+  const winners = useMemo(
+    () => (builds ? cardWinRates(nodes, lists, deck.matches) : []),
+    [builds, nodes, lists, deck.matches],
+  );
   const insights = useMemo(
     () => (builds ? treeInsights(nodes, lists, { mainMax: R.main.max, records }) : []),
     [builds, nodes, lists, R.main.max, records],
@@ -128,6 +145,17 @@ export default function DeckBuildGraph({
     deckName: deck.name, decklistFor, nameOf, records,
     statusLabel: Object.fromEntries(STATUSES.map(x => [x.id, x.label])),
   });
+  async function exportMap() {
+    if (!onExportImage || imgBusy) return;
+    setImgBusy(true);
+    try {
+      await onExportImage({ nodes, lists, records, activeId: builds?.activeId ?? null, statusLabel: Object.fromEntries(STATUSES.map(x => [x.id, x.label])) });
+    } catch (err) {
+      console.error('Build map export failed', err);
+    } finally {
+      setImgBusy(false);
+    }
+  }
   function downloadTree() {
     const blob = new Blob([exportTree()], { type: 'text/plain' });
     const a = document.createElement('a');
@@ -147,16 +175,20 @@ export default function DeckBuildGraph({
     }
     return out.length > 1 ? out.join('\n') : `${out[0]}: no changes`;
   }
-  function offerUndo(label, prevBuilds) {
+  // `extra` (merge only) also restores matches, siding plans and the loaded zones.
+  function offerUndo(label, prevBuilds, extra = null) {
     clearTimeout(undoTimer.current);
-    setUndo({ label, builds: prevBuilds });
+    setUndo({ label, builds: prevBuilds, extra });
     undoTimer.current = setTimeout(() => setUndo(null), 7000);
   }
   function runUndo() {
     if (!undo) return;
     const prev = undo.builds;
     // Back to loaded too, unless another build was loaded since.
-    mutateDeck(d => ({ ...d, builds: { ...prev, activeId: d.builds?.activeId ?? prev.activeId ?? null } }));
+    const x = undo.extra;
+    mutateDeck(d => (x
+      ? { ...d, ...x.zones, matches: x.matches, siding: x.siding, builds: prev }
+      : { ...d, builds: { ...prev, activeId: d.builds?.activeId ?? prev.activeId ?? null } }));
     clearTimeout(undoTimer.current);
     setUndo(null);
   }
@@ -287,7 +319,7 @@ export default function DeckBuildGraph({
     return (
       <div
         key={n.id}
-        className={`bg-node kind-${n.kind}${active ? ' active' : ''}${selId === n.id ? ' selected' : ''}${dragPos?.id === n.id ? ' dragging' : ''}${n.status === 'retired' ? ' retired' : ''}${highlight ? (hit ? ' found' : ' dim') : ''}`}
+        className={`bg-node kind-${n.kind}${active ? ' active' : ''}${selId === n.id ? ' selected' : ''}${dragPos?.id === n.id ? ' dragging' : ''}${n.status === 'retired' ? ' retired' : ''}${highlight ? (hit ? ' found' : ' dim') : ''}${tagOn && !highlight && !(n.tags ?? []).includes(tagOn) ? ' dim' : ''}`}
         style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H }}
         role="button"
         tabIndex={0}
@@ -306,6 +338,12 @@ export default function DeckBuildGraph({
           {active && <span className="bg-loaded" title="This list is loaded in the builder">Loaded</span>}
           {!active && status && <span className={`bg-status s-${status.id}`}>{status.label}</span>}
         </div>
+        {(n.tags?.length ?? 0) > 0 && (
+          <div className="bg-node-tags">
+            {n.tags.slice(0, 3).map(tg => <span key={tg} className="bg-tag" style={{ '--h': tagHue(tg) }}>{tg}</span>)}
+            {n.tags.length > 3 && <span className="bg-tag more">+{n.tags.length - 3}</span>}
+          </div>
+        )}
         {hit && hit.main != null && (
           <span className="bg-found" title={`${hit.main} in main${hit.sb ? `, ${hit.sb} in sideboard` : ''}`}>
             ×{hit.main}{hit.sb ? ` +${hit.sb} SB` : ''}
@@ -331,6 +369,95 @@ export default function DeckBuildGraph({
             </div>
             <p className="bg-node-notes">{n.notes ? n.notes.split('\n')[0] : <span>{t.label}</span>}</p>
           </>
+        )}
+      </div>
+    );
+  }
+
+  // Phones: the canvas becomes an indented outline — core on top, builds
+  // depth-first under their parent, notes at the end. Tap a row for details.
+  function renderMobileList() {
+    const kids = new Map();
+    const roots = [];
+    for (const n of nodes) {
+      if (n.kind === 'note') continue;
+      const pid = n.parents?.find(id => byId.get(id) && byId.get(id).kind !== 'note');
+      if (pid && n.kind !== 'core') { if (!kids.has(pid)) kids.set(pid, []); kids.get(pid).push(n); }
+      else roots.push(n);
+    }
+    roots.sort((a, b) => (a.kind === 'core' ? -1 : b.kind === 'core' ? 1 : 0));
+    const rows = [];
+    const seen = new Set();
+    const walk = (n, depth) => {
+      if (seen.has(n.id)) return;
+      seen.add(n.id);
+      rows.push([n, depth]);
+      for (const c of kids.get(n.id) ?? []) walk(c, depth + 1);
+    };
+    roots.forEach(n => walk(n, 0));
+    const notes = nodes.filter(n => n.kind === 'note');
+    const dimmed = (n) => (highlight ? !highlight.per.get(n.id) : tagOn && !(n.tags ?? []).includes(tagOn));
+    return (
+      <div className="bg-mlist" role="list" aria-label="Builds">
+        {rows.map(([n, depth]) => {
+          const L = lists.get(n.id);
+          const active = builds.activeId === n.id;
+          const status = n.kind === 'build' ? STATUSES.find(x => x.id === n.status) : null;
+          const rec = recordOf(n.id);
+          const parent = n.parents?.map(id => byId.get(id)).find(p => p && p.kind !== 'note');
+          const d = n.kind === 'build' && parent ? diffLists(lists.get(parent.id), L).main : null;
+          const plus = d ? sumOf(d.adds) : 0, minus = d ? sumOf(d.cuts) : 0;
+          const hit = highlight?.per.get(n.id);
+          const t = thumbsFor(n);
+          return (
+            <div key={n.id} role="listitem" className="bg-mrow-wrap" style={{ '--depth': Math.min(depth, 5) }}>
+              <button
+                className={`bg-mrow kind-${n.kind}${active ? ' active' : ''}${selId === n.id ? ' selected' : ''}${n.status === 'retired' ? ' retired' : ''}${dimmed(n) ? ' dim' : ''}`}
+                onClick={() => setSelId(n.id)}
+                aria-label={`${KIND_LABEL[n.kind]}: ${n.name}${active ? ' (loaded)' : ''}`}
+              >
+                <span className="bg-mrow-top">
+                  <span className="bg-kind">{KIND_LABEL[n.kind]}</span>
+                  <span className="bg-node-name">{n.name || 'Untitled'}</span>
+                  {active && <span className="bg-loaded">Loaded</span>}
+                  {!active && status && <span className={`bg-status s-${status.id}`}>{status.label}</span>}
+                  <span className="bg-mrow-chev" aria-hidden="true">›</span>
+                </span>
+                <span className="bg-mrow-meta">
+                  {n.kind === 'core'
+                    ? <span>{countZone(L.main)} core cards</span>
+                    : <span>Main <b>{countZone(L.main)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
+                  {d && (plus || minus) ? <span className="bg-mrow-diff"><b className="up">+{plus}</b> <b className="down">−{minus}</b> vs {parent.name}</span> : null}
+                  {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`}>{rec.w}–{rec.l}</span>}
+                  {hit && hit.main != null && <span className="bg-found">×{hit.main}{hit.sb ? ` +${hit.sb} SB` : ''}</span>}
+                </span>
+                {t.ids.length > 0 && (
+                  <span className="bg-thumbs" aria-label={t.label}>
+                    {t.ids.slice(0, 6).map(id => thumb(id, id, L.main[id]))}
+                    {t.ids.length > 6 && <span className="bg-thumb more">+{t.ids.length - 6}</span>}
+                  </span>
+                )}
+                {(n.tags?.length ?? 0) > 0 && (
+                  <span className="bg-node-tags">
+                    {n.tags.slice(0, 4).map(tg => <span key={tg} className="bg-tag" style={{ '--h': tagHue(tg) }}>{tg}</span>)}
+                  </span>
+                )}
+              </button>
+              {n.kind !== 'note' && (
+                <button className="bg-mrow-add" onClick={() => branchFrom(n)} aria-label={`Branch a new build from ${n.name}`} title="Branch from here">＋</button>
+              )}
+            </div>
+          );
+        })}
+        {notes.length > 0 && (
+          <div className="bg-mnotes">
+            {notes.map(n => (
+              <button key={n.id} className={`bg-mnote${selId === n.id ? ' selected' : ''}`} onClick={() => setSelId(n.id)}>
+                <b>{n.name || 'Note'}</b>
+                <span>{n.notes || 'Empty note — tap to write.'}</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
     );
@@ -387,6 +514,41 @@ export default function DeckBuildGraph({
         </g>
       );
     }));
+  }
+
+  function doMerge(from, intoId) {
+    const into = byId.get(intoId);
+    if (!from || !into) return;
+    offerUndo(`Merged ${from.name} into ${into.name}`, builds.activeId === from.id
+      ? { ...builds, nodes: builds.nodes.map(n => (n.id === from.id ? { ...n, list: snapshotZones(deck) } : n)) }
+      : builds, { matches: deck.matches, siding: deck.siding, zones: snapshotZones(deck) });
+    mutateDeck(d => mergeBuilds(d, from.id, intoId));
+    setSelId(intoId);
+    setSpot(null);
+  }
+  function saveVersion(node, label = '') {
+    patchNode(node.id, { history: withVersion(node, lists.get(node.id), label).history });
+  }
+  function restoreVersion(node, v) {
+    mutateDeck(d => {
+      const live = d.builds.nodes.find(n => n.id === node.id);
+      // Keep what's there now as a version first, so a restore can be undone.
+      const kept = withVersion(live, nodeList(d, live), 'Before restore');
+      const d2 = { ...d, builds: { ...d.builds, nodes: d.builds.nodes.map(n => (n.id === node.id ? kept : n)) } };
+      return setNodeList(d2, node.id, v.list);
+    });
+    setVerOpen(null);
+  }
+  function addTag(node, raw) {
+    const tg = raw.trim().slice(0, 24);
+    setTagDraft({ id: node.id, q: '' });
+    // "core" isn't a label: it makes this build the deck's main branch.
+    if (isCoreTag(tg)) {
+      if (node.kind === 'build') mutateDeck(d => ({ ...d, builds: promoteToCore(d.builds, node.id) }));
+      return;
+    }
+    if (!tg || (node.tags ?? []).includes(tg)) return;
+    patchNode(node.id, { tags: [...(node.tags ?? []), tg] });
   }
 
   function renderDiffRows(pairs, sign) {
@@ -469,7 +631,12 @@ export default function DeckBuildGraph({
   function insightAction(it) {
     const [a, b] = it.nodeIds;
     if (it.kind === 'twins') {
-      return <button className="bg-mini-btn" onClick={() => { setSelId(a); setCompareTo(c => ({ ...c, [a]: b })); setSpot(null); }}>Compare</button>;
+      return (
+        <span className="bg-sugg-acts">
+          <button className="bg-mini-btn" onClick={() => { setSelId(a); setCompareTo(c => ({ ...c, [a]: b })); setSpot(null); }}>Compare</button>
+          <button className="bg-mini-btn" onClick={() => doMerge(byId.get(b), a)} title={`Fold ${byId.get(b)?.name} into ${byId.get(a)?.name}`}>Merge</button>
+        </span>
+      );
     }
     if (it.kind === 'best' && builds.activeId !== a) {
       return <button className="bg-mini-btn core" onClick={() => onLoad(a)}>Load</button>;
@@ -481,7 +648,38 @@ export default function DeckBuildGraph({
     if (!core || !sugg) return null;
     const flex = insights.find(i => i.kind === 'flex');
     const notes = insights.filter(i => i.kind !== 'flex' || i.tone === 'warn');
-    const n = sugg.add.length + sugg.drop.length + notes.length;
+    const winUp = winners.filter(x => x.gap > 0).slice(0, 4);
+    const winDown = winners.filter(x => x.gap < 0).slice(0, 4);
+    const n = sugg.add.length + sugg.drop.length + notes.length + winUp.length + winDown.length;
+    const winRow = (x) => {
+      const card = cardById.get(x.id);
+      if (!card) return null;
+      const inCore = (lists.get(core.id)?.main?.[x.id] ?? 0) > 0;
+      return (
+        <li
+          key={`win-${x.id}`}
+          className={`bg-sugg-row ${x.gap > 0 ? 'add' : 'drop'}`}
+          onMouseEnter={() => setSpot({ id: x.id, nodeIds: x.nodeIds })}
+          onMouseLeave={() => setSpot(null)}
+        >
+          <button className="bg-card-main" onClick={() => onOpenModal?.(card)} title={`${card.name} — details`}>
+            {thumb(x.id)}
+            <span className="bg-sugg-text">
+              <span className="bg-diff-name">{card.name}</span>
+              <span className="bg-sugg-stat bg-win-stat">
+                <b className={x.gap > 0 ? 'up' : 'down'}>{x.with.pct}%</b> with ({x.with.w}–{x.with.l})
+                {' · '}{x.without.pct}% without ({x.without.w}–{x.without.l})
+              </span>
+            </span>
+          </button>
+          {x.gap > 0 && !inCore && (
+            <span className="bg-sugg-acts">
+              <button className="bg-mini-btn core" onClick={() => { editCard(core.id, 'main', x.id, 1); setSpot(null); }}>Add to core</button>
+            </span>
+          )}
+        </li>
+      );
+    };
     const row = (kind, sg) => {
       const card = cardById.get(sg.id);
       if (!card) return null;
@@ -544,6 +742,18 @@ export default function DeckBuildGraph({
               <>
                 <h5>Most builds cut these — trim the core?</h5>
                 <ul className="bg-diff">{sugg.drop.map(sg => row('drop', sg))}</ul>
+              </>
+            )}
+            {winUp.length > 0 && (
+              <>
+                <h5>Builds with these win more</h5>
+                <ul className="bg-diff">{winUp.map(winRow)}</ul>
+              </>
+            )}
+            {winDown.length > 0 && (
+              <>
+                <h5>Builds with these win less</h5>
+                <ul className="bg-diff">{winDown.map(winRow)}</ul>
               </>
             )}
             {notes.length > 0 && (
@@ -663,11 +873,22 @@ export default function DeckBuildGraph({
             <button className="btn" onClick={() => copyText(`list-${sel.id}`, decklistFor(lists.get(sel.id)))}>
               {copied === `list-${sel.id}` ? '✓ Copied' : 'Copy decklist'}
             </button>
-            {sel.kind === 'build' && sel.parents?.some(id => byId.get(id)?.kind !== 'note') && (
-              <button className="btn ghost" onClick={() => copyText(`chg-${sel.id}`, changesText(sel))}>
-                {copied === `chg-${sel.id}` ? '✓ Copied' : 'Copy changes'}
-              </button>
+            {onPlaytest && (
+              <button className="btn" onClick={() => onPlaytest(lists.get(sel.id), sel.name)} title="Draw sample hands from this list">Playtest</button>
             )}
+            <OverflowMenu
+              label={`More actions for ${sel.name || KIND_LABEL[sel.kind]}`}
+              items={[
+                sel.kind === 'build' && sel.parents?.some(id => byId.get(id)?.kind !== 'note')
+                  && { label: 'Copy changes', hint: 'vs parent', onSelect: () => copyText(`chg-${sel.id}`, changesText(sel)) },
+                onOpenOnline && { label: R.openOnline?.label ?? 'Open online', hint: '↗', onSelect: () => onOpenOnline(lists.get(sel.id), sel.name) },
+                onShare && { label: 'Copy share link', hint: 'Web builder', onSelect: () => onShare(lists.get(sel.id), sel.name, sel.notes) },
+                { label: 'Save version now', onSelect: () => saveVersion(sel, new Date().toLocaleDateString()) },
+                sel.kind !== 'core' && 'divider',
+                sel.kind !== 'core' && { label: `Delete ${sel.kind}…`, danger: true, onSelect: () => removeNode(sel) },
+              ]}
+            />
+            {copied === `chg-${sel.id}` && <span className="bg-copied" role="status">✓ Changes copied</span>}
           </div>
         )}
         {active && sel.kind !== 'note' && (
@@ -687,6 +908,30 @@ export default function DeckBuildGraph({
             ))}
           </div>
         )}
+        <div className="bg-tags-edit" aria-label="Tags">
+          {(sel.tags ?? []).map(tg => (
+            <span key={tg} className="bg-tag" style={{ '--h': tagHue(tg) }}>
+              {tg}
+              <button aria-label={`Remove tag ${tg}`} onClick={() => patchNode(sel.id, { tags: sel.tags.filter(x => x !== tg) })}>✕</button>
+            </span>
+          ))}
+          <input
+            className="bg-tag-input"
+            list="bg-tag-options"
+            value={tagDraft.id === sel.id ? tagDraft.q : ''}
+            onChange={(e) => setTagDraft({ id: sel.id, q: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(sel, e.currentTarget.value); } }}
+            onBlur={(e) => e.currentTarget.value && addTag(sel, e.currentTarget.value)}
+            placeholder={sel.kind === 'build' ? '＋ Tag (core, aggro, tech…)' : '＋ Tag (aggro, tech, local meta…)'}
+            title={sel.kind === 'build' ? 'Tag "core" to make this build the main branch' : undefined}
+            aria-label="Add a tag"
+          />
+          <datalist id="bg-tag-options">
+            {sel.kind === 'build' && <option value="core">core — make this the main branch</option>}
+            {tagsAll.filter(tg => !(sel.tags ?? []).includes(tg)).map(tg => <option key={tg} value={tg} />)}
+          </datalist>
+        </div>
+
         {sel.kind !== 'note' && (() => {
           const rec = recordOf(sel.id);
           return (
@@ -694,6 +939,18 @@ export default function DeckBuildGraph({
               {rec
                 ? <><b className={rec.pct >= 50 ? 'up' : 'down'}>{rec.w}–{rec.l}</b> · {rec.pct}% win rate with this {sel.kind === 'core' ? 'core' : 'build'} loaded</>
                 : <>No matches yet — matches you log in Details while this is loaded count here.</>}
+            </p>
+          );
+        })()}
+
+        {L && needOf && (() => {
+          const need = needOf(L);
+          if (!need) return null;
+          return (
+            <p className={`bg-insp-need${need.cards ? '' : ' ok'}`}>
+              {need.cards
+                ? <>You're <b>{need.cards}</b> card{need.cards === 1 ? '' : 's'} short of building this — about <b>{fmtMoney(need.cost)}</b>{need.unpriced ? ` (+${need.unpriced} unpriced)` : ''}.</>
+                : <>✓ You own every card in this {sel.kind === 'core' ? 'core' : 'build'}.</>}
             </p>
           );
         })()}
@@ -753,6 +1010,76 @@ export default function DeckBuildGraph({
           </details>
         )}
 
+        {L && (() => {
+          const history = [...(sel.history ?? [])].reverse();
+          return (
+            <details className="bg-insp-block bg-versions">
+              <summary>Versions <span className="bg-cards-n">{history.length}</span></summary>
+              <div className="bg-ver-save">
+                <button className="btn" onClick={() => saveVersion(sel, new Date().toLocaleDateString())}>Save version now</button>
+                <span className="bg-insp-hint">A version is also saved each time you load a different build.</span>
+              </div>
+              {history.length > 0 && (
+                <ol className="bg-ver-list">
+                  {history.map(v => {
+                    const d = diffLists(v.list, L);
+                    const adds = d.main.adds.reduce((n, [, q]) => n + q, 0) + d.sideboard.adds.reduce((n, [, q]) => n + q, 0);
+                    const cuts = d.main.cuts.reduce((n, [, q]) => n + q, 0) + d.sideboard.cuts.reduce((n, [, q]) => n + q, 0);
+                    const open = verOpen === v.id;
+                    return (
+                      <li key={v.id} className={open ? 'open' : ''}>
+                        <div className="bg-ver-row">
+                          <span className="bg-ver-when" title={new Date(v.ts).toLocaleString()}>
+                            {new Date(v.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                            {' '}{new Date(v.ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                          </span>
+                          {v.label && <span className="bg-ver-label">{v.label}</span>}
+                          <span className="bg-ver-delta">
+                            {adds + cuts === 0 ? 'Same as now' : <>Now: <b className="up">+{adds}</b> <b className="down">−{cuts}</b></>}
+                          </span>
+                          {adds + cuts > 0 && (
+                            <button className="bg-mini-btn" aria-expanded={open} onClick={() => setVerOpen(open ? null : v.id)}>{open ? 'Hide' : 'Changes'}</button>
+                          )}
+                          {adds + cuts > 0 && <button className="bg-mini-btn core" onClick={() => restoreVersion(sel, v)}>Restore</button>}
+                        </div>
+                        {open && ['main', 'sideboard'].map(z => (d[z].adds.length + d[z].cuts.length > 0) && (
+                          <div key={z} className="bg-diff-zone">
+                            <h5>{z === 'main' ? 'Main deck' : 'Sideboard'} — since this version</h5>
+                            <ul className="bg-diff">
+                              {renderDiffRows(d[z].adds, 'add')}
+                              {renderDiffRows(d[z].cuts, 'cut')}
+                            </ul>
+                          </div>
+                        ))}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </details>
+          );
+        })()}
+
+        {sel.kind === 'build' && listNodes.length > 0 && (() => {
+          const target = byId.get(mergeInto[sel.id]) ? mergeInto[sel.id] : '';
+          return (
+            <details className="bg-insp-block bg-merge">
+              <summary>Merge into another build</summary>
+              <p className="bg-insp-hint">
+                {sel.name} goes away: its matches, siding plans, notes, tags and child builds move to the one you pick,
+                and its card list is kept there as a version.
+              </p>
+              <div className="bg-merge-row">
+                <select value={target} onChange={(e) => setMergeInto(m => ({ ...m, [sel.id]: e.target.value }))} aria-label="Merge into">
+                  <option value="">Choose…</option>
+                  {listNodes.map(n => <option key={n.id} value={n.id}>{n.kind === 'core' ? `◆ ${n.name}` : n.name}</option>)}
+                </select>
+                <button className="btn" disabled={!target} onClick={() => doMerge(sel, target)}>Merge</button>
+              </div>
+            </details>
+          );
+        })()}
+
         {parentChoices.length > 0 && (
           <div className="bg-insp-block">
             <h4>Branches from</h4>
@@ -778,6 +1105,58 @@ export default function DeckBuildGraph({
     );
   }
 
+  const findField = (
+    <label className="bg-find">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+      <input type="search" value={findQ} onChange={(e) => setFindQ(e.target.value)} placeholder="Which builds play…" aria-label="Find a card across builds" />
+      {found && <span className="bg-find-n">{found.per.size} of {nodes.filter(n => n.kind !== 'note').length}</span>}
+    </label>
+  );
+  const tagFilterBar = tagsAll.length > 0 && (
+    <div className="bg-tag-filter" role="group" aria-label="Show builds tagged">
+      {tagsAll.map(tg => (
+        <button
+          key={tg}
+          className={`bg-tag${tagOn === tg ? ' on' : ''}`}
+          style={{ '--h': tagHue(tg) }}
+          aria-pressed={tagOn === tg}
+          onClick={() => setTagFilter(f => (f === tg ? null : tg))}
+        >{tg}</button>
+      ))}
+    </div>
+  );
+
+  if (isMobile) {
+    return (
+      <div className="bg-wrap bg-mobile" onKeyDown={onKeyDown}>
+        <div className="bg-toolbar">
+          <button className="btn primary" onClick={() => core && branchFrom(core)}>＋ Build</button>
+          <button className="btn ghost" onClick={addNote}>＋ Note</button>
+          <OverflowMenu
+            label="Export the build tree"
+            items={[
+              { label: copied === 'tree' ? '✓ Copied' : 'Copy build tree', onSelect: () => copyText('tree', exportTree()) },
+              { label: 'Download .txt', onSelect: downloadTree },
+              onExportImage && { label: imgBusy ? 'Rendering…' : 'Download image', disabled: imgBusy, onSelect: exportMap },
+            ].filter(Boolean)}
+          />
+          {findField}
+          {tagFilterBar}
+        </div>
+        {renderSuggestions()}
+        {renderMobileList()}
+        {sel && <div className="bg-sheet-scrim" onClick={() => setSelId(null)} aria-hidden="true" />}
+        {renderInspector()}
+        {undo && (
+          <div className="bg-undo" role="status">
+            <span>{undo.label}</span>
+            <button onClick={runUndo}>Undo</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="bg-wrap" onKeyDown={onKeyDown}>
       <div className="bg-toolbar">
@@ -789,12 +1168,14 @@ export default function DeckBuildGraph({
             {copied === 'tree' ? '✓ Copied' : 'Copy build tree'}
           </button>
           <button onClick={downloadTree} title="Download the build tree as a .txt file" aria-label="Download the build tree as a text file">.txt</button>
+          {onExportImage && (
+            <button onClick={exportMap} disabled={imgBusy} title="Download the build tree as an image — core, every build's changes and notes">
+              {imgBusy ? 'Rendering…' : 'Image'}
+            </button>
+          )}
         </span>
-        <label className="bg-find">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" value={findQ} onChange={(e) => setFindQ(e.target.value)} placeholder="Which builds play…" aria-label="Find a card across builds" />
-          {found && <span className="bg-find-n">{found.per.size} of {nodes.filter(n => n.kind !== 'note').length}</span>}
-        </label>
+        {findField}
+        {tagFilterBar}
         <span className="bg-tool-hint">Drag to arrange · double-click to load · Del removes · Esc closes</span>
         <div className="bg-zoom seg" role="group" aria-label="Zoom">
           <button aria-label="Zoom out" disabled={zoomIx === 0} onClick={() => setZoomIx(i => i - 1)}>−</button>
@@ -830,28 +1211,4 @@ export default function DeckBuildGraph({
       </div>
     </div>
   );
-}
-
-// A text field that edits locally and saves after a pause (or on leaving it),
-// so typing doesn't rewrite and re-save the whole deck on every keystroke.
-function DraftInput({ value, onCommit, multiline, ...rest }) {
-  const [draft, setDraft] = useState(value);
-  const timer = useRef(null);
-  const latest = useRef({ draft: value, value, onCommit });
-  useEffect(() => { latest.current = { draft, value, onCommit }; });
-  const flush = () => {
-    clearTimeout(timer.current);
-    const { draft: d, value: v, onCommit: commit } = latest.current;
-    if (d !== v) commit(d);
-  };
-  // Save whatever's pending when the field goes away (another node picked).
-  useEffect(() => () => flush(), []);
-  const onChange = (e) => {
-    setDraft(e.target.value);
-    latest.current = { ...latest.current, draft: e.target.value };
-    clearTimeout(timer.current);
-    timer.current = setTimeout(flush, 450);
-  };
-  const Tag = multiline ? 'textarea' : 'input';
-  return <Tag {...rest} value={draft} onChange={onChange} onBlur={flush} />;
 }

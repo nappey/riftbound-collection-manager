@@ -54,7 +54,12 @@ if (!fs.existsSync(binary)) {
   fs.rmSync(tmpDir, { recursive: true });
   console.log('Dev asar ready — launching Electron...');
 
-  const child = spawn(binary, [], {
+  // ELECTRON_DEBUG_PORT=9334 opens Chrome DevTools Protocol on that port so
+  // tools can inspect and drive the dev window (off unless set).
+  const args = process.env.ELECTRON_DEBUG_PORT
+    ? [`--remote-debugging-port=${process.env.ELECTRON_DEBUG_PORT}`, '--remote-allow-origins=*']
+    : [];
+  const child = spawn(binary, args, {
     stdio: 'inherit',
     env: { ...process.env, ELECTRON_IS_DEV: '1' },
   });

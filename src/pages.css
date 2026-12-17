@@ -65,7 +65,7 @@
 .shop-group-title { font-size: 12.5px; font-weight: 600; color: var(--text-0); }
 .shop-group-meta { font-size: 11.5px; color: var(--text-3); font-family: var(--font-mono); }
 .shop-group-cost { color: var(--text-1); }
-.shop-row { display: grid; grid-template-columns: 30px 30px 1fr auto auto auto; align-items: center; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--border-0); }
+.shop-row { display: grid; grid-template-columns: 30px 30px 1fr auto auto auto auto; align-items: center; gap: 10px; padding: 6px 14px; border-bottom: 1px solid var(--border-0); }
 .shop-row:last-child { border-bottom: none; }
 .shop-need { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--warn); }
 .shop-thumb { width: 30px; height: 42px; border-radius: 4px; overflow: hidden; background: var(--bg-2); border: 1px solid var(--border-0); padding: 0; }
@@ -755,3 +755,44 @@
 .deck-layout-preview.workspace .f { background: var(--bg-3); }
 .deck-layout-preview.workspace .l { background: repeating-linear-gradient(var(--accent-line) 0 3px, transparent 3px 6px); }
 .deck-layout-preview.classic .g:nth-child(3), .deck-layout-preview.classic .g:nth-child(4) { grid-row: 2; }
+
+/* Price alerts */
+.shop-alert-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px;
+  background: color-mix(in oklch, var(--ok) 12%, var(--bg-1)); border: 1px solid color-mix(in oklch, var(--ok) 40%, transparent); color: var(--text-1); }
+.shop-alert-banner > span:nth-child(2) { flex: 1; }
+.shop-alert-banner b { color: var(--text-0); }
+.shop-alert-link { background: none; border: 0; padding: 0; color: var(--ok); font: inherit; font-weight: 600; cursor: pointer; }
+.shop-alert-link:hover { text-decoration: underline; }
+.shop-row.alert-hit { background: color-mix(in oklch, var(--ok) 8%, transparent); box-shadow: inset 3px 0 0 var(--ok); }
+.shop-alert-btn { white-space: nowrap; filter: grayscale(1); opacity: .55; }
+.shop-alert-btn:hover, .shop-alert-btn.active { filter: none; opacity: 1; }
+.shop-alert-btn.hit { color: var(--ok); border-color: var(--ok); }
+.shop-alert-input { width: 84px; background: var(--bg-2); color: var(--text-0); border: 1px solid var(--accent-line); border-radius: 6px; padding: 3px 6px; font-size: 12px; }
+
+/* Set goals */
+.goals-panel { margin-bottom: 16px; }
+.goal-row { padding: 10px 0; border-bottom: 1px solid var(--border-0); }
+.goal-row.done .bar-fill { background: var(--ok); }
+.goal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.goal-name { flex: 1; color: var(--text-1); }
+.goal-name b { color: var(--text-0); }
+.goal-due { font-size: 12px; font-weight: 700; color: var(--text-2); }
+.goal-due.soon { color: var(--warn); }
+.goal-due.late { color: var(--miss); }
+.goal-x { background: none; border: 0; color: var(--text-3); font-size: 18px; cursor: pointer; line-height: 1; }
+.goal-x:hover { color: var(--miss); }
+.goal-sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.goal-sub b { color: var(--text-0); }
+.goal-sub.ok { color: var(--ok); }
+.goal-toggle { margin-left: auto; background: none; border: 1px solid var(--border-1); color: var(--text-1); border-radius: 999px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
+.goal-toggle:hover { border-color: var(--accent-line); color: var(--text-0); }
+.goal-missing { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px; }
+.goal-missing button { width: 100%; display: flex; gap: 8px; align-items: center; background: var(--bg-2); border: 1px solid var(--border-0); border-radius: 7px; padding: 5px 8px; color: var(--text-1); cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
+.goal-missing button:hover { border-color: var(--accent-line); color: var(--text-0); }
+.goal-need { color: var(--warn); font-weight: 700; }
+.goal-card { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-price { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.goal-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.goal-add select, .goal-by input { background: var(--bg-2); color: var(--text-0); border: 1px solid var(--border-1); border-radius: 7px; padding: 5px 8px; }
+.goal-by { display: inline-flex; gap: 6px; align-items: center; color: var(--text-2); font-size: 13px; }
+.goal-row .bar-row { grid-template-columns: 1fr auto auto; }

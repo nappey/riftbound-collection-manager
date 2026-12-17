@@ -201,6 +201,13 @@ function createWindow() {
     callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': TCGCSV_UA } });
   });
 
+  // Outside links (e.g. "Open in RiftAtlas") open in the system browser, not
+  // in a bare Electron window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
   if (isDev) {
     win.loadURL('http://localhost:5173');
     win.webContents.openDevTools({ mode: 'detach' });

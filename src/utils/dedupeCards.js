@@ -47,3 +47,20 @@ export function dedupeCards(cards) {
 
   return cards.filter((card) => keep.has(card)); // preserve API order
 }
+
+/**
+ * Last line of defence: one card per `id`. Riot's gallery occasionally lists
+ * the same printing twice (e.g. "Jax - Unrelenting (Alternate Art)",
+ * sfd-119a-221), which would show it twice and double-count it in shopping
+ * totals and set goals. Keeps the richer row, in the first one's position.
+ */
+export function uniqueById(cards) {
+  const at = new Map();
+  const out = [];
+  for (const card of cards) {
+    const i = at.get(card.id);
+    if (i === undefined) { at.set(card.id, out.length); out.push(card); continue; }
+    if (richness(card) > richness(out[i])) out[i] = card;
+  }
+  return out;
+}

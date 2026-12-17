@@ -1,31 +1,51 @@
 import { useMemo, useState, useCallback } from 'react';
 import { useGame } from '../games/GameContext';
 import { isPlaysetEligible, cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
+import { askNotifyPermission } from '../hooks/usePriceAlerts';
 
 export default function Shopping({
   allCards, collection, foilCollection, prices, pricesLoading,
   lookingFor, onToggleLF, onOpenModal,
+  alerts = {}, setAlerts, alertHits = [],
 }) {
   const game = useGame();
   const { setOrder: SET_ORDER, setLabels: SET_LABELS } = game;
-  const [scope, setScope] = useState('progress'); // 'progress' | 'all'
+  const [scope, setScope] = useState('progress'); // 'progress' | 'all' | 'alerts'
+  const [editAlert, setEditAlert] = useState(null); // { id, value } while typing a target price
+  const hitIds = useMemo(() => new Set(alertHits.map(h => h.card.id)), [alertHits]);
+  const alertCount = Object.keys(alerts).length;
+
+  function saveAlert(card, raw) {
+    const v = Number(String(raw).replace(/[^0-9.]/g, ''));
+    setEditAlert(null);
+    if (!setAlerts) return;
+    if (!raw || !Number.isFinite(v) || v <= 0) {
+      setAlerts(a => { const n = { ...a }; delete n[card.id]; return n; });
+      return;
+    }
+    askNotifyPermission();
+    setAlerts(a => ({ ...a, [card.id]: { target: Math.round(v * 100) / 100 } }));
+  }
   const [sort, setSort]   = useState('set');       // 'set' | 'cost' | 'name'
 
   // Build the list of needed copies.
   const needed = useMemo(() => {
     const rows = [];
     for (const card of allCards) {
-      if (!isPlaysetEligible(card)) continue;
+      if (scope === 'alerts') {
+        // Every card with an alert, whether or not the playset is done.
+        if (!alerts[card.id]) continue;
+      } else if (!isPlaysetEligible(card)) continue;
       const owned  = ownedTotal(card, collection, foilCollection);
       const target = cardTarget(card);
-      if (owned >= target) continue;
+      if (scope !== 'alerts' && owned >= target) continue;
       if (scope === 'progress' && owned === 0) continue;
       const price = unitPrice(card, prices);
-      const need  = target - owned;
+      const need  = Math.max(scope === 'alerts' ? 1 : 0, target - owned);
       rows.push({ card, owned, target, need, price, lineCost: (price ?? 0) * need });
     }
     return rows;
-  }, [allCards, collection, foilCollection, prices, scope]);
+  }, [allCards, collection, foilCollection, prices, scope, alerts]);
 
   const totals = useMemo(() => ({
     unique: needed.length,
@@ -99,10 +119,28 @@ export default function Shopping({
         </div>
       </div>
 
+      {alertHits.length > 0 && (
+        <div className="shop-alert-banner" role="status">
+          <span className="shop-alert-bell" aria-hidden="true">🔔</span>
+          <span>
+            <b>{alertHits.length} card{alertHits.length === 1 ? ' is' : 's are'} at or under your target price:</b>{' '}
+            {alertHits.slice(0, 4).map((h, i) => (
+              <span key={h.card.id}>
+                {i > 0 && ', '}
+                <button className="shop-alert-link" onClick={() => onOpenModal?.(h.card)}>{h.card.name}</button> {fmt$(h.price)}
+              </span>
+            ))}
+            {alertHits.length > 4 && ` and ${alertHits.length - 4} more`}
+          </span>
+          {scope !== 'alerts' && <button className="btn" onClick={() => setScope('alerts')}>Show alerts</button>}
+        </div>
+      )}
+
       <div className="shop-toolbar">
         <div className="seg">
           <button className={scope === 'progress' ? 'active' : ''} onClick={() => setScope('progress')}>In progress</button>
           <button className={scope === 'all' ? 'active' : ''} onClick={() => setScope('all')}>All missing</button>
+          {setAlerts && <button className={scope === 'alerts' ? 'active' : ''} onClick={() => setScope('alerts')}>Price alerts{alertCount ? ` · ${alertCount}` : ''}</button>}
         </div>
         <div className="seg">
           <span className="seg-label">Sort</span>
@@ -117,7 +155,9 @@ export default function Shopping({
 
       {groups.length === 0 ? (
         <div className="status-placeholder">
-          {scope === 'progress'
+          {scope === 'alerts'
+            ? 'No price alerts yet — press 🔔 on any card in the list to get told when it drops to your price.'
+            : scope === 'progress'
             ? 'No partial playsets — start collecting some cards and they’ll show up here.'
             : '🎉 Every playset is complete. Nothing to buy!'}
         </div>
@@ -133,7 +173,7 @@ export default function Shopping({
                 </span>
               </div>
               {g.rows.map(({ card, owned, target, need, price, lineCost }) => (
-                <div key={card.id} className="shop-row">
+                <div key={card.id} className={`shop-row${hitIds.has(card.id) ? ' alert-hit' : ''}`}>
                   <span className="shop-need">{need}×</span>
                   <button className="shop-thumb" onClick={() => onOpenModal?.(card)} title="View details">
                     {card.media?.image_url ? <img src={card.media.image_url} alt={card.name} loading="lazy" /> : null}
@@ -144,6 +184,26 @@ export default function Shopping({
                   </div>
                   <span className="shop-price">{pricesLoading ? '…' : price != null ? `${fmt$(price)} ea` : '—'}</span>
                   <span className="shop-line">{pricesLoading ? '' : lineCost > 0 ? fmt$(lineCost) : '—'}</span>
+                  {setAlerts && (editAlert?.id === card.id ? (
+                    <input
+                      className="shop-alert-input"
+                      autoFocus
+                      inputMode="decimal"
+                      value={editAlert.value}
+                      onChange={(e) => setEditAlert({ id: card.id, value: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') saveAlert(card, e.currentTarget.value); if (e.key === 'Escape') setEditAlert(null); }}
+                      onBlur={(e) => saveAlert(card, e.currentTarget.value)}
+                      placeholder="$ target"
+                      aria-label={`Alert me when ${card.name} is at or under this price (empty removes it)`}
+                    />
+                  ) : (
+                    <button
+                      className={`tag-btn shop-alert-btn${alerts[card.id] ? ' active' : ''}${hitIds.has(card.id) ? ' hit' : ''}`}
+                      onClick={() => setEditAlert({ id: card.id, value: alerts[card.id]?.target ?? (price != null ? (Math.floor(price * 90) / 100).toFixed(2) : '') })}
+                      title={alerts[card.id] ? `Alert at ${fmt$(alerts[card.id].target)} or less — click to change` : 'Set a price alert'}
+                      aria-label={alerts[card.id] ? `Price alert at ${fmt$(alerts[card.id].target)}` : `Set a price alert for ${card.name}`}
+                    >🔔{alerts[card.id] ? ` ≤${fmt$(alerts[card.id].target)}` : ''}</button>
+                  ))}
                   <button
                     className={`tag-btn lf-tag${lookingFor[card.id] ? ' active lf' : ''}`}
                     onClick={() => onToggleLF?.(card.id)}

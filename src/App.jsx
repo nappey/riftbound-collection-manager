@@ -25,12 +25,15 @@ import { SyncProvider, useSync } from './sync/SyncContext';
 import { DiscordProvider, useDiscord } from './discord/DiscordContext';
 import { GAMES, GAME_IDS, DEFAULT_GAME, getGame } from './games';
 import { GameContext } from './games/GameContext';
-import { storageKeys, ACTIVE_GAME_KEY } from './games/storage';
+import { storageKeys, ACTIVE_GAME_KEY, DATA_CHANGED_EVENT } from './games/storage';
+import { usePriceAlerts } from './hooks/usePriceAlerts';
+import CommandPalette from './components/CommandPalette';
 import { getCached, setCached, loadStoredCards, storeCards, clearAllCached } from './games/cardCache';
 import MerchantBtn from './components/MerchantBtn';
 import { completePrices } from './utils/analysis';
 import { remapKeys, remapDecks, remapMerchant } from './utils/remapIds';
 import { loadCustomArt, saveCustomArt, deleteCustomArt, imageFileToDataUrl, applyCustomArt } from './utils/customArt';
+import { uniqueById } from './utils/dedupeCards';
 import logoUrl from './assets/logo.png';
 import './App.css';
 import './pages.css';
@@ -179,6 +182,7 @@ const NAV = [
   { id: 'decks', label: 'Decks', pages: [['decks', 'Decks']] },
   { id: 'export', label: 'Export', pages: [['export', 'Export']] },
 ];
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const navGroupOf = (page) => NAV.find(g => g.pages.some(([id]) => id === page)) ?? null;
 const GridIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -280,10 +284,12 @@ function GameApp({ game, onSwitchGame }) {
   // swapped into the cards themselves so every view and export picks it up.
   const [customArt, setCustomArt] = useState({});
   useEffect(() => { loadCustomArt().then(setCustomArt); }, []);
-  const allCards = useMemo(() => applyCustomArt(loadedCards, customArt), [loadedCards, customArt]);
+  // uniqueById also covers card lists cached before the loader dropped duplicates.
+  const allCards = useMemo(() => applyCustomArt(uniqueById(loadedCards), customArt), [loadedCards, customArt]);
   const [progress, setProgress] = useState(null); // { done, total } while cards load
   const [prices, setPrices] = useState(() => cached?.prices ?? {}); // already completed when cached
   const [pricesLoading, setPricesLoading] = useState(() => !cached?.prices);
+  const priceAlerts = usePriceAlerts(game.id, allCards, prices, pricesLoading);
   // Saved data written under a game's old card ids (Riftbound: riftcodex ids
   // from before the switch to Riot's gallery) is re-keyed as it's read; the
   // save effects below then persist the new keys.
@@ -331,6 +337,22 @@ function GameApp({ game, onSwitchGame }) {
     setTab('decks');
   }, [setTab]);
   const consumeNewDeckLegend = useCallback(() => setNewDeckLegend(null), []);
+  // Signal to the deck builder to open a deck (and optionally load a build).
+  const [openDeckReq, setOpenDeckReq] = useState(null);
+  const consumeOpenDeck = useCallback(() => setOpenDeckReq(null), []);
+
+  // Ctrl+K / ⌘K: jump to a page, deck, build or card.
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(o => !o);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [activeSetId, setActiveSetId] = useState(null);
   const [view, setView] = useState('grid');
   // Phones: filters live in a bottom sheet, stats in a strip above the cards.
@@ -440,6 +462,32 @@ function GameApp({ game, onSwitchGame }) {
       return normal + foil > 0 ? [{ id: f.id, name: f.name, normal, foil }] : [];
     });
   }, [modalCard, friends, game.id, idMap]);
+
+  // Hook-managed keys (opponent notes, price alerts, set goals) save themselves
+  // and announce it — mirror those to sync too.
+  useEffect(() => {
+    const onData = (e) => { if (e.detail?.source !== 'sync') scheduleSave(); };
+    window.addEventListener(DATA_CHANGED_EVENT, onData);
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, onData);
+  }, [scheduleSave]);
+
+  const paletteItems = useMemo(() => {
+    const out = NAV.flatMap(g => g.pages.map(([id, label]) => ({
+      id: `page-${id}`, kind: 'page', label, sub: g.pages.length > 1 ? g.label : '', run: () => setTab(id),
+    })));
+    out.push({ id: 'page-settings', kind: 'page', label: 'Settings', sub: 'Backup, sync, appearance', run: () => setTab('settings') });
+    for (const d of decks) {
+      out.push({ id: `deck-${d.id}`, kind: 'deck', label: d.name || 'Untitled deck', run: () => { setOpenDeckReq({ deckId: d.id }); setTab('decks'); } });
+      for (const n of d.builds?.nodes ?? []) {
+        if (n.kind === 'note') continue;
+        out.push({
+          id: `build-${d.id}-${n.id}`, kind: 'build', label: n.name || 'Untitled', sub: d.name,
+          run: () => { setOpenDeckReq({ deckId: d.id, buildId: n.id }); setTab('decks'); },
+        });
+      }
+    }
+    return out;
+  }, [decks, setTab]);
 
   const syncMounted = useRef(false);
   useEffect(() => {
@@ -727,6 +775,14 @@ function GameApp({ game, onSwitchGame }) {
             value={filters.search}
             onChange={(e) => setFilters(f => ({ ...f, search: e.target.value }))}
           />
+          <button
+            className="global-search-kbd"
+            onClick={() => setPaletteOpen(true)}
+            title="Jump to a page, deck, build or card"
+            aria-label="Open jump-to menu (Ctrl K)"
+          >
+            <kbd>{IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd>
+          </button>
         </div>
 
         <div className="header-right">
@@ -780,7 +836,8 @@ function GameApp({ game, onSwitchGame }) {
                 items={activeGroup.pages.map(([id, label]) => ({
                   id,
                   label,
-                  badge: id === 'friends' && friends.length > 0 ? friends.length : null,
+                  badge: id === 'friends' && friends.length > 0 ? friends.length
+                    : id === 'shopping' && priceAlerts.hits.length > 0 ? priceAlerts.hits.length : null,
                 }))}
               />
             </div>
@@ -808,6 +865,8 @@ function GameApp({ game, onSwitchGame }) {
                 onOpenModal={setModalCard}
                 newDeckLegend={newDeckLegend}
                 onNewDeckConsumed={consumeNewDeckLegend}
+                openDeck={openDeckReq}
+                onOpenDeckConsumed={consumeOpenDeck}
               />
             ) : tab === 'shopping' ? (
               <Shopping
@@ -819,6 +878,9 @@ function GameApp({ game, onSwitchGame }) {
                 lookingFor={lookingFor}
                 onToggleLF={toggleLF}
                 onOpenModal={setModalCard}
+                alerts={priceAlerts.alerts}
+                setAlerts={priceAlerts.setAlerts}
+                alertHits={priceAlerts.hits}
               />
             ) : tab === 'trade' ? (
               <TradeBinder
@@ -1078,6 +1140,15 @@ function GameApp({ game, onSwitchGame }) {
             {filterBar}
           </div>
         </div>
+      )}
+
+      {paletteOpen && (
+        <CommandPalette
+          items={paletteItems}
+          cards={allCards}
+          onCard={setModalCard}
+          onClose={() => setPaletteOpen(false)}
+        />
       )}
 
       <CardModal

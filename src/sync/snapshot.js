@@ -1,5 +1,5 @@
 import { GAME_IDS } from '../games';
-import { storageKeys, DEVICE_ID_KEY, SYNC_META_KEY, SYNC_BACKUP_KEY, DISPLAY_NAME_KEY } from '../games/storage';
+import { storageKeys, DEVICE_ID_KEY, SYNC_META_KEY, SYNC_BACKUP_KEY, DISPLAY_NAME_KEY, DATA_CHANGED_EVENT } from '../games/storage';
 
 // A snapshot is every game's saved data (the localStorage keys from
 // storageKeys) in one JSON document — the contents of the sync file. It reads
@@ -33,6 +33,8 @@ export function applySnapshot(snap) {
     for (const [field, key] of Object.entries(storageKeys(gameId))) {
       if (!(field in data)) continue;
       localStorage.setItem(key, RAW_FIELDS.has(field) ? String(data[field] ?? '') : JSON.stringify(data[field]));
+      // Views reading this key straight from storage (useStoredState) reload.
+      window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { key, source: 'sync' } }));
     }
   }
 }

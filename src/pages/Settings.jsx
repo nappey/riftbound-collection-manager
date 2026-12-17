@@ -6,6 +6,7 @@ import CheckForUpdatesButton from '../components/CheckForUpdatesButton';
 import ExportButton from '../components/ExportButton';
 import ImportButton from '../components/ImportButton';
 import { timeAgo } from '../sync/timeAgo';
+import { parseSnapshot } from '../sync/snapshot';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
 import { ThemeSigil, ThemeShapes } from '../components/ThemeBackdrop';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
@@ -128,6 +129,76 @@ function SyncSection() {
           </p>
         </>
       )}
+    </>
+  );
+}
+
+// Everything, every game, in one file — and back.
+function BackupSection() {
+  const sync = useSync();
+  const [msg, setMsg] = useState(null);
+  const [pending, setPending] = useState(null); // parsed backup awaiting confirmation
+
+  function download() {
+    const snap = sync.buildBackup();
+    const blob = new Blob([JSON.stringify(snap, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `card-manager-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    setMsg({ ok: true, text: 'Backup downloaded.' });
+  }
+  async function pick(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const snap = parseSnapshot(await file.text());
+    if (!snap) { setMsg({ ok: false, text: `${file.name} isn't a Card Manager backup.` }); return; }
+    setPending({ snap, name: file.name });
+    setMsg(null);
+  }
+  async function confirm() {
+    const { snap } = pending;
+    setPending(null);
+    await sync.restoreFile(snap);
+    setMsg({ ok: true, text: 'Backup restored.' });
+  }
+  const games = pending ? Object.keys(pending.snap.games ?? {}) : [];
+  return (
+    <>
+      <p className="settings-note">
+        Save everything — every game's collection, decks and builds, trade lists, Merchant, notes, price alerts and
+        goals — to one file, or restore from one. Restoring replaces what's on this computer.
+      </p>
+      <div className="settings-actions">
+        <button className="btn primary" onClick={download}>Download backup</button>
+        <label className="btn">
+          Restore from file…
+          <input type="file" accept=".json,application/json" onChange={pick} hidden />
+        </label>
+        {sync.backupAvailable && !pending && (
+          <button className="btn ghost" onClick={() => sync.undoLastLoad()} title="Put back the data from before the last restore or sync load">
+            Undo last restore
+          </button>
+        )}
+      </div>
+      {pending && (
+        <div className="settings-callout">
+          <div>
+            Restore <b>{pending.name}</b>
+            {pending.snap.savedAt ? <>, saved {new Date(pending.snap.savedAt).toLocaleString()}</> : null}
+            {games.length ? <> ({games.join(', ')})</> : null}? This replaces your current data for those games.
+          </div>
+          <div className="settings-actions">
+            <button className="btn primary" onClick={confirm}>Restore</button>
+            <button className="btn ghost" onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {msg && <p className={`settings-note small${msg.ok ? '' : ' warn'}`} role="status">{msg.text}</p>}
     </>
   );
 }
@@ -333,6 +404,11 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
       <section className="settings-card">
         <h2>Deck builder</h2>
         <DeckLayoutSection />
+      </section>
+
+      <section className="settings-card">
+        <h2>Backup &amp; restore</h2>
+        <BackupSection />
       </section>
 
       <section className="settings-card">
