@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import DraftInput from './DraftInput';
 import OverflowMenu from './OverflowMenu';
+import ContextMenu from './ContextMenu';
 import { useIsMobile, MOBILE_QUERY } from '../hooks/useIsMobile';
 import {
   NODE_W, NODE_H, buildUid, nodeList, countZone, diffLists, missingCore,
@@ -37,6 +38,7 @@ export default function DeckBuildGraph({
   const [tagDraft, setTagDraft] = useState({ id: null, q: '' }); // panel: new-tag input, per node
   const [verOpen, setVerOpen] = useState(null);    // version id whose changes are shown
   const [mergeInto, setMergeInto] = useState({});  // nodeId → target id
+  const [menu, setMenu] = useState(null);          // right-click: { x, y, id | null, at }
   const dragRef = useRef(null);
   const scrollRef = useRef(null);
   const undoTimer = useRef(null);
@@ -224,12 +226,13 @@ export default function DeckBuildGraph({
     setSelId(id);
     if (load) onLoad(id, true);
   }
-  function addNote() {
+  // opts.anchor: the node it hangs off; opts.at: a spot on the canvas.
+  function addNote(opts = {}) {
     const id = buildUid();
-    const anchor = sel ?? core;
+    const anchor = opts.anchor ?? (opts.at ? null : sel ?? core);
     setNodes(ns => {
       const a = ns.find(n => n.id === anchor?.id);
-      const at = a ? { x: a.x + NODE_W + 48, y: a.y } : spotBelow(ns, null);
+      const at = opts.at ?? (a ? { x: a.x + NODE_W + 48, y: a.y } : spotBelow(ns, null));
       return [...ns, { id, kind: 'note', name: 'Note', notes: '', parents: a ? [a.id] : [], ...at }];
     });
     setSelId(id);
@@ -254,6 +257,120 @@ export default function DeckBuildGraph({
   function toggleParent(node, pid) {
     const has = node.parents?.includes(pid);
     patchNode(node.id, { parents: has ? node.parents.filter(p => p !== pid) : [...(node.parents ?? []), pid] });
+  }
+
+  function duplicateNode(node) {
+    const id = buildUid();
+    mutateDeck(d => {
+      const ns = d.builds.nodes;
+      const src = ns.find(n => n.id === node.id);
+      if (!src) return d;
+      const at = spotBelow(ns, ns.find(n => n.id === src.parents?.[0]) ?? src);
+      const copy = {
+        id, kind: 'build', name: `${src.name || 'Build'} copy`, notes: src.notes ?? '', parents: [...(src.parents ?? [])],
+        tags: src.tags ? [...src.tags] : undefined, status: src.status ?? null, ...at, list: nodeList(d, src),
+      };
+      return { ...d, builds: { ...d.builds, nodes: [...ns, copy] } };
+    });
+    setSelId(id);
+  }
+  function renameNode(node) {
+    setSelId(node.id);
+    // The name field lives in the details panel; focus it once it has rendered.
+    setTimeout(() => {
+      const el = document.querySelector('.bg-inspector .bg-insp-name');
+      el?.focus();
+      el?.select?.();
+    }, 60);
+  }
+
+  // ── right-click menus ──
+  function openMenu(e, node) {
+    e.preventDefault();
+    e.stopPropagation();
+    let { clientX: x, clientY: y } = e;
+    // Keyboard (Menu key / Shift+F10) fires with no pointer position.
+    if (!x && !y) {
+      const r = e.currentTarget.getBoundingClientRect();
+      x = r.left + 24;
+      y = r.top + 24;
+    }
+    let at = null;
+    if (!node) {
+      const plane = scrollRef.current?.querySelector('.bg-plane')?.getBoundingClientRect();
+      if (plane) at = { x: Math.max(0, Math.round((x - plane.left) / zoom)), y: Math.max(0, Math.round((y - plane.top) / zoom)) };
+    }
+    setMenu({ x, y, id: node?.id ?? null, at });
+  }
+  function nodeMenuItems(n) {
+    if (n.kind === 'note') {
+      return [
+        { label: 'Edit note', onSelect: () => setSelId(n.id) },
+        { label: 'Rename…', onSelect: () => renameNode(n) },
+        'divider',
+        { label: 'Delete note', hint: 'Del', danger: true, onSelect: () => removeNode(n) },
+      ];
+    }
+    const active = builds.activeId === n.id;
+    const L = lists.get(n.id);
+    const isBuild = n.kind === 'build';
+    const hasParent = isBuild && n.parents?.some(id => byId.get(id)?.kind !== 'note');
+    return [
+      active
+        ? { label: 'Edit cards in Build', onSelect: () => onGoBuild?.() }
+        : { label: 'Load into builder', hint: 'Double-click', onSelect: () => onLoad(n.id) },
+      { label: 'Open details', onSelect: () => setSelId(n.id) },
+      'divider',
+      { label: 'Branch from here', onSelect: () => branchFrom(n) },
+      isBuild && { label: 'Duplicate', onSelect: () => duplicateNode(n) },
+      { label: 'Add note', onSelect: () => addNote({ anchor: n }) },
+      { label: 'Rename…', onSelect: () => renameNode(n) },
+      isBuild && {
+        heading: 'Status',
+        choices: STATUSES.map(st => ({
+          label: st.label, checked: n.status === st.id, className: `s-${st.id}`,
+          onSelect: () => patchNode(n.id, { status: n.status === st.id ? null : st.id }),
+        })),
+      },
+      isBuild && 'divider',
+      isBuild && { label: 'Make this the core', onSelect: () => mutateDeck(d => ({ ...d, builds: promoteToCore(d.builds, n.id) })) },
+      'divider',
+      { label: 'Copy decklist', onSelect: () => copyText(`list-${n.id}`, decklistFor(L)) },
+      hasParent && { label: 'Copy changes', hint: 'vs parent', onSelect: () => copyText(`chg-${n.id}`, changesText(n)) },
+      onPlaytest && { label: 'Playtest', onSelect: () => onPlaytest(L, n.name) },
+      onOpenOnline && { label: R.openOnline?.label ?? 'Open online', hint: '↗', onSelect: () => onOpenOnline(L, n.name) },
+      onShare && { label: 'Copy share link', onSelect: () => onShare(L, n.name, n.notes) },
+      { label: 'Save version now', onSelect: () => saveVersion(n, new Date().toLocaleDateString()) },
+      !(n.kind === 'core') && 'divider',
+      n.kind !== 'core' && { label: `Delete ${n.kind}`, hint: 'Del', danger: true, onSelect: () => removeNode(n) },
+    ];
+  }
+  function canvasMenuItems(at) {
+    return [
+      { label: 'New build from core', disabled: !core, onSelect: () => core && branchFrom(core) },
+      { label: at ? 'Add note here' : 'Add note', onSelect: () => addNote(at ? { at } : {}) },
+      !isMobile && 'divider',
+      !isMobile && { label: 'Tidy layout', onSelect: () => setNodes(ns => arrange(ns)) },
+      !isMobile && { label: 'Fit tree in view', onSelect: fitView },
+      'divider',
+      { label: 'Copy build tree', onSelect: () => copyText('tree', exportTree()) },
+      { label: 'Download .txt', onSelect: downloadTree },
+      onExportImage && { label: 'Download image', disabled: imgBusy, onSelect: exportMap },
+    ];
+  }
+  function renderMenu() {
+    if (!menu) return null;
+    const node = menu.id ? byId.get(menu.id) : null;
+    if (menu.id && !node) return null;
+    return (
+      <ContextMenu
+        x={menu.x}
+        y={menu.y}
+        label={node ? `Actions for ${node.name || KIND_LABEL[node.kind]}` : 'Build tree actions'}
+        items={node ? nodeMenuItems(node) : canvasMenuItems(menu.at)}
+        onClose={() => setMenu(null)}
+      />
+    );
   }
 
   // ── dragging ──
@@ -330,6 +447,7 @@ export default function DeckBuildGraph({
         onPointerUp={onPointerUp}
         onPointerCancel={() => { dragRef.current = null; setDragPos(null); }}
         onDoubleClick={() => n.kind !== 'note' && onLoad(n.id)}
+        onContextMenu={(e) => openMenu(e, n)}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelId(n.id); } }}
       >
         <div className="bg-node-head">
@@ -410,7 +528,7 @@ export default function DeckBuildGraph({
           const hit = highlight?.per.get(n.id);
           const t = thumbsFor(n);
           return (
-            <div key={n.id} role="listitem" className="bg-mrow-wrap" style={{ '--depth': Math.min(depth, 5) }}>
+            <div key={n.id} role="listitem" className="bg-mrow-wrap" style={{ '--depth': Math.min(depth, 5) }} onContextMenu={(e) => openMenu(e, n)}>
               <button
                 className={`bg-mrow kind-${n.kind}${active ? ' active' : ''}${selId === n.id ? ' selected' : ''}${n.status === 'retired' ? ' retired' : ''}${dimmed(n) ? ' dim' : ''}`}
                 onClick={() => setSelId(n.id)}
@@ -452,7 +570,7 @@ export default function DeckBuildGraph({
         {notes.length > 0 && (
           <div className="bg-mnotes">
             {notes.map(n => (
-              <button key={n.id} className={`bg-mnote${selId === n.id ? ' selected' : ''}`} onClick={() => setSelId(n.id)}>
+              <button key={n.id} className={`bg-mnote${selId === n.id ? ' selected' : ''}`} onClick={() => setSelId(n.id)} onContextMenu={(e) => openMenu(e, n)}>
                 <b>{n.name || 'Note'}</b>
                 <span>{n.notes || 'Empty note — tap to write.'}</span>
               </button>
@@ -1131,7 +1249,7 @@ export default function DeckBuildGraph({
       <div className="bg-wrap bg-mobile" onKeyDown={onKeyDown}>
         <div className="bg-toolbar">
           <button className="btn primary" onClick={() => core && branchFrom(core)}>＋ Build</button>
-          <button className="btn ghost" onClick={addNote}>＋ Note</button>
+          <button className="btn ghost" onClick={() => addNote()}>＋ Note</button>
           <OverflowMenu
             label="Export the build tree"
             items={[
@@ -1153,6 +1271,7 @@ export default function DeckBuildGraph({
             <button onClick={runUndo}>Undo</button>
           </div>
         )}
+        {renderMenu()}
       </div>
     );
   }
@@ -1161,7 +1280,7 @@ export default function DeckBuildGraph({
     <div className="bg-wrap" onKeyDown={onKeyDown}>
       <div className="bg-toolbar">
         <button className="btn" onClick={() => core && branchFrom(core)}>＋ Build from core</button>
-        <button className="btn ghost" onClick={addNote}>＋ Note</button>
+        <button className="btn ghost" onClick={() => addNote()}>＋ Note</button>
         <button className="btn ghost" onClick={() => setNodes(ns => arrange(ns))}>Tidy layout</button>
         <span className="bg-export seg" role="group" aria-label="Export the build tree">
           <button onClick={() => copyText('tree', exportTree())} title="Copy every build — core, changes, notes and full decklists">
@@ -1176,7 +1295,7 @@ export default function DeckBuildGraph({
         </span>
         {findField}
         {tagFilterBar}
-        <span className="bg-tool-hint">Drag to arrange · double-click to load · Del removes · Esc closes</span>
+        <span className="bg-tool-hint">Drag to arrange · double-click to load · right-click for actions · Del removes</span>
         <div className="bg-zoom seg" role="group" aria-label="Zoom">
           <button aria-label="Zoom out" disabled={zoomIx === 0} onClick={() => setZoomIx(i => i - 1)}>−</button>
           <span>{Math.round(zoom * 100)}%</span>
@@ -1186,7 +1305,12 @@ export default function DeckBuildGraph({
       </div>
       <div className="bg-stage">
         {renderSuggestions()}
-        <div className="bg-scroll" ref={scrollRef} onClick={(e) => { if (e.target === e.currentTarget || e.target.classList.contains('bg-plane')) setSelId(null); }}>
+        <div
+          className="bg-scroll"
+          ref={scrollRef}
+          onClick={(e) => { if (e.target === e.currentTarget || e.target.classList.contains('bg-plane')) setSelId(null); }}
+          onContextMenu={(e) => { if (!e.target.closest('.bg-node')) openMenu(e, null); }}
+        >
           <div className="bg-sizer" style={{ width: planeW * zoom, height: planeH * zoom }}>
             <div className="bg-plane" style={{ width: planeW, height: planeH, transform: `scale(${zoom})` }}>
               <svg className="bg-edges" width={planeW} height={planeH} aria-hidden="true">
@@ -1208,6 +1332,7 @@ export default function DeckBuildGraph({
             <button onClick={runUndo}>Undo</button>
           </div>
         )}
+        {renderMenu()}
       </div>
     </div>
   );

@@ -123,3 +123,15 @@
 @media (hover: none) { .mt-keys, .pt-keys { display: none; } }
 .pt-num { position: absolute; top: 6px; right: 6px; min-width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px;
   background: oklch(0 0 0 / 0.72); color: #fff; font-size: 11px; font-weight: 800; border: 1px solid oklch(1 0 0 / 0.25); }
+
+/* Right-click menu (shares the ⋯ menu's look) */
+.cm-menu { position: fixed; top: 0; z-index: 200; max-height: calc(100vh - 16px); overflow-y: auto; }
+.cm-heading { padding: 6px 10px 2px; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.cm-menu .om-item { padding: 6px 10px; font-size: 13px; }
+.cm-choices { padding: 2px 4px 6px; }
+.cm-choices .cm-heading { display: block; padding: 4px 6px 5px; }
+.cm-chips { display: flex; gap: 4px; flex-wrap: wrap; padding: 0 4px; }
+.cm-chip { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border-1); background: transparent; color: var(--text-1); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cm-chip:hover, .cm-chip:focus-visible { background: var(--bg-3); color: var(--text-0); outline: none; }
+.cm-chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.cm-mark { display: inline-block; width: 16px; font-style: normal; font-size: 9px; color: var(--accent); }

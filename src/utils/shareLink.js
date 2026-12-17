@@ -50,10 +50,32 @@ export function findShareCode(text) {
   return m ? m[1] : null;
 }
 
+// Real decks are a few hundred bytes; refuse anything far bigger so a crafted
+// link can't hang the page (oversized code, or a decompression bomb).
+const MAX_CODE = 16 * 1024;
+const MAX_JSON = 256 * 1024;
+async function inflateCapped(bytes) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_JSON) { reader.cancel(); throw new Error('share too large'); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
+
 /** Decode a link's payload; null if it isn't a valid share. */
 export async function decodeShare(code) {
   try {
-    const json = new TextDecoder().decode(await pipe(fromB64Url(code), new DecompressionStream('deflate-raw')));
+    if (typeof code !== 'string' || code.length > MAX_CODE) return null;
+    const json = new TextDecoder().decode(await inflateCapped(fromB64Url(code)));
     const p = JSON.parse(json);
     if (p?.v !== VERSION || typeof p.m !== 'object') return null;
     return p;

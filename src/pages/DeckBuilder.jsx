@@ -414,6 +414,11 @@ export default function DeckBuilder({
   const [sidingOpp, setSidingOpp] = useState('');
   const [sidingCopied, setSidingCopied] = useState(false);
   const [sidingImgBusy, setSidingImgBusy] = useState(false);
+  // Siding image: the art-forward showcase, or a plain printable tournament sheet.
+  const [sidingStyle, setSidingStyle] = useState(() => {
+    try { return localStorage.getItem('card-manager-siding-image-style') || 'showcase'; } catch { return 'showcase'; }
+  });
+  const chooseSidingStyle = (v) => { setSidingStyle(v); try { localStorage.setItem('card-manager-siding-image-style', v); } catch { /* per-device only */ } };
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   // Open art popover: { token, left, top, bottom } — the anchor's viewport rect,
@@ -1502,6 +1507,7 @@ export default function DeckBuilder({
         legend: asShown(identityCards[0]),
         meta: {
           gameLabel: game.label,
+          style: sidingStyle,
           factions: [...new Set(identityCards.flatMap(c => R.identityFactions(c)))]
             .map(f => ({ label: f, color: `var(--d-${factionKey(f)})` })),
         },
@@ -2986,6 +2992,10 @@ export default function DeckBuilder({
                       <button className="btn" onClick={exportSidingGuideImage} disabled={sidingImgBusy}>
                         {sidingImgBusy ? 'Exporting…' : '🖼 Export image'}
                       </button>
+                      <select className="db-siding-style" value={sidingStyle} onChange={e => chooseSidingStyle(e.target.value)} aria-label="Siding image style" title="Image style">
+                        <option value="showcase">Showcase</option>
+                        <option value="tournament">Tournament (simple)</option>
+                      </select>
                     </>
                   )}
                 </div>

@@ -1643,6 +1643,7 @@ function wrapLines(ctx, text, maxW, maxLines) {
  * @param {object} [guide.meta] { gameLabel, factions: [{ label, color }] }
  */
 export async function exportSidingImage({ deckName, plans, legend, meta = {} }) {
+  if (meta.style === 'tournament') return exportSidingTournamentImage({ deckName, plans, legend, meta });
   const P = 48, COLS = 8, MW = 150, GAP = 16;
   const W = COLS * MW + (COLS - 1) * GAP + 2 * P;     // same width as the deck image
   const PANEL_PAD = 26, PANEL_GAP = 30, COL_GAP = 40;
@@ -1891,6 +1892,150 @@ export async function exportSidingImage({ deckName, plans, legend, meta = {} }) 
   paintGrain(ctx, W, H);
 
   await downloadCanvas(canvas, `${deckName || 'deck'} siding`, { jpeg: true });
+}
+
+// ── siding guide: tournament sheet ──────────────────────────────
+// A plain, printable sheet — white paper, dark text, no art — that is quick to
+// read between games: one box per matchup with OUT and IN lists side by side.
+async function exportSidingTournamentImage({ deckName, plans, legend, meta = {} }) {
+  const W = 1240, P = 44, GAP = 22, COLS = 2;
+  const BOX_W = (W - 2 * P - (COLS - 1) * GAP) / COLS;
+  const BP = 18, LINE = 25, BOX_HEAD = 58, COL_HEAD = 30, COL_GAP = 22;
+  const colW = (BOX_W - 2 * BP - COL_GAP) / 2;
+  const HEAD_H = 158, FOOT_H = 48;
+  const ink = '#16161d', sub = '#4a4a57', faint = '#8a8a96', rule = '#d9d9e0', paper = '#ffffff', tintBg = '#f4f4f7';
+  const outColor = '#c4262e', inColor = '#1f7a35';
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try { await document.fonts.ready; } catch { /* fallbacks */ }
+  }
+  const tint = cardColorResolver();
+  // One line, ellipsized — names never wrap on the sheet.
+  const fit = (text, maxW) => {
+    let t = String(text ?? '');
+    if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length && ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+    return `${t.trimEnd()}…`;
+  };
+  const sortRows = (rows) => [...rows].sort((a, b) => b.qty - a.qty || a.card.name.localeCompare(b.card.name));
+  const list = (plans ?? []).filter(Boolean).map(p => ({ ...p, out: sortRows(p.out), in: sortRows(p.in) }));
+  const boxH = (p) => BOX_HEAD + COL_HEAD + Math.max(1, p.out.length, p.in.length) * LINE + BP;
+  const rows = [];
+  for (let i = 0; i < list.length; i += COLS) rows.push(list.slice(i, i + COLS));
+  const rowH = rows.map(r => Math.max(...r.map(boxH)));
+  const H = HEAD_H + rowH.reduce((s, h) => s + h, 0) + Math.max(0, rows.length - 1) * GAP + (list.length ? 0 : 60) + FOOT_H + P;
+
+  const scale = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, W, H);
+
+  // Header: kicker, deck name, legend · matchups · date, then a rule.
+  drawCaps(ctx, `${meta.gameLabel ? `${meta.gameLabel} · ` : ''}Siding guide`, P, P - 4, sub, 11.5, 2.5, 700);
+  ctx.fillStyle = ink;
+  ctx.font = '800 34px Geist, sans-serif';
+  ctx.fillText(fit(deckName || 'Deck', W - 2 * P - 260), P, P + 16);
+  ctx.fillStyle = sub;
+  ctx.font = '500 15px Geist, sans-serif';
+  const bits = [legend?.name, `${list.length} matchup${list.length === 1 ? '' : 's'}`].filter(Boolean);
+  ctx.fillText(bits.join('  ·  '), P, P + 58);
+  // Key, top right.
+  ctx.font = '700 13px Geist, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = inColor;
+  ctx.fillText('+ IN  from sideboard', W - P, P + 40);
+  ctx.fillStyle = outColor;
+  ctx.fillText('− OUT  from main deck', W - P, P + 20);
+  ctx.fillStyle = faint;
+  ctx.font = '500 12px Geist, sans-serif';
+  ctx.fillText(new Date().toLocaleDateString(), W - P, P + 60);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = ink;
+  ctx.fillRect(P, HEAD_H - 26, W - 2 * P, 2);
+
+  if (!list.length) {
+    ctx.fillStyle = faint;
+    ctx.font = 'italic 15px Geist, sans-serif';
+    ctx.fillText('No siding plans yet.', P, HEAD_H + 10);
+  }
+
+  const drawList = (rowsIn, x, y, color, label) => {
+    const total = rowsIn.reduce((n, r) => n + r.qty, 0);
+    drawCaps(ctx, `${label} ${color === outColor ? '−' : '+'}${total}`, x, y + 6, color, 11.5, 2, 800);
+    ctx.fillStyle = rule;
+    ctx.fillRect(x, y + COL_HEAD - 7, colW, 1);
+    let ly = y + COL_HEAD;
+    if (!rowsIn.length) {
+      ctx.fillStyle = faint;
+      ctx.font = 'italic 14px Geist, sans-serif';
+      ctx.fillText('No changes', x, ly + 4);
+      return;
+    }
+    for (const { card, qty } of rowsIn) {
+      ctx.fillStyle = color;
+      ctx.font = '800 15px "Geist Mono", monospace';
+      ctx.fillText(`${qty}`, x, ly + 4);
+      ctx.fillStyle = ink;
+      ctx.font = '500 15px Geist, sans-serif';
+      ctx.fillText(fit(card.name, colW - 26), x + 24, ly + 4);
+      ly += LINE;
+    }
+  };
+
+  let y = HEAD_H;
+  rows.forEach((r, ri) => {
+    r.forEach((p, ci) => {
+      const x = P + ci * (BOX_W + GAP);
+      const h = rowH[ri];
+      roundRectPath(ctx, x + 0.5, y + 0.5, BOX_W - 1, h - 1, 10);
+      ctx.strokeStyle = rule;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Head band with the opponent's domain colors as a left stripe.
+      ctx.save();
+      roundRectPath(ctx, x, y, BOX_W, BOX_HEAD - 8, 10);
+      ctx.clip();
+      ctx.fillStyle = tintBg;
+      ctx.fillRect(x, y, BOX_W, BOX_HEAD - 8);
+      const doms = tint.domains(p.opp);
+      doms.forEach((d, i) => {
+        ctx.fillStyle = d.color;
+        ctx.fillRect(x, y + i * (BOX_HEAD - 8) / doms.length, 6, (BOX_HEAD - 8) / doms.length);
+      });
+      ctx.restore();
+      ctx.fillStyle = faint;
+      ctx.font = '800 13px Geist, sans-serif';
+      ctx.fillText('VS', x + BP + 2, y + 17);
+      ctx.fillStyle = ink;
+      ctx.font = '800 19px Geist, sans-serif';
+      const outT = p.out.reduce((n, q) => n + q.qty, 0), inT = p.in.reduce((n, q) => n + q.qty, 0);
+      const balText = outT === inT ? `${outT} ⇄ ${inT}` : `−${outT} / +${inT} !`;
+      ctx.save();
+      ctx.font = '700 13px "Geist Mono", monospace';
+      const bw = ctx.measureText(balText).width;
+      ctx.restore();
+      ctx.fillText(fit(p.opp?.name ?? 'Unknown legend', BOX_W - 2 * BP - 40 - bw - 16), x + BP + 30, y + 14);
+      ctx.font = '700 13px "Geist Mono", monospace';
+      ctx.fillStyle = outT === inT ? sub : outColor;
+      ctx.textAlign = 'right';
+      ctx.fillText(balText, x + BOX_W - BP, y + 18);
+      ctx.textAlign = 'left';
+      const top = y + BOX_HEAD;
+      drawList(p.out, x + BP, top, outColor, 'Out');
+      drawList(p.in, x + BP + colW + COL_GAP, top, inColor, 'In');
+    });
+    y += rowH[ri] + GAP;
+  });
+
+  ctx.fillStyle = faint;
+  ctx.font = '500 12px Geist, sans-serif';
+  ctx.fillText(`${deckName || 'Deck'} — siding guide`, P, H - FOOT_H + 10);
+  await downloadCanvas(canvas, `${deckName || 'deck'} siding - tournament`, { jpeg: false });
 }
 
 // ── traveling merchant "for sale" sheet ─────────────────────────
