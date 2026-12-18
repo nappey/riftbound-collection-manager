@@ -17,9 +17,10 @@ const fmtClock = (ms) => {
  */
 export default function MatchTracker({
   title, subtitle, legendCards, cardById, scoreToWin, event, onSave, onClose,
-  sidingFor, renderOppNote, onOpenModal,
+  sidingFor, renderOppNote, onOpenModal, builds = [], defaultBuildId = null,
 }) {
   const [opp, setOpp] = useState('');
+  const [buildId, setBuildId] = useState(defaultBuildId); // build being played; null = none
   const [dice, setDice] = useState(null);
   const [me, setMe] = useState(0);
   const [them, setThem] = useState(0);
@@ -80,6 +81,7 @@ export default function MatchTracker({
     onSave({
       oppLegendId: opp, result, dice, // null when the roll wasn't recorded
       score: [me, them], turns: turn, durationMs: startedAt ? elapsed : null,
+      ...(builds.length ? { buildId } : {}),
     });
     setSaved(result);
   }
@@ -108,7 +110,7 @@ export default function MatchTracker({
         <header className="pt-head">
           <div>
             <h2>Match · {title}</h2>
-            <p>{subtitle}{event ? <> · <b className="mt-event-chip">{event.name} — round {event.round}</b></> : null}</p>
+            <p>{buildId && builds.some(b => b.id === buildId) ? <>Playing <b>{builds.find(b => b.id === buildId).name}</b>{subtitle ? ' · ' : ''}</> : null}{subtitle}{event ? <> · <b className="mt-event-chip">{event.name} — round {event.round}</b></> : null}</p>
           </div>
           <button className="pt-x" onClick={requestClose} aria-label="Close match tracker">✕</button>
         </header>
@@ -123,6 +125,13 @@ export default function MatchTracker({
             <button role="radio" aria-checked={dice === 'W'} className={dice === 'W' ? 'active' : ''} onClick={() => setDice('W')}>Won</button>
             <button role="radio" aria-checked={dice === 'L'} className={dice === 'L' ? 'active' : ''} onClick={() => setDice('L')}>Lost</button>
           </div>
+          {builds.length > 0 && (
+            <select className="db-champ-select mt-build-select" value={buildId ?? ''} onChange={(e) => setBuildId(e.target.value || null)}
+              aria-label="Build played" title="Which build you're playing — the result counts toward its record" disabled={!!saved}>
+              {builds.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+              <option value="">No specific build</option>
+            </select>
+          )}
         </div>
 
         <div className="mt-board">

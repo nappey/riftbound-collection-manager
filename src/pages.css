@@ -460,6 +460,7 @@
 .db-record-legend { font-size: 12px; color: var(--text-3); margin-left: auto; }
 .db-match-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .db-match-add .db-champ-select { width: auto; flex: 1; min-width: 160px; }
+.db-match-add .db-match-build-select { flex: 0 1 auto; min-width: 150px; max-width: 240px; }
 .db-match-list { display: flex; flex-direction: column; border: 1px solid var(--border-0); border-radius: 8px; overflow: hidden; }
 .db-match-row { display: grid; grid-template-columns: 30px 1fr auto auto auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border-0); }
 .db-match-row:last-child { border-bottom: none; }
