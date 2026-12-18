@@ -408,6 +408,7 @@ export default function DeckBuilder({
   const [mOpp, setMOpp] = useState('');
   const [mResult, setMResult] = useState('W');
   const [mDice, setMDice] = useState('W');
+  const [mBuild, setMBuild] = useState(null); // { deckId, id } — a build picked for Quick add; else the loaded one
   const [tracker, setTracker] = useState(false);   // live match tracker open
   const [eventName, setEventName] = useState('');  // "start an event" input
   const [gallerySort, setGallerySort] = useState('recent'); // 'recent' | 'need'
@@ -945,6 +946,27 @@ export default function DeckBuilder({
     );
   }
   const buildName = (id) => active?.builds?.nodes.find(n => n.id === id)?.name ?? null;
+  // Builds a match can be credited to: loaded first, retired last, with their records.
+  const matchBuilds = (() => {
+    const b = active?.builds;
+    if (!b?.nodes?.length) return [];
+    const rec = new Map();
+    for (const m of active.matches ?? []) {
+      if (!m.buildId) continue;
+      const r = rec.get(m.buildId) ?? { w: 0, l: 0 };
+      if (m.result === 'W') r.w++; else r.l++;
+      rec.set(m.buildId, r);
+    }
+    const rank = (n) => (n.id === b.activeId ? 0 : n.status === 'retired' ? 2 : 1);
+    return b.nodes.filter(n => n.kind === 'build').sort((x, y) => rank(x) - rank(y)).map(n => {
+      const r = rec.get(n.id);
+      const extra = [n.id === b.activeId ? 'loaded' : n.status === 'retired' ? 'retired' : null, r ? `${r.w}–${r.l}` : null].filter(Boolean);
+      return { id: n.id, name: n.name || 'Untitled build', label: `${n.name || 'Untitled build'}${extra.length ? ` (${extra.join(' · ')})` : ''}` };
+    });
+  })();
+  const defaultMatchBuild = matchBuilds.some(o => o.id === active?.builds?.activeId) ? active.builds.activeId : null;
+  const quickBuild = mBuild && mBuild.deckId === active?.id && (mBuild.id === null || matchBuilds.some(o => o.id === mBuild.id))
+    ? mBuild.id : defaultMatchBuild;
   // Card search for the Builds panel's "Add a card" box: canonical printings
   // this deck's identity allows, names starting with the query first.
   function searchBuildCards(query) {
@@ -973,7 +995,8 @@ export default function DeckBuilder({
     mutate(active.id, d => ({ ...d, log: [] }));
   }
 
-  // A match is tagged with the loaded build and, during an event, the event + round.
+  // A match is tagged with the build the player picked (fields.buildId; null = none),
+  // else the loaded build, and, during an event, the event + round.
   function saveMatch(fields) {
     mutate(active.id, d => {
       const ev = d.activeEventId ? (d.events ?? []).find(e => e.id === d.activeEventId) : null;
@@ -981,7 +1004,8 @@ export default function DeckBuilder({
       return {
         ...d,
         matches: [...(d.matches ?? []), {
-          id: uid(), ts: Date.now(), ...fields, buildId: d.builds?.activeId ?? null,
+          id: uid(), ts: Date.now(), ...fields,
+          buildId: fields.buildId !== undefined ? fields.buildId : (d.builds?.activeId ?? null),
           ...(ev ? { eventId: ev.id, round } : {}),
         }],
       };
@@ -989,7 +1013,7 @@ export default function DeckBuilder({
   }
   function addMatch() {
     if (!mOpp) return;
-    saveMatch({ oppLegendId: mOpp, result: mResult, dice: mDice });
+    saveMatch({ oppLegendId: mOpp, result: mResult, dice: mDice, buildId: quickBuild });
     setMOpp('');
   }
   function startEvent() {
@@ -2911,6 +2935,14 @@ export default function DeckBuilder({
                     <button className={mDice === 'W' ? 'active' : ''} onClick={() => setMDice('W')}>Won</button>
                     <button className={mDice === 'L' ? 'active' : ''} onClick={() => setMDice('L')}>Lost</button>
                   </div>
+                  {matchBuilds.length > 0 && (
+                    <select className="db-champ-select db-match-build-select" value={quickBuild ?? ''} aria-label="Build played"
+                      title="Which build you played — the result counts toward its record"
+                      onChange={e => setMBuild({ deckId: active.id, id: e.target.value || null })}>
+                      {matchBuilds.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                      <option value="">No specific build</option>
+                    </select>
+                  )}
                   <button className="btn primary" onClick={addMatch} disabled={!mOpp}>Add match</button>
                 </div>
                 {renderOppNote(mOpp, true)}
@@ -3284,7 +3316,9 @@ export default function DeckBuilder({
       {tracker && (
         <MatchTracker
           title={active.name}
-          subtitle={active.builds?.activeId ? `Playing ${buildName(active.builds.activeId)}` : identityCards.map(c => c.name).join(' · ')}
+          subtitle={identityCards.map(c => c.name).join(' · ')}
+          builds={matchBuilds}
+          defaultBuildId={defaultMatchBuild}
           legendCards={legendCards}
           cardById={cardById}
           scoreToWin={R.scoreToWin ?? 8}
