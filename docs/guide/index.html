@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Riftbound Deck Builder Guide</title>
+<meta name="description" content="How to use the Riftbound Deck Builder, with screenshots: building a deck, branching builds, siding plans, playtesting, sharing and exporting." />
+<link rel="icon" type="image/png" href="../favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" />
+<link rel="stylesheet" href="../style.css" />
+<link rel="stylesheet" href="../site.css" />
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="../">Riftbound Tools</a>
+    <nav class="header-actions" aria-label="Main">
+      <a class="btn ghost" href="../deckbuilder/">Deck Builder</a>
+      <a class="btn ghost" href="./" aria-current="page">Guide</a>
+      <a class="btn ghost" href="../set-entry/">Set Entry</a>
+      <a class="btn ghost" href="../thumbnail/">Thumbnail Maker</a>
+    </nav>
+  </header>
+
+  <div class="guide wrap">
+    <details class="toc" open>
+      <summary>On this page</summary>
+      <nav aria-label="On this page"><ol>
+        <li><a href="#start">Start a deck</a></li>
+        <li><a href="#cards">Add cards</a></li>
+        <li><a href="#deck">Adjust the deck</a></li>
+        <li><a href="#layout">Change the layout</a></li>
+        <li><a href="#builds">Branch into builds</a></li>
+        <li><a href="#siding">Plan your siding</a></li>
+        <li><a href="#test">Test hands</a></li>
+        <li><a href="#matches">Track matches</a></li>
+        <li><a href="#share">Share and export</a></li>
+        <li><a href="#phone">Use it on a phone</a></li>
+        <li><a href="#backup">Back up your decks</a></li>
+        <li><a href="#keys">Shortcuts</a></li>
+        <li><a href="#help">Common questions</a></li>
+      </ol></nav>
+    </details>
+
+    <main class="guide-body">
+      <header>
+        <h1>How to use the Deck Builder</h1>
+        <p>Build a legal deck first. Builds, siding and match tracking are there when you want them. Select any screenshot to see it full size.</p>
+        <div class="cta"><a class="btn primary" href="../deckbuilder/">Open the Deck Builder</a></div>
+      </header>
+
+      <section id="start">
+        <h2>Start a deck</h2>
+        <p>Choose <b>+ New deck</b>, then follow the steps across the top: <b>Legend</b>, <b>Champion</b>, <b>Main Deck</b>, <b>Battlefields</b>. You can go back to any step later.</p>
+        <p>Your legend decides which domains you can play, so the card library only shows cards you can use. It also fills in a 12-rune deck, split evenly between its domains.</p>
+        <figure><a href="img/legend.webp"><img src="img/legend.webp" width="1920" height="1200" loading="lazy" alt="Choosing a legend in a new deck, with domain filters above the legend cards" /></a><figcaption>Step 1: pick a legend. Filter by domain or search for a champion.</figcaption></figure>
+        <h3>Already have a list?</h3>
+        <p>Choose <b>Import</b> and paste a decklist or a share link. You’ll see how many cards matched before you add it.</p>
+        <figure><a href="img/import.webp"><img src="img/import.webp" width="1920" height="660" loading="lazy" alt="The import box with a pasted decklist and the text 12 matched" /></a></figure>
+      </section>
+
+      <section id="cards">
+        <h2>Add cards</h2>
+        <p>Select a card to add one copy. Right-click it, or use the <b>−</b> on the card, to take one out. Cards fade once you have the maximum number of copies.</p>
+        <figure><a href="img/build.webp"><img src="img/build.webp" width="1920" height="1200" loading="lazy" alt="Card library with filters on the left and a complete deck on the right" /></a><figcaption>Library on the left, deck on the right. The bars turn green as each part is finished.</figcaption></figure>
+        <p>Narrow the library by domain, type or energy cost, or group it by set, type or cost. Search looks at names, tags and types.</p>
+        <p>The last step is battlefields. Choose three different ones.</p>
+        <figure><a href="img/battlefields.webp"><img src="img/battlefields.webp" width="1920" height="1200" loading="lazy" alt="Battlefields shown in landscape in the library" /></a></figure>
+        <div class="tip"><p>A finished deck has 40 main-deck cards (your chosen champion is one of them), 12 runes and 3 battlefields, plus a sideboard of up to 10.</p></div>
+      </section>
+
+      <section id="deck">
+        <h2>Adjust the deck</h2>
+        <p>On a computer, drag cards between the main deck, sideboard and bench. Drag one out of the deck to remove it. The <b>bench</b> is a place to park cards you’re still considering; it doesn’t count toward the deck.</p>
+        <ul>
+          <li><b>Move a copy:</b> point at it and choose <b>SB</b> (sideboard), <b>B</b> (bench) or <b>M</b> (main deck).</li>
+          <li><b>Change the art:</b> choose the brush on any card with more than one printing.</li>
+          <li><b>Change the rune split:</b> use <b>−</b> and <b>+</b> under Rune Deck, or <b>Reset from legend</b>.</li>
+          <li><b>Read a card:</b> select it in the deck to see it large.</li>
+          <li><b>Undo a mistake:</b> use the arrows beside the deck’s buttons. The Change Log in <b>Details</b> lists every edit.</li>
+        </ul>
+      </section>
+
+      <section id="layout">
+        <h2>Change the layout</h2>
+        <p>Switch between <b>Classic</b>, with big card images, and <b>Workspace</b>, with a filter sidebar and a compact deck list. The <b>Per row</b> sliders set how many cards fit across; double-click one to reset it. The theme menu is at the top of the page.</p>
+        <figure><a href="img/workspace.webp"><img src="img/workspace.webp" width="1920" height="1200" loading="lazy" alt="Workspace layout: filter sidebar, card pool and compact deck list" /></a><figcaption>Workspace layout</figcaption></figure>
+      </section>
+
+      <section id="builds">
+        <h2>Branch into builds</h2>
+        <p>Use builds when one deck has several versions. The <b>core</b> holds the cards every version plays. Each <b>build</b> is a full list that branches from it, so you can see what changed.</p>
+        <ol>
+          <li>Open the <b>Builds</b> tab and choose <b>Start a build tree</b>.</li>
+          <li>Choose <b>+ Build from core</b> to branch a new version.</li>
+          <li>Double-click a build to load it. Edits you make in the <b>Build</b> tab now save to that build.</li>
+        </ol>
+        <figure><a href="img/builds.webp"><img src="img/builds.webp" width="1920" height="1200" loading="lazy" alt="A build tree: a Jinx core with Discard aggro and Midrange builds, and a third build branching from Discard aggro" /></a><figcaption>One core, three builds and a note. The small labels on the lines count the cards added and cut.</figcaption></figure>
+        <p>Right-click a build to duplicate it, rename it, set its status, make it the core or copy its list. Right-click empty space to add a note there.</p>
+        <figure><a href="img/builds-menu.webp"><img src="img/builds-menu.webp" width="1920" height="1200" loading="lazy" alt="The right-click menu on a build, with status choices and copy options" /></a></figure>
+        <p>Select a build to see its core cards, the cards it adds and the core cards it skips. You can edit it there without loading it.</p>
+        <figure><a href="img/builds-details.webp"><img src="img/builds-details.webp" width="1920" height="1200" loading="lazy" alt="The details panel for the Midrange build, open beside the tree" /></a></figure>
+        <ul>
+          <li><b>Suggestions</b> points out cards most builds share, so you can move them into the core.</li>
+          <li><b>Which builds play…</b> finds every build that runs a card.</li>
+          <li>Matches you log count toward the build that was loaded, so you can compare records.</li>
+        </ul>
+      </section>
+
+      <section id="siding">
+        <h2>Plan your siding</h2>
+        <p>In <b>Details</b>, find <b>Siding</b>, choose an opponent’s legend and add a plan. Pick what comes out of the main deck and what goes in from the sideboard. The total shows a check mark when both sides match.</p>
+        <figure><a href="img/siding.webp"><img src="img/siding.webp" width="1920" height="1200" loading="lazy" alt="Siding plans against Viktor and Yasuo with side out and side in lists" /></a></figure>
+        <p>If you use builds, each plan can belong to one build or to all of them. Select the label on the plan to switch.</p>
+      </section>
+
+      <section id="test">
+        <h2>Test hands</h2>
+        <p>Choose <b>Playtest</b> to draw an opening hand. Pick up to two cards to send back, keep the hand, then draw turn by turn. The table below shows your odds of having a cheap play, or any card you choose, by each turn.</p>
+        <figure><a href="img/playtest.webp"><img src="img/playtest.webp" width="1920" height="1200" loading="lazy" alt="A four-card sample hand with a table of odds by turn" /></a></figure>
+      </section>
+
+      <section id="matches">
+        <h2>Track matches</h2>
+        <p>Choose <b>▶ Match</b> while you play. It keeps both scores, the turn and a clock, and shows your siding plan and notes for that opponent. Log the win or loss when you finish.</p>
+        <figure><a href="img/match.webp"><img src="img/match.webp" width="1920" height="1200" loading="lazy" alt="The match tracker with scores, turn counter, clock and the siding plan against Viktor" /></a></figure>
+        <p>To record a game afterwards, add it under <b>Matches</b> in <b>Details</b>. Start an event first, such as a Nexus Night, and each match is saved as a round of it.</p>
+        <figure><a href="img/matches.webp"><img src="img/matches.webp" width="1920" height="1200" loading="lazy" alt="Match history showing a 3–2 record with the opponent, build and result of each game" /></a></figure>
+      </section>
+
+      <section id="share">
+        <h2>Share and export</h2>
+        <div class="table-scroll"><table>
+          <tr><th scope="col">To get</th><th scope="col">Use</th></tr>
+          <tr><td>A text decklist</td><td><b>Copy decklist</b>, below the deck</td></tr>
+          <tr><td>A picture of the deck</td><td><b>Export image</b>, below the deck. Choose Showcase, Vivid or Material.</td></tr>
+          <tr><td>A link a friend can open</td><td><b>⋯</b> then <b>Copy share link</b>. It carries one list, not the whole build tree.</td></tr>
+          <tr><td>The deck on RiftAtlas</td><td><b>Open in RiftAtlas</b></td></tr>
+          <tr><td>A picture of your build tree</td><td><b>Image</b>, in the Builds tab</td></tr>
+          <tr><td>A siding sheet</td><td><b>Export image</b>, under Siding. <b>Tournament (simple)</b> is a plain sheet made for printing.</td></tr>
+        </table></div>
+        <div class="exports">
+          <figure><a href="img/export-deck.webp"><img src="img/export-deck.webp" loading="lazy" alt="Exported deck image with legend, energy curve and every card" /></a><figcaption>Deck image</figcaption></figure>
+          <figure><a href="img/export-builds.webp"><img src="img/export-builds.webp" loading="lazy" alt="Exported build tree showing the core and each build’s changes" /></a><figcaption>Build tree</figcaption></figure>
+          <figure><a href="img/export-siding.webp"><img class="whole" src="img/export-siding.webp" loading="lazy" alt="Plain white siding sheet with cards out and in for four matchups" /></a><figcaption>Tournament siding sheet</figcaption></figure>
+        </div>
+      </section>
+
+      <section id="phone">
+        <h2>Use it on a phone</h2>
+        <p>The same page adapts to small screens. Switch between <b>Cards</b> and <b>Deck</b> while building, and tap a card in the deck to move or remove it. Builds become a list: tap one for its details, or <b>+</b> beside it to branch from it.</p>
+        <figure class="phones"><a href="img/mobile-build.webp"><img src="img/mobile-build.webp" width="780" height="1688" loading="lazy" alt="Building a deck on a phone" /></a><a href="img/mobile-builds.webp"><img src="img/mobile-builds.webp" width="780" height="1688" loading="lazy" alt="The builds list on a phone" /></a></figure>
+      </section>
+
+      <section id="backup">
+        <h2>Back up your decks</h2>
+        <p>Decks are saved in this browser, on this device. Clearing your browser’s site data deletes them, and they don’t appear on your other devices by themselves.</p>
+        <p>Choose <b>Back up decks</b> at the top of the page to download all of them as one file. Choose <b>Restore</b> on any device to load that file. If a deck is already there, the copy in the file replaces it.</p>
+      </section>
+
+      <section id="keys">
+        <h2>Shortcuts</h2>
+        <div class="table-scroll"><table>
+          <tr><th scope="col">Where</th><th scope="col">Press</th><th scope="col">To</th></tr>
+          <tr><td>Building</td><td><kbd>/</kbd></td><td>Search cards</td></tr>
+          <tr><td>Any deck view</td><td><kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Y</kbd></td><td>Undo / redo (<kbd>⌘</kbd> on a Mac)</td></tr>
+          <tr><td>Builds</td><td><kbd>Del</kbd></td><td>Delete the selected build or note</td></tr>
+          <tr><td>Playtest</td><td><kbd>1</kbd>–<kbd>4</kbd>, <kbd>Enter</kbd>, <kbd>D</kbd>, <kbd>N</kbd></td><td>Pick cards to send back, keep, draw, new hand</td></tr>
+          <tr><td>Match</td><td><kbd>Y</kbd>, <kbd>O</kbd>, <kbd>T</kbd>, <kbd>Space</kbd></td><td>Your point, opponent’s point, next turn, start or pause the clock</td></tr>
+        </table></div>
+      </section>
+
+      <section id="help">
+        <h2>Common questions</h2>
+        <h3>Why can’t I find a card?</h3>
+        <p>The library only shows cards from your legend’s domains. Clear any filters first, then check the legend. Runes have their own section in the deck.</p>
+        <h3>How current are the cards and prices?</h3>
+        <p>They refresh once a day. The date is at the top of the Deck Builder.</p>
+        <h3>Can it tell me which cards I still need?</h3>
+        <p>The website doesn’t know your collection. The <a href="https://github.com/nappey/riftbound-collection-manager/releases/latest">desktop app</a> has this same builder and compares each deck with the cards you own.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    Unofficial fan project, not affiliated with Riot Games. <a href="https://github.com/nappey/riftbound-collection-manager">Source on GitHub</a>
+  </footer>
+  <script>
+    // Fold the contents list on small screens; mark the section being read.
+    const toc = document.querySelector('.toc');
+    const small = matchMedia('(max-width: 860px)');
+    const fold = () => { toc.open = !small.matches; };
+    fold();
+    small.addEventListener('change', fold);
+    const links = new Map([...toc.querySelectorAll('a')].map((a) => [a.hash.slice(1), a]));
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) links.forEach((a, id) => a.classList.toggle('on', id === e.target.id));
+    }, { rootMargin: '-15% 0px -75% 0px' });
+    document.querySelectorAll('.guide-body section').forEach((s) => io.observe(s));
+  </script>
+</body>
+</html>

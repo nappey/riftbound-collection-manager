@@ -3,34 +3,77 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Riftbound Set Entry</title>
-<meta name="description" content="Step through your Riftbound cards by set, domain and cost, and import/export your counts as CSV — no app install required." />
+<title>Riftbound Tools</title>
+<meta name="description" content="Free Riftbound tools in your browser: a deck builder with build trees and siding guides, set entry for your collection, and a thumbnail maker." />
+<link rel="icon" type="image/png" href="favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" />
 <link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="site.css" />
 </head>
 <body>
   <header class="site-header">
-    <div class="brand">Riftbound <span class="muted">/ Set Entry</span></div>
-    <div class="header-actions">
+    <a class="brand" href="./" aria-current="page">Riftbound Tools</a>
+    <nav class="header-actions" aria-label="Main">
       <a class="btn ghost" href="deckbuilder/">Deck Builder</a>
+      <a class="btn ghost" href="guide/">Guide</a>
+      <a class="btn ghost" href="set-entry/">Set Entry</a>
       <a class="btn ghost" href="thumbnail/">Thumbnail Maker</a>
-      <button id="btn-export" class="btn" title="Download your counts as a CSV (Piltover Archive format)">Export CSV</button>
-      <label class="btn" for="csv-file" title="Load counts from a CSV — matched cards are overwritten, others untouched">Import CSV</label>
-      <input type="file" id="csv-file" accept=".csv" hidden />
-      <button id="btn-reset" class="btn ghost" title="Clear all counts and progress stored in this browser">Reset data</button>
-    </div>
+    </nav>
   </header>
 
-  <main id="app">
-    <div class="status-msg" id="status-msg">Loading card data from riftcodex…</div>
+  <main>
+    <section class="hero wrap">
+      <div>
+        <h1>Build your Riftbound deck, then every version of it</h1>
+        <p>Pick a legend, add cards from its domains, and branch new builds off a shared core. It runs in your browser, with no account.</p>
+        <div class="cta">
+          <a class="btn primary" href="deckbuilder/">Open the Deck Builder</a>
+          <a class="btn" href="guide/">See how it works</a>
+        </div>
+      </div>
+      <a class="hero-shot" href="deckbuilder/"><img src="guide/img/build.webp" width="1920" height="1200" alt="The deck builder: card library on the left, a finished 40-card Jinx deck on the right" /></a>
+    </section>
+
+    <section class="tools wrap" aria-labelledby="tools-h">
+      <h2 id="tools-h">All the tools</h2>
+      <ul class="tool-list">
+        <li><a href="deckbuilder/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="16" rx="2" /><path d="M5 7v12a2 2 0 0 0 2 2h9" /></svg>
+          <h3>Deck Builder</h3>
+          <p>Decks, build trees, siding guides, match records, sample hands and shareable images.</p>
+        </a></li>
+        <li><a href="guide/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14" /></svg>
+          <h3>Deck Builder Guide</h3>
+          <p>A walkthrough with screenshots, from your first legend to a tournament siding sheet.</p>
+        </a></li>
+        <li><a href="set-entry/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8" /></svg>
+          <h3>Set Entry</h3>
+          <p>Step through a set and record how many of each card you own. Imports and exports CSV.</p>
+        </a></li>
+        <li><a href="thumbnail/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 5" /></svg>
+          <h3>Thumbnail Maker</h3>
+          <p>Make a 1280×720 “versus” thumbnail for YouTube videos.</p>
+        </a></li>
+        <li><a href="https://github.com/nappey/riftbound-collection-manager/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M4 20h16" /></svg>
+          <h3>Desktop app</h3>
+          <p>Track your whole collection with prices, and see which cards a deck is missing. Windows and Apple Silicon Macs.</p>
+        </a></li>
+      </ul>
+    </section>
   </main>
 
-  <div id="toast" class="toast" hidden></div>
-
   <footer class="site-footer">
-    Unofficial fan tool · card data from <a href="https://riftcodex.com" target="_blank" rel="noopener">riftcodex</a> ·
-    CSVs exported here import directly into the <a href="https://github.com/nappey/riftbound-collection-manager" target="_blank" rel="noopener">Riftbound Collection Manager</a> desktop app, and vice versa.
+    Unofficial fan project, not affiliated with Riot Games. <a href="https://github.com/nappey/riftbound-collection-manager">Source on GitHub</a>
   </footer>
-
-  <script type="module" src="app.js"></script>
+  <script>
+    // Deck share links that were pasted without /deckbuilder/ still open.
+    if (location.hash.startsWith('#deck=')) location.replace('deckbuilder/' + location.hash);
+  </script>
 </body>
 </html>

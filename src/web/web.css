@@ -13,7 +13,7 @@
   background: var(--bg-1); border: 1px solid var(--border-0); color: var(--text-0); font-size: 12.5px;
 }
 .web-theme select:focus { outline: none; border-color: var(--accent-line); }
-.web-app-link { text-decoration: none; }
+.web-app-link, .web-help-link { text-decoration: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .web-main { padding: 18px 24px 40px; min-width: 0; }
@@ -42,7 +42,7 @@
   .web-app { grid-template-rows: auto 1fr auto; }
   .web-app .app-header.web-header { grid-template-areas: "brand right"; height: auto; padding-bottom: 8px; }
   .web-app .web-header .brand-name { display: block; font-size: 13px; }
-  .web-updated, .web-app-link { display: none; }
+  .web-updated, .web-app-link, .web-help-link { display: none; }
   .web-main { padding: 12px 12px 28px; }
   .web-app .db-deck-panel { top: auto; max-height: none; }
 }

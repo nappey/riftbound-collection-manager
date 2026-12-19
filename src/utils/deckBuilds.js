@@ -15,6 +15,8 @@
 // every builder feature keeps working untouched); switching snapshots it back
 // into its node first, then copies the target's list into the zones.
 
+import { isBattlefield } from './playset';
+
 export const NODE_W = 248;
 export const NODE_H = 164;
 const GAP_X = 48;
@@ -42,6 +44,11 @@ export function nodeList(deck, node) {
 }
 
 export const countZone = (m) => Object.values(m || {}).reduce((n, q) => n + q, 0);
+/** Main-deck size. Battlefields are stored in `main` but don't count toward it. */
+export const countMain = (m, cardById) => Object.entries(m || {}).reduce((n, [id, q]) => {
+  const card = cardById.get(id);
+  return card && isBattlefield(card) ? n : n + q;
+}, 0);
 
 /**
  * Card-level difference from `base` to `target` lists, per zone.
@@ -225,20 +232,20 @@ export function coreSuggestions(nodes, lists, { addShare = 0.6, dropShare = 0.5,
  *  - best:   the best record, once builds have ≥ 3 matches each
  *  - untested: a Ready build with no matches logged
  */
-export function treeInsights(nodes, lists, { mainMax, records = new Map() } = {}) {
+export function treeInsights(nodes, lists, { mainMax, records = new Map(), count = countZone } = {}) {
   const out = [];
   const core = nodes.find(n => n.kind === 'core');
   const builds = nodes.filter(n => n.kind === 'build');
   const active = builds.filter(n => n.status !== 'retired');
   const name = (n) => n.name || 'Untitled';
   if (core && mainMax) {
-    const size = countZone(lists.get(core.id)?.main);
+    const size = count(lists.get(core.id)?.main);
     const flex = mainMax - size;
     out.push(flex <= Math.ceil(mainMax * 0.1)
       ? { kind: 'flex', tone: 'warn', text: `The core is ${size} of ${mainMax} cards — only ${Math.max(0, flex)} flex slot${flex === 1 ? '' : 's'} for builds to differ.`, nodeIds: [core.id] }
       : { kind: 'flex', tone: 'info', text: `Core ${size} · ${flex} flex slots for each build.`, nodeIds: [core.id] });
   }
-  const offSize = mainMax ? active.map(b => ({ b, n: countZone(lists.get(b.id)?.main) })).filter(x => x.n !== mainMax) : [];
+  const offSize = mainMax ? active.map(b => ({ b, n: count(lists.get(b.id)?.main) })).filter(x => x.n !== mainMax) : [];
   if (offSize.length === 1) {
     out.push({ kind: 'size', tone: 'warn', text: `${name(offSize[0].b)} has ${offSize[0].n}/${mainMax} main-deck cards.`, nodeIds: [offSize[0].b.id] });
   } else if (offSize.length > 1) {

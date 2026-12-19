@@ -7,7 +7,7 @@ import { indexPrintings, printingLabel } from '../utils/printings';
 import { useGame } from '../games/GameContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
-import { initBuilds, snapshotZones, withVersion, promoteToCore } from '../utils/deckBuilds';
+import { countMain, initBuilds, snapshotZones, withVersion, promoteToCore } from '../utils/deckBuilds';
 import DeckBuildGraph from '../components/DeckBuildGraph';
 import DraftInput from '../components/DraftInput';
 import PlaytestModal from '../components/PlaytestModal';
@@ -2421,7 +2421,7 @@ export default function DeckBuilder({
               const idCards = identityIds(nd).map(id => cardById.get(id)).filter(Boolean);
               const legend = idCards[0] ?? null;
               const champ = R.hasChampion && nd.championId ? cardById.get(nd.championId) : null;
-              const count = sumQty(nd.main);
+              const count = countMain(nd.main, cardById);
               // Gallery art follows the deck's chosen legend printing.
               const legendArt = legend && (cardById.get(nd.arts?.[legend.id]) ?? legend);
               const identityText = idCards.length ? idCards.map(c => c.name).join(' · ') : 'No legend yet';
@@ -2542,7 +2542,7 @@ export default function DeckBuilder({
                   loadedNode?.kind === 'build' && { label: `Tag "${loadedNode.name}" as core`, hint: 'Main branch', onSelect: () => mutate(active.id, d => ({ ...d, builds: promoteToCore(d.builds, d.builds.activeId) })) },
                   { label: 'Copy share link', hint: 'Web builder', onSelect: () => shareList(active, active.name, active.notes) },
                   { label: 'Duplicate deck', onSelect: () => duplicateDeck(active) },
-                  { label: 'Jump to…', hint: 'Ctrl K', onSelect: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })) },
+                  ownership && { label: 'Jump to…', hint: 'Ctrl K', onSelect: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })) },
                   'divider',
                   { label: 'Delete deck…', danger: true, onSelect: () => deleteDeck(active.id) },
                 ]}

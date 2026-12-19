@@ -4,7 +4,7 @@ import OverflowMenu from './OverflowMenu';
 import ContextMenu from './ContextMenu';
 import { useIsMobile, MOBILE_QUERY } from '../hooks/useIsMobile';
 import {
-  NODE_W, NODE_H, buildUid, nodeList, countZone, diffLists, missingCore,
+  NODE_W, NODE_H, buildUid, nodeList, countZone, countMain, diffLists, missingCore,
   descendantsOf, spotBelow, arrange, adjustNodeCard, STATUSES, snapshotZones, coreSuggestions, treeInsights, treeText, cardWinRates,
   withVersion, setNodeList, mergeBuilds, tagHue, allTags, isCoreTag, promoteToCore } from '../utils/deckBuilds';
 
@@ -95,8 +95,8 @@ export default function DeckBuildGraph({
     [builds, nodes, lists, deck.matches],
   );
   const insights = useMemo(
-    () => (builds ? treeInsights(nodes, lists, { mainMax: R.main.max, records }) : []),
-    [builds, nodes, lists, R.main.max, records],
+    () => (builds ? treeInsights(nodes, lists, { mainMax: R.main.max, records, count: (m) => countMain(m, cardById) }) : []),
+    [builds, nodes, lists, R.main.max, records, cardById],
   );
   // Hovering a suggestion highlights the builds behind it, like a search.
   const spotHits = useMemo(() => {
@@ -473,8 +473,8 @@ export default function DeckBuildGraph({
           <>
             <div className="bg-node-meta">
               {n.kind === 'core'
-                ? <span>{countZone(L.main)} core cards</span>
-                : <span>Main <b>{countZone(L.main)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
+                ? <span>{countMain(L.main, cardById)} core cards</span>
+                : <span>Main <b>{countMain(L.main, cardById)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
               <span className="bg-meta-r">
                 {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`} title={`${rec.pct}% win rate`}>{rec.w}–{rec.l}</span>}
                 {miss > 0 && <span className="bg-warn" title="Core cards this build doesn't play">−{miss} core</span>}
@@ -543,8 +543,8 @@ export default function DeckBuildGraph({
                 </span>
                 <span className="bg-mrow-meta">
                   {n.kind === 'core'
-                    ? <span>{countZone(L.main)} core cards</span>
-                    : <span>Main <b>{countZone(L.main)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
+                    ? <span>{countMain(L.main, cardById)} core cards</span>
+                    : <span>Main <b>{countMain(L.main, cardById)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
                   {d && (plus || minus) ? <span className="bg-mrow-diff"><b className="up">+{plus}</b> <b className="down">−{minus}</b> vs {parent.name}</span> : null}
                   {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`}>{rec.w}–{rec.l}</span>}
                   {hit && hit.main != null && <span className="bg-found">×{hit.main}{hit.sb ? ` +${hit.sb} SB` : ''}</span>}
@@ -1077,7 +1077,7 @@ export default function DeckBuildGraph({
           <div className="bg-insp-block bg-cards">
             <h4>
               {sel.kind === 'core' ? 'Core package' : 'Main deck'}
-              <span className="bg-cards-n">{countZone(L.main)}{sel.kind === 'core' ? '' : `/${R.main.max}`}</span>
+              <span className="bg-cards-n">{countMain(L.main, cardById)}{sel.kind === 'core' ? '' : `/${R.main.max}`}</span>
             </h4>
             {renderAddCard(sel)}
             {!inCore.length && !offCore.length && <p className="bg-insp-hint">No cards yet — search above to add some.</p>}

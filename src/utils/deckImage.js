@@ -4,7 +4,7 @@
 // packaged/Electron app, main.cjs injects CORS headers so the canvas stays
 // clean and can be exported.
 
-import { diffLists, countZone, tagHue } from './deckBuilds';
+import { diffLists, countZone, countMain, tagHue } from './deckBuilds';
 
 const BG = '#0f0f17';
 const FG = '#f2f2f5';
@@ -2289,7 +2289,7 @@ export async function exportBuildMapImage({ deckName, nodes, lists, records = ne
   });
   const facts = [
     `${builds.length} build${builds.length === 1 ? '' : 's'}`,
-    core ? `core ${countZone(lists.get(core.id)?.main)} cards` : null,
+    core ? `core ${countMain(lists.get(core.id)?.main, cardById)} cards` : null,
     tot.w + tot.l ? `${tot.w}–${tot.l} logged (${Math.round((tot.w / (tot.w + tot.l)) * 100)}%)` : null,
     notes.length ? `${notes.length} note${notes.length === 1 ? '' : 's'}` : null,
   ].filter(Boolean);
@@ -2398,7 +2398,7 @@ export async function exportBuildMapImage({ deckName, nodes, lists, records = ne
     ctx.fillText(wrapLines(ctx, n.name || 'Untitled', w, 1)[0] ?? '', x, y);
     y += 24;
     // meta
-    const mc = countZone(I.L.main), sc = countZone(I.L.sideboard);
+    const mc = countMain(I.L.main, cardById), sc = countZone(I.L.sideboard);
     ctx.font = '500 12px "Geist Mono", monospace';
     ctx.fillStyle = colors.muted;
     ctx.fillText([`${mc}${isCore || !meta.mainMax ? '' : `/${meta.mainMax}`} main`, sc ? `${sc} side` : null,

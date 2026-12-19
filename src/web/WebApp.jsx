@@ -163,6 +163,7 @@ export default function WebApp() {
                 {THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             </label>
+            <a className="btn ghost web-help-link" href="../guide/">Guide</a>
             <button className="btn ghost" onClick={backupDecks} disabled={!decks.length} title="Download your decks as a file">Back up decks</button>
             <button className="btn ghost" onClick={() => fileRef.current?.click()} title="Load decks from a backup file">Restore</button>
             <input
@@ -214,7 +215,7 @@ export default function WebApp() {
           Card data from Riot&apos;s Riftbound card gallery, prices from TCGplayer via tcgcsv.
           Not affiliated with Riot Games.
           <nav className="web-footer-links">
-            More tools: <a href="../">Set Entry</a> · <a href="../thumbnail/">Thumbnail Maker</a>
+            <a href="../">Home</a> · <a href="../guide/">How to use this</a> · <a href="../set-entry/">Set Entry</a> · <a href="../thumbnail/">Thumbnail Maker</a>
           </nav>
         </footer>
       </div>

@@ -1,7 +1,7 @@
 name: Deck builder (GitHub Pages)
 
-# Publishes the GitHub Pages site: the static tools in docs/ (Set Entry at the
-# root, Thumbnail Maker) as-is, plus the deck builder at /deckbuilder/ with a
+# Publishes the GitHub Pages site: the static pages in docs/ (home, guide,
+# Set Entry, Thumbnail Maker) as-is, plus the deck builder at /deckbuilder/ with a
 # fresh snapshot of the Riftbound card list + prices. The snapshot is built
 # here because the browser can't fetch Riot's gallery or tcgcsv directly.
 # Runs on every push to master, daily (so new cards and prices show up), and
