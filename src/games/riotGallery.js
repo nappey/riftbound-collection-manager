@@ -17,6 +17,15 @@ const ALT_RE = /^[a-z0-9]+-[a-z]*\d+[a-z]-?/;
 // exports use "unl-229*-219".
 const normalizeId = (id) => id.replace('-star-', '*-');
 
+// Battlefields are landscape cards, but Riot stores some of them (all of
+// Spiritforged's) turned on their side in a portrait file. The file's size is in
+// its name ("…-744x1039.png"), and the image host can turn it back for us.
+function uprightImage(url, landscape) {
+  const size = url?.match(/-(\d+)x(\d+)\.\w+(?:\?|$)/);
+  if (!landscape || !size || Number(size[1]) >= Number(size[2])) return url ?? null;
+  return `${url}${url.includes('?') ? '&' : '?'}or=90`;
+}
+
 function toRiftcodexShape(raw, champions = new Set()) {
   const c = { ...raw, id: normalizeId(raw.id) };
   const type = c.cardType?.type?.[0]?.label ?? null;
@@ -61,7 +70,7 @@ function toRiftcodexShape(raw, champions = new Set()) {
     text: { rich, plain: stripTags(rich), flavour: '' },
     set: { set_id: c.set?.value?.id, label: c.set?.value?.label },
     media: {
-      image_url: c.cardImage?.url ?? null,
+      image_url: uprightImage(c.cardImage?.url, type === 'Battlefield'),
       artist: (c.illustrator?.values ?? []).map((v) => v.label).join(', '),
       accessibility_text: c.cardImage?.accessibilityText ?? '',
     },
