@@ -79,24 +79,53 @@ export function printingKey(card) {
   return name.toLowerCase();
 }
 
-/** Short label for a printing's art: 'Alternate Art', 'Judge', 'Standard'… */
+// A promo's card number ends in the size of the set it was printed from
+// ("153/221" is a Spiritforged card).
+const SET_BY_TOTAL = { 298: 'OGN', 24: 'OGS', 221: 'SFD', 219: 'UNL', 166: 'VEN', 167: 'RAD' };
+const setName = (id) => SETS.find(s => s.id === id)?.label ?? null;
+
+/** The set a card belongs to; for a promo, the set it's a promo of (or null). */
+export function originSetId(card) {
+  const setId = card?.set?.set_id;
+  if (!PROMO_FOLD_SETS.has(setId)) return setId ?? null;
+  return SET_BY_TOTAL[Number(card.riftbound_id?.match(/-(\d+)$/)?.[1])] ?? null;
+}
+
+// How TCGplayer's name tags read on a label.
+const TAG_LABELS = { Champion: 'Champion Prize', 'T1 Worlds Champion Player Bundle': 'Player Bundle', 'T1 Worlds Champion Signature Edition Bundle': 'Signature Edition' };
+// Promo sets whose name says more than "Promo".
+const PROMO_KIND = { JDG: 'Judge', RWB: 'Worlds' };
+
+// "Origins · Judge", "Spiritforged · Metal · Best Of", "T1 Worlds · Player Bundle"
+function promoLabel(card) {
+  const setId = card.set.set_id;
+  const tags = (card.metadata?.printing_tags?.length ? card.metadata.printing_tags
+    : [...(card.name ?? '').matchAll(/\(([^)]*)\)/g)].map(m => m[1])).map(t => TAG_LABELS[t] ?? t);
+  // "278a/298": the letter marks art of its own.
+  const extra = /\d[a-z]-\d+$/.test(card.riftbound_id ?? '') && !tags.length ? ['Alternate Art'] : [];
+  const origin = setName(originSetId(card));
+  if (!origin) return [PROMO_SHORT[setId] ?? 'Promo', ...tags, ...extra].join(' · ');
+  const kind = PROMO_KIND[setId] ?? (setId === 'PR' || !tags.length ? 'Promo' : null);
+  return [origin, kind, ...tags, ...extra].filter(Boolean).join(' · ');
+}
+
+/** Which printing a card is, set first: 'Origins', 'Unleashed · Alternate Art', 'Origins · Judge'… */
 export function printingLabel(card) {
   if (card?.metadata?.printing_label) return card.metadata.printing_label;
   const suffix = card?.name?.match(VARIANT_SUFFIX);
   // Runes are reprinted with new art in nearly every set (plus curated local
   // art in utils/runeArt), so the set is what tells their printings apart.
   if (card?.classification?.type === 'Rune') {
-    if (card.metadata?.printing_label) return card.metadata.printing_label;
     // riftcodex's OPP runes are the Origins Nexus Night promos (TCGplayer: 042b/298…).
     if (card.set?.set_id === 'OPP') return 'Origins · Nexus Night';
     const set = SETS.find(s => s.id === card.set?.set_id);
-    const setName = set ? (set.fold ? set.short : set.label) : (card.set?.label ?? 'Rune');
-    return suffix ? `${setName} · ${suffix[1] === 'Alternate Art' ? 'Showcase' : suffix[1]}` : setName;
+    const name = set ? (set.fold ? set.short : set.label) : (card.set?.label ?? 'Rune');
+    return suffix ? `${name} · ${suffix[1] === 'Alternate Art' ? 'Showcase' : suffix[1]}` : name;
   }
-  if (suffix) return suffix[1];
   const setId = card?.set?.set_id;
-  if (PROMO_FOLD_SETS.has(setId)) return PROMO_SHORT[setId] ?? 'Promo';
-  return 'Standard';
+  if (PROMO_FOLD_SETS.has(setId)) return promoLabel(card);
+  const name = setName(setId) ?? card?.set?.label ?? setId ?? 'Standard';
+  return suffix ? `${name} · ${suffix[1]}` : name;
 }
 
 // Canonical printing sorts first: a plain name beats a variant suffix, a base

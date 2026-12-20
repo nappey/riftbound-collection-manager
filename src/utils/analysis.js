@@ -33,6 +33,33 @@ export function unitPrice(card, prices) {
   return p.normal?.market ?? p.normal?.low ?? null;
 }
 
+// The price a card's tile shows: market only, so a lone seller's asking price
+// never decides a filter or a sort.
+export function shownPrice(card, prices) {
+  const p = prices[card.tcgplayer_id];
+  return (isAlwaysFoil(card) ? p?.foil?.market : p?.normal?.market) ?? null;
+}
+
+// Is a price inside the range typed into the filters? min/max are text boxes, so
+// '' means no limit. A card without a price never matches a set range.
+export function inPriceRange(price, min, max) {
+  const lo = min === '' || min == null ? null : Number(min);
+  const hi = max === '' || max == null ? null : Number(max);
+  if (lo == null && hi == null) return true;
+  if (price == null) return false;
+  const [from, to] = lo != null && hi != null && lo > hi ? [hi, lo] : [lo, hi];
+  return (from == null || price >= from) && (to == null || price <= to);
+}
+
+// "$1–$5", "$20+", "Up to $2", or '' when no range is set.
+export function priceRangeLabel(min, max) {
+  const [lo, hi] = min !== '' && max !== '' && Number(min) > Number(max) ? [max, min] : [min, max];
+  if (lo !== '' && hi !== '') return `$${lo}–$${hi}`;
+  if (lo !== '') return `$${lo}+`;
+  if (hi === '0.99') return 'Under $1';
+  return hi !== '' ? `Up to $${hi}` : '';
+}
+
 // Market value of the copies currently owned of this card (normal + foil).
 export function cardMarketValue(card, collection, foilCollection, prices) {
   const p = prices[card.tcgplayer_id] ?? {};
@@ -58,5 +85,5 @@ export function completePrices(priceMap) {
 }
 
 export function fmt$(n) {
-  return '$' + (Number(n) || 0).toFixed(2);
+  return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }

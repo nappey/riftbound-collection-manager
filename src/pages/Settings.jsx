@@ -5,10 +5,11 @@ import { useDiscord } from '../discord/DiscordContext';
 import CheckForUpdatesButton from '../components/CheckForUpdatesButton';
 import ExportButton from '../components/ExportButton';
 import ImportButton from '../components/ImportButton';
+import DisplayOptions from '../components/DisplayOptions';
 import { timeAgo } from '../sync/timeAgo';
 import { parseSnapshot } from '../sync/snapshot';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
-import { ThemeSigil, ThemeShapes } from '../components/ThemeBackdrop';
+import { ThemeShapes } from '../components/ThemeBackdrop';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
 
 
@@ -295,7 +296,7 @@ function AppearanceSection() {
           <span className="theme-card-art">
             {t.art ? <img src={t.art} alt="" loading="lazy" />
               : t.shapes ? <ThemeShapes className="theme-card-shapes" />
-              : <ThemeSigil className="theme-card-sigil" />}
+              : <span className="theme-card-swatch" />}
           </span>
           <span className="theme-card-strip" />
           <span className="theme-card-text">
@@ -399,6 +400,11 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
           anyone officially involved in producing or managing Riot Games properties. Riot Games and all
           associated properties are trademarks or registered trademarks of Riot Games, Inc.
         </p>
+      </section>
+
+      <section className="settings-card">
+        <h2>Text, contrast and motion</h2>
+        <DisplayOptions />
       </section>
 
       <section className="settings-card">

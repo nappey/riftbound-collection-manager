@@ -1,7 +1,7 @@
 {
   "name": "Riftbound Collection Manager",
   "short_name": "Card Manager",
-  "description": "Track your Riftbound and Cyberpunk TCG collections, playsets, decks and trades.",
+  "description": "Track your Riftbound collection, playsets, decks and trades.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

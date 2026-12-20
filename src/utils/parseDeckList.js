@@ -4,12 +4,12 @@ import { indexPrintings } from './printings';
 // the section aliases, identity size and which zones exist.
 
 // Detect a section header. Handles "MainDeck:", "Main Deck (40)", "Sideboard",
-// Netdeck's "// Legends (3)" and known aliases. Returns the canonical section
+// "// Legends (3)" and known aliases. Returns the canonical section
 // name, or null.
 function headerOf(line, aliases) {
   if (/^\s*\d/.test(line)) return null; // starts with a quantity → it's a card line
   const stripped = line
-    .replace(/^\/\/\s*/, '')                 // "// Units (12)" (Netdeck)
+    .replace(/^\/\/\s*/, '')                 // "// Units (12)"
     .replace(/\(\s*\d+\s*\)\s*$/, '')
     .replace(/:\s*$/, '')
     .trim();
@@ -43,7 +43,7 @@ function cardOf(line) {
 
 // A "Name:"/"Deck:" line carrying a value is deck metadata, not a card.
 const NAME_META = /^\s*(?:deck\s*name|deck|name)\s*[:=]\s*\S.*$/i;
-// Netdeck's "# Deck Name" title line.
+// "# Deck Name" title line.
 const TITLE_LINE = /^\s*#\s+\S/;
 
 export function parseDeckList(text, game) {
@@ -92,11 +92,6 @@ export function buildNameMap(cards) {
     const base = printings.get(card.id)?.base ?? card;
     const key = norm(card.name);
     if (!map.has(key) || base === card) map.set(key, base);
-    // Cyberpunk lists sometimes write "Name - Subname" or just the base name.
-    if (card.subname) {
-      const alt = norm(`${card.base_name ?? ''} ${card.subname}`);
-      if (!map.has(alt)) map.set(alt, base);
-    }
   }
   return map;
 }

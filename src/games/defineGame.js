@@ -8,6 +8,5 @@ export function defineGame(config) {
     setLabels: Object.fromEntries(sets.map(s => [s.id, s.label])),
     promoSets: new Set(sets.filter(s => s.promo).map(s => s.id)),
     promoFoldSets: new Set(sets.filter(s => s.fold).map(s => s.id)),
-    promoShortLabels: Object.fromEntries(sets.filter(s => s.fold).map(s => [s.id, s.short])),
   };
 }

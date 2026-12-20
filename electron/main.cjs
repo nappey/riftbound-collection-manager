@@ -32,7 +32,7 @@ ipcMain.handle('app:version', () => app.getVersion());
 // normally inside a cloud-synced folder (Google Drive, iCloud, Dropbox) so it
 // travels between devices. The main process owns the path: the renderer can
 // only read/write *the chosen file*, never an arbitrary one.
-const SYNC_GAME_IDS = new Set(['riftbound', 'cyberpunk']);
+const SYNC_GAME_IDS = new Set(['riftbound']);
 const syncSettingsFile = () => path.join(app.getPath('userData'), 'sync-settings.json');
 let syncConfig = { path: null, csvCopy: false };
 let watchedPath = null;
@@ -179,7 +179,7 @@ function createWindow() {
   // Inject permissive CORS so prices (tcgcsv) load, and so card-image CDNs can
   // be drawn onto a canvas CORS-clean for the deck image export. playriftbound.com
   // is Riot's card gallery, Riftbound's card source.
-  const CORS_HOSTS = ['tcgcsv.com', 'cmsassets.rgpub.io', 'tcgplayer-cdn.tcgplayer.com', 'api.netdeck.gg', 'dstcynss47vun.cloudfront.net', 'playriftbound.com'];
+  const CORS_HOSTS = ['tcgcsv.com', 'cmsassets.rgpub.io', 'tcgplayer-cdn.tcgplayer.com', 'playriftbound.com'];
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (CORS_HOSTS.some(h => details.url.includes(h))) {
       callback({

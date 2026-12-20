@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import SetSection from './components/SetSection';
 import RuneBox from './components/RuneBox';
 import PromoBox from './components/PromoBox';
+import PrintingsList from './components/PrintingsList';
+import { indexPrintings, printingLabel, printingsOf, promosByCard } from './utils/printings';
 import FilterBar from './components/FilterBar';
 import ImportButton from './components/ImportButton';
 import ExportButton from './components/ExportButton';
@@ -23,14 +25,14 @@ import SlidingTabs from './components/SlidingTabs';
 import { useIsMobile } from './hooks/useIsMobile';
 import { SyncProvider, useSync } from './sync/SyncContext';
 import { DiscordProvider, useDiscord } from './discord/DiscordContext';
-import { GAMES, GAME_IDS, DEFAULT_GAME, getGame } from './games';
+import { DEFAULT_GAME, getGame } from './games';
 import { GameContext } from './games/GameContext';
-import { storageKeys, ACTIVE_GAME_KEY, DATA_CHANGED_EVENT } from './games/storage';
+import { storageKeys, DATA_CHANGED_EVENT } from './games/storage';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 import CommandPalette from './components/CommandPalette';
 import { getCached, setCached, loadStoredCards, storeCards, clearAllCached } from './games/cardCache';
 import MerchantBtn from './components/MerchantBtn';
-import { completePrices } from './utils/analysis';
+import { completePrices, fmt$, inPriceRange, priceRangeLabel, shownPrice } from './utils/analysis';
 import { remapKeys, remapDecks, remapMerchant } from './utils/remapIds';
 import { loadCustomArt, saveCustomArt, deleteCustomArt, imageFileToDataUrl, applyCustomArt } from './utils/customArt';
 import { uniqueById } from './utils/dedupeCards';
@@ -39,12 +41,11 @@ import './App.css';
 import './pages.css';
 
 const IS_ELECTRON = typeof window !== 'undefined' && window.__electron__?.isElectron;
-// tcgcsv (prices) and Netdeck (Cyberpunk cards) are hit directly in Electron,
+// tcgcsv (prices) is hit directly in Electron,
 // which injects CORS headers; the browser dev build goes through Vite proxies.
 const tcgcsvBaseFor = (category) => IS_ELECTRON
   ? `https://tcgcsv.com/tcgplayer/${category}`
   : `/tcgcsv/tcgplayer/${category}`;
-const NETDECK_BASE = IS_ELECTRON ? 'https://api.netdeck.gg/api/cards' : '/netdeck/api/cards';
 // Riot's card gallery — Riftbound's main card source (promos come from riftcodex).
 const RIOT_BASE = IS_ELECTRON ? 'https://playriftbound.com' : '/riot';
 
@@ -70,7 +71,16 @@ function applyFilters(cards, filters, collection) {
   });
 }
 
-function applySort(cards, sort, collection, rarityOrder) {
+function applySort(cards, sort, collection, rarityOrder, prices) {
+  if (sort.field === 'price') {
+    const priced = new Map(cards.map((c) => [c, shownPrice(c, prices)]));
+    const flip = sort.dir === 'asc' ? 1 : -1;
+    return [...cards].sort((a, b) => {
+      const x = priced.get(a), y = priced.get(b);
+      if (x == null || y == null) return (x == null) - (y == null); // unpriced last either way
+      return (x - y) * flip;
+    });
+  }
   return [...cards].sort((a, b) => {
     let cmp;
     switch (sort.field) {
@@ -137,7 +147,7 @@ function totalCollectionValue(cards, collection, foilCollection, prices) {
   }, 0);
 }
 
-const DEFAULT_FILTERS = { search: '', type: '', rarity: '', domain: '', status: 'all' };
+const DEFAULT_FILTERS = { search: '', type: '', rarity: '', domain: '', status: 'all', priceMin: '', priceMax: '' };
 const DEFAULT_SORT = { field: 'collector_number', dir: 'asc' };
 const ALL_SETS = 'all'; // set-picker id for every set in one grid
 
@@ -211,7 +221,7 @@ function ListRow({ card, count, foilCount, price, pricesLoading, onAdjust, onAdj
       </div>
       <div className="list-name">
         {card.name}
-        <span className="list-id">{card.code ?? card.id?.toUpperCase()}</span>
+        <span className="list-id">{printingLabel(card)}</span>
       </div>
       <div className="list-meta">
         <span>{card.classification?.type}</span>
@@ -235,22 +245,15 @@ function ListRow({ card, count, foilCount, price, pricesLoading, onAdjust, onAdj
   );
 }
 
-// Shell: picks the active game and remounts the whole UI when it changes, so
-// every piece of per-game state (collection, decks, filters, tab...) re-reads
-// from the right localStorage namespace with no swapping code.
+const game = getGame(DEFAULT_GAME);
+
 export default function App() {
-  const [gameId, setGameId] = useState(() => {
-    try { const id = localStorage.getItem(ACTIVE_GAME_KEY); return GAMES[id] ? id : DEFAULT_GAME; }
-    catch { return DEFAULT_GAME; }
-  });
-  useEffect(() => { try { localStorage.setItem(ACTIVE_GAME_KEY, gameId); } catch { /* ignore */ } }, [gameId]);
-  const game = getGame(gameId);
   return (
     <SyncProvider>
       <DiscordProvider>
         <ThemeBackdrop />
         <GameContext.Provider value={game}>
-          <SyncedGameApp game={game} onSwitchGame={setGameId} />
+          <SyncedGameApp game={game} />
         </GameContext.Provider>
       </DiscordProvider>
     </SyncProvider>
@@ -258,10 +261,10 @@ export default function App() {
 }
 
 // When sync loads another device's data into localStorage, dataVersion bumps
-// and the game remounts — the same re-read-everything path as a game switch.
-function SyncedGameApp({ game, onSwitchGame }) {
+// and the whole UI remounts, so every piece of state re-reads its saved value.
+function SyncedGameApp({ game }) {
   const { dataVersion } = useSync();
-  return <GameApp key={`${game.id}-${dataVersion}`} game={game} onSwitchGame={onSwitchGame} />;
+  return <GameApp key={`${game.id}-${dataVersion}`} game={game} />;
 }
 
 // Read one saved field; `migrate` re-keys it through the game's legacy id map.
@@ -273,10 +276,10 @@ function loadSaved(key, fallback, migrate) {
 }
 const NO_REMAP = new Map();
 
-function GameApp({ game, onSwitchGame }) {
+function GameApp({ game }) {
   const K = storageKeys(game.id);
   const TCGCSV_BASE = tcgcsvBaseFor(game.prices.tcgcsvCategory);
-  // Cards/prices already loaded this session (switching back to a game) seed
+  // Cards/prices already loaded this session (a remount after a sync) seed
   // state directly so the UI is instant and no refetch runs.
   const cached = getCached(game.id);
   const [loadedCards, setAllCards] = useState(() => cached?.cards ?? []);
@@ -377,7 +380,7 @@ function GameApp({ game, onSwitchGame }) {
         setAllCards(stored);
         setLoading(false);
       });
-      game.api.loadCards({ isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, netdeckBase: NETDECK_BASE, riotBase: RIOT_BASE },
+      game.api.loadCards({ isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE },
         (done, total) => setProgress({ done, total }))
         .then((cards) => {
           fresh = true;
@@ -406,7 +409,7 @@ function GameApp({ game, onSwitchGame }) {
   const reloadCards = useCallback(async ({ clearCache = false, onProgress } = {}) => {
     if (clearCache) await clearAllCached();
     const cards = await game.api.loadCards(
-      { isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, netdeckBase: NETDECK_BASE, riotBase: RIOT_BASE },
+      { isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE },
       onProgress);
     setCached(game.id, { cards });
     storeCards(game.id, cards);
@@ -420,26 +423,7 @@ function GameApp({ game, onSwitchGame }) {
     return cards.length;
   }, [game, TCGCSV_BASE, setRiftboundCards]);
 
-  // Netdeck serves signed image URLs that expire after a few hours. When the
-  // window comes back into focus after a long idle, silently refetch the card
-  // list so images keep loading; ids are stable so no other state changes.
-  useEffect(() => {
-    if (!game.api.imagesExpire) return;
-    const MAX_AGE = 6 * 60 * 60 * 1000;
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      const c = getCached(game.id);
-      if (!c?.loadedAt || Date.now() - c.loadedAt < MAX_AGE) return;
-      setCached(game.id, {}); // bump loadedAt so a slow reload isn't retriggered
-      game.api.loadCards({ isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, netdeckBase: NETDECK_BASE, riotBase: RIOT_BASE })
-        .then((cards) => { setCached(game.id, { cards }); setAllCards(cards); })
-        .catch(() => { /* keep the current cards; the <img> fallback covers expired art */ });
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [game, TCGCSV_BASE]);
-
-  // K is fixed for the lifetime of a GameApp mount (the shell remounts on switch).
+  // K is fixed for the lifetime of a GameApp mount (the shell remounts on sync).
   useEffect(() => { localStorage.setItem(K.collection, JSON.stringify(collection)); }, [K.collection, collection]);
   useEffect(() => { localStorage.setItem(K.foil, JSON.stringify(foilCollection)); }, [K.foil, foilCollection]);
   useEffect(() => { localStorage.setItem(K.lf, JSON.stringify(lookingFor)); }, [K.lf, lookingFor]);
@@ -578,24 +562,32 @@ function GameApp({ game, onSwitchGame }) {
     [allCards, game]
   );
 
-  const promoByName = useMemo(() => {
-    const map = {};
-    for (const card of allCards) {
-      if (game.promoFoldSets.has(card.set?.set_id) && card.classification?.type !== 'Rune') {
-        const key = card.name.toLowerCase().trim();
-        (map[key] = map[key] || []).push(card);
-      }
-    }
-    return map;
-  }, [allCards, game]);
+  // Promos fold into the tile of the card they reprint.
+  const promoMap = useMemo(() => promosByCard(allCards, game.promoFoldSets), [allCards, game]);
 
+  // Every printing of the card open in the window, regular ones first.
+  const printingIndex = useMemo(() => indexPrintings(allCards), [allCards]);
+
+  // The price filter waits for prices; until then it would hide everything.
+  const priceOk = useCallback(
+    (c) => pricesLoading || inPriceRange(shownPrice(c, prices), filters.priceMin, filters.priceMax),
+    [prices, pricesLoading, filters.priceMin, filters.priceMax],
+  );
+
+  // Sets stay listed even when the filters empty them, so the picked set never
+  // changes by itself. Searching is different: it jumps to a set with a match.
   const cardsBySet = useMemo(() => {
-    const filtered = applyFilters(allCards, filters, collection)
-      .filter(c => c.classification?.type !== 'Rune')
-      .filter(c => !game.promoFoldSets.has(c.set?.set_id));
-    const sorted = applySort(filtered, sort, collection, game.rarityOrder);
-    return groupBySet(sorted, game);
-  }, [allCards, filters, sort, collection, game]);
+    const own = allCards.filter(c => c.classification?.type !== 'Rune' && !game.promoFoldSets.has(c.set?.set_id));
+    const shown = applySort(applyFilters(own, filters, collection).filter(priceOk), sort, collection, game.rarityOrder, prices);
+    const sets = groupBySet(own, game);
+    const hits = groupBySet(shown, game);
+    if (filters.search.trim()) return hits;
+    return Object.fromEntries(Object.entries(sets).map(([id, s]) => [id, { ...s, cards: hits[id]?.cards ?? [] }]));
+  }, [allCards, filters, sort, collection, game, prices, priceOk]);
+
+  // The Rune Box and Promos follow the price filter too.
+  const shownRunes = useMemo(() => allRuneCards.filter(priceOk), [allRuneCards, priceOk]);
+  const shownPromos = useMemo(() => allPromoCards.filter(priceOk), [allPromoCards, priceOk]);
 
   // Stats for all non-promo, non-rune cards
   const globalStats = useMemo(() => {
@@ -663,7 +655,7 @@ function GameApp({ game, onSwitchGame }) {
   const currentCards = isAllSets
     ? (sort.field === DEFAULT_SORT.field
         ? setIds.flatMap(id => cardsBySet[id].cards)
-        : applySort(setIds.flatMap(id => cardsBySet[id].cards), sort, collection, game.rarityOrder))
+        : applySort(setIds.flatMap(id => cardsBySet[id].cards), sort, collection, game.rarityOrder, prices))
     : cardsBySet[currentSetId]?.cards;
 
   // Entries for the set-picker dropdown: All sets, real sets, then Rune Box / Promos.
@@ -686,6 +678,8 @@ function GameApp({ game, onSwitchGame }) {
   if (filters.rarity) activeChips.push({ k: 'rarity', label: filters.rarity, clear: () => setFilters(f => ({...f, rarity: ''})) });
   if (filters.domain) activeChips.push({ k: 'domain', label: filters.domain, clear: () => setFilters(f => ({...f, domain: ''})) });
   if (filters.status !== 'all') activeChips.push({ k: 'status', label: filters.status, clear: () => setFilters(f => ({...f, status: 'all'})) });
+  const priceLabel = priceRangeLabel(filters.priceMin, filters.priceMax);
+  if (priceLabel) activeChips.push({ k: 'price', label: priceLabel, clear: () => setFilters(f => ({...f, priceMin: '', priceMax: ''})) });
 
   // Set progress stats for the active set
   let setProgressStats = null;
@@ -723,7 +717,7 @@ function GameApp({ game, onSwitchGame }) {
         {globalStats.value != null && (
           <div className="stat">
             <span className="stat-label">Value</span>
-            <span className="stat-value">${globalStats.value.toFixed(2)}</span>
+            <span className="stat-value">{fmt$(globalStats.value)}</span>
           </div>
         )}
         <div className="stat">
@@ -744,6 +738,7 @@ function GameApp({ game, onSwitchGame }) {
       sort={sort}
       onChange={setFilters}
       onSortChange={setSort}
+      pricesLoading={pricesLoading}
       allCards={allCards.filter(c => c.classification?.type !== 'Rune' && !game.promoFoldSets.has(c.set?.set_id))}
     />
   );
@@ -756,17 +751,6 @@ function GameApp({ game, onSwitchGame }) {
           <img className="brand-mark" src={logoUrl} alt="" />
           <div className="brand-name">
             Card Manager <span className="muted">/ {game.label}</span>
-          </div>
-          <div className="seg game-switch" title="Switch game">
-            {GAME_IDS.map(id => (
-              <button
-                key={id}
-                className={id === game.id ? 'active' : ''}
-                onClick={() => id !== game.id && onSwitchGame(id)}
-              >
-                {GAMES[id].label}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -853,8 +837,7 @@ function GameApp({ game, onSwitchGame }) {
                 foilCollection={foilCollection}
                 onAdjust={adjust}
                 onAdjustFoil={adjustFoil}
-                promoByName={promoByName}
-                promoShortLabels={game.promoShortLabels}
+                promosByCard={promoMap}
               />
             ) : tab === 'decks' ? (
               <Decks
@@ -970,19 +953,15 @@ function GameApp({ game, onSwitchGame }) {
                   </div>
                 )}
 
-                {/* Set picker — scalable dropdown replacing the old tab strip */}
-                <div className="set-picker-row">
+                {/* Set picker and progress: one row that stays put while the cards scroll */}
+                <div className="set-bar">
                   <SetPicker
                     entries={setPickerEntries}
                     currentId={currentSetId}
-                    onSelect={setActiveSetId}
+                    onSelect={(id) => { setActiveSetId(id); document.querySelector('.content')?.scrollTo({ top: 0 }); }}
                   />
-                </div>
-
-                {/* Set progress */}
-                {setProgressStats && (
-                  <div className="set-progress">
-                    <div className="set-progress-head">
+                  {setProgressStats && (
+                    <div className="set-progress">
                       {setProgressStats.logo ? (
                         <img className="set-logo" src={setProgressStats.logo} alt={setProgressStats.name} />
                       ) : setProgressStats.art ? (
@@ -994,29 +973,21 @@ function GameApp({ game, onSwitchGame }) {
                           <img src={setProgressStats.art.media.image_url} alt="" loading="lazy" />
                         </button>
                       ) : null}
-                      <div className="set-progress-headings">
-                        {!setProgressStats.logo && <h2 className="set-progress-title">{setProgressStats.name}</h2>}
-                        <span className="set-progress-sub">
-                          {setProgressStats.playsets} playsets · {setProgressStats.partial} in progress · {setProgressStats.missing} missing
-                        </span>
+                      <div className="set-progress-main">
+                        <div className="progress-legend">
+                          <span className="legend-item"><span className="legend-swatch own" />{setProgressStats.playsets} playsets</span>
+                          <span className="legend-item"><span className="legend-swatch partial" />{setProgressStats.partial} in progress</span>
+                          <span className="legend-item"><span className="legend-swatch" />{setProgressStats.missing} missing</span>
+                          {setProgressStats.value != null && <span className="set-progress-value">{fmt$(setProgressStats.value)}</span>}
+                        </div>
+                        <div className="set-progress-bar">
+                          <span className="seg-own" style={{width: setProgressStats.pct + '%'}}></span>
+                          <span className="seg-partial" style={{width: setProgressStats.partialPct + '%'}}></span>
+                        </div>
                       </div>
                     </div>
-                    <div className="progress-legend">
-                      <span className="legend-item"><span className="legend-swatch" style={{background: 'var(--accent)'}}></span> Playset</span>
-                      <span className="legend-item"><span className="legend-swatch" style={{background: 'var(--accent-line)'}}></span> Partial</span>
-                      <span className="legend-item"><span className="legend-swatch" style={{background: 'var(--bg-2)'}}></span> Missing</span>
-                      {setProgressStats.value != null && (
-                        <span style={{marginLeft: 12, color: 'var(--text-0)', fontWeight: 600, fontFamily: 'var(--font-mono)', fontSize: 12}}>
-                          ${setProgressStats.value.toFixed(2)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="set-progress-bar">
-                      <span className="seg-own" style={{width: setProgressStats.pct + '%'}}></span>
-                      <span className="seg-partial" style={{width: setProgressStats.partialPct + '%'}}></span>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {/* Content toolbar */}
                 <div className="content-toolbar">
@@ -1042,9 +1013,18 @@ function GameApp({ game, onSwitchGame }) {
                 </div>
 
                 {/* Cards */}
-                {currentSetId === 'runes' ? (
+                {(currentSetId === 'runes' ? shownRunes : currentSetId === 'promos' ? shownPromos : currentCards ?? []).length === 0 ? (
+                  <div className="status-placeholder">
+                    <p>No cards {currentSetId && !isAllSets ? 'in this set ' : ''}match your filters.</p>
+                    {!isAllSets && totalVisible > 0 && (
+                      <button className="btn" onClick={() => setActiveSetId(ALL_SETS)}>
+                        Show {totalVisible} from all sets
+                      </button>
+                    )}
+                  </div>
+                ) : currentSetId === 'runes' ? (
                   <RuneBox
-                    allRuneCards={allRuneCards}
+                    allRuneCards={shownRunes}
                     collection={collection}
                     foilCollection={foilCollection}
                     prices={prices}
@@ -1062,7 +1042,7 @@ function GameApp({ game, onSwitchGame }) {
                   />
                 ) : currentSetId === 'promos' ? (
                   <PromoBox
-                    allPromoCards={allPromoCards}
+                    allPromoCards={shownPromos}
                     collection={collection}
                     foilCollection={foilCollection}
                     prices={prices}
@@ -1076,7 +1056,7 @@ function GameApp({ game, onSwitchGame }) {
                     onToggleUFT={toggleUFT}
                     onConsign={consign}
                   />
-                ) : currentSetId ? (
+                ) : (
                   view === 'list' ? (
                     <div className="card-list">
                       <div className="list-row list-head">
@@ -1119,12 +1099,9 @@ function GameApp({ game, onSwitchGame }) {
                       onToggleLF={toggleLF}
                       onToggleUFT={toggleUFT}
                       onConsign={consign}
-                      promoByName={promoByName}
-                      promoShortLabels={game.promoShortLabels}
+                      promosByCard={promoMap}
                     />
                   )
-                ) : (
-                  <div className="status-placeholder">No cards match your filters.</div>
                 )}
               </>
             )}
@@ -1164,7 +1141,20 @@ function GameApp({ game, onSwitchGame }) {
         friendOwners={modalFriendOwners}
         onUploadArt={uploadArt}
         onRemoveArt={removeArt}
-      />
+      >
+        {modalCard && (
+          <PrintingsList
+            card={modalCard}
+            printings={printingsOf(modalCard, printingIndex, promoMap)}
+            collection={collection}
+            foilCollection={foilCollection}
+            prices={prices}
+            onAdjust={adjust}
+            onAdjustFoil={adjustFoil}
+            onPick={setModalCard}
+          />
+        )}
+      </CardModal>
 
       <UpdateToast />
     </div>

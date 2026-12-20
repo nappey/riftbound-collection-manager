@@ -1,6 +1,6 @@
 # Riftbound Collection Manager
 
-Desktop app for tracking your Riftbound TCG collection — prices, playsets, foils, deck checking, set entry wizard, and Discord-ready exports. Also supports **Cyberpunk TCG** — switch games from the header; each game keeps its own collection, decks and trade lists.
+Desktop app for tracking your Riftbound TCG collection — prices, playsets, foils, deck checking, set entry wizard, and Discord-ready exports.
 
 ## Download
 
@@ -24,12 +24,11 @@ On Mac the app tells you when an update is out and links to the new `.dmg` (Wind
 - **Live pricing** — market prices from TCGPlayer via tcgcsv.com
 - **Rares/Showcase/Alt Art** handled as foil-only (no non-foil versions)
 - **Set Entry Wizard** — step through cards domain-by-domain to log your collection
+- **Deck builder** — build trees, card and price stats, matchup records, tournament mode, siding plans and a shared buy list for several decks. Also on the web, where it works offline: https://nappey.github.io/riftbound-collection-manager/deckbuilder/
 - **Deck Check** — paste a deck list and see what you're missing
 - **Export** — Discord-ready code blocks or Markdown, filtered by set and content type
 - **CSV Import/Export** — round-trips with Piltover Archive export format
 - **Sync between devices** — Settings (⚙) → pick a file in Google Drive / iCloud / Dropbox / OneDrive; collection, decks, trade lists and Merchant stay in sync automatically
-- **Multi-game** — Riftbound (cards from riftcodex, prices from tcgcsv category 89) and Cyberpunk TCG (cards + every printing from the Netdeck.gg API behind cyberpunktcg.com, prices/product ids from tcgcsv category 92 `ProductsAndPrices.csv`). Game configs live in `src/games/` — adding a game means adding a config + adapter there.
-- **Cyberpunk deck builder** — 3 Legends, 40–50 card deck, 7-card sideboard, per-color RAM budget validation, Netdeck-format decklist import/export
 
 ## Sync between devices
 

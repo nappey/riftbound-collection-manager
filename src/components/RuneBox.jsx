@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import CardItem from './CardItem';
-import { printingLabel, SETS } from '../games/riftboundRules';
+import { fmt$ } from '../utils/analysis';
+import { SETS } from '../games/riftboundRules';
 
 // Each rune printing is labelled by riftboundRules.printingLabel: the set, plus
 // Showcase / Promo / Nexus Night and the printing letter where a set has
@@ -82,9 +83,9 @@ export default function RuneBox({
     <div className="rune-box">
       <div className="rune-box-header">
         <h2 className="rune-box-title">Rune Box</h2>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>
+        <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 11, color: 'var(--text-3)' }}>
           {ownedCount} / {allRuneCards.length} arts
-          {setValue != null && setValue > 0 && <> · ${setValue.toFixed(2)}</>}
+          {setValue != null && setValue > 0 && <> · {fmt$(setValue)}</>}
           {onUploadArt && missingArt > 0 && <> · {missingArt} without art</>}
         </span>
       </div>
@@ -106,7 +107,6 @@ export default function RuneBox({
                   <div key={card.id} className="rune-cell">
                   <CardItem
                     card={card}
-                    printingLabel={printingLabel(card)}
                     count={collection[card.id] ?? 0}
                     foilCount={foilCollection[card.id] ?? 0}
                     price={prices[card.tcgplayer_id] ?? null}

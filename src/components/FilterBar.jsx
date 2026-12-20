@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { useGame } from '../games/GameContext';
 
 const STATUSES = [
-  { value: 'all', label: 'All' },
   { value: 'owned', label: 'Owned' },
   { value: 'missing', label: 'Missing' },
   { value: 'playset', label: 'Playset ✓' },
@@ -13,8 +12,53 @@ const sortsFor = (costLabel) => [
   { value: 'name', label: 'Name' },
   { value: 'rarity', label: 'Rarity' },
   { value: 'energy', label: costLabel },
+  { value: 'price', label: 'Price' },
   { value: 'count', label: 'Owned count' },
 ];
+const PRICE_RANGES = [
+  { label: 'Under $1', min: '', max: '0.99' },
+  { label: '$1–$5', min: '1', max: '5' },
+  { label: '$5–$20', min: '5', max: '20' },
+  { label: '$20+', min: '20', max: '' },
+];
+
+// Quick ranges plus boxes for any other range.
+function PriceFilter({ min, max, loading, onChange }) {
+  const any = min !== '' || max !== '';
+  const box = (label, value, set) => (
+    <label className="price-box">
+      <span aria-hidden="true">$</span>
+      <input
+        type="number" inputMode="decimal" min="0" step="any"
+        placeholder={label} aria-label={`${label} price in dollars`}
+        value={value} onChange={(e) => set(e.target.value)}
+      />
+    </label>
+  );
+  return (
+    <div className="filter-group">
+      <div className="filter-group-head">
+        <span className="filter-label" title="Price of one copy: the regular printing, or the foil when a card only comes in foil">Price</span>
+        {any && <button className="filter-clear-link" onClick={() => onChange('', '')}>Clear</button>}
+      </div>
+      <div className="chip-list">
+        <button className={`chip${!any ? ' active' : ''}`} onClick={() => onChange('', '')}>All</button>
+        {PRICE_RANGES.map((r) => {
+          const on = any && min === r.min && max === r.max;
+          return (
+            <button key={r.label} className={`chip${on ? ' active' : ''}`} onClick={() => (on ? onChange('', '') : onChange(r.min, r.max))}>{r.label}</button>
+          );
+        })}
+      </div>
+      <div className="price-boxes">
+        {box('Min', min, (v) => onChange(v, max))}
+        <span>to</span>
+        {box('Max', max, (v) => onChange(min, v))}
+      </div>
+      {any && loading && <div className="price-note" role="status">Prices are still loading…</div>}
+    </div>
+  );
+}
 
 function FilterGroup({ label, options, value, allLabel = 'All', onChange, counts = {}, dotted = [] }) {
   return (
@@ -51,7 +95,7 @@ function FilterGroup({ label, options, value, allLabel = 'All', onChange, counts
   );
 }
 
-export default function FilterBar({ filters, sort, onChange, onSortChange, allCards = [] }) {
+export default function FilterBar({ filters, sort, onChange, onSortChange, allCards = [], pricesLoading = false }) {
   const game = useGame();
   const factions = game.faction.neutral
     ? [...game.faction.values, game.faction.neutral].sort()
@@ -104,13 +148,19 @@ export default function FilterBar({ filters, sort, onChange, onSortChange, allCa
         allLabel="All"
         onChange={(v) => set('status', v || 'all')}
       />
+      <PriceFilter
+        min={filters.priceMin}
+        max={filters.priceMax}
+        loading={pricesLoading}
+        onChange={(priceMin, priceMax) => onChange({ ...filters, priceMin, priceMax })}
+      />
       <div className="sidebar-sort">
         <span className="sidebar-sort-label">Sort</span>
         <div className="sidebar-sort-controls">
           <select
             className="select-mini"
             value={sort.field}
-            onChange={(e) => onSortChange({ ...sort, field: e.target.value })}
+            onChange={(e) => onSortChange({ field: e.target.value, dir: e.target.value === 'price' ? 'desc' : sort.dir })}
           >
             {sortsFor(game.costLabel).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>

@@ -1,7 +1,6 @@
 import riftbound from './riftbound';
-import cyberpunk from './cyberpunk';
 
-export const GAMES = { riftbound, cyberpunk };
+export const GAMES = { riftbound };
 export const GAME_IDS = Object.keys(GAMES);
 export const DEFAULT_GAME = 'riftbound';
 

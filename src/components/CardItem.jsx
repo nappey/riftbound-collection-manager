@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { isAlwaysFoil, isSingleton, isBattlefield, playsetTarget } from '../utils/playset';
+import { isPromo, isStandInArt, printingLabel } from '../utils/printings';
 import MerchantBtn from './MerchantBtn';
 
 const Plus = () => (
@@ -12,14 +14,13 @@ const Minus = () => (
   </svg>
 );
 
-function fmt(n) { return '$' + (Number(n) || 0).toFixed(2); }
+const Close = () => (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <path d="M5 5l14 14M19 5L5 19"/>
+  </svg>
+);
 
-const PROMO_ABBREV = {
-  'OP Promo': 'OP',
-  'Promo': 'PR',
-  'Judge': 'JDG',
-  'Worlds': 'WB',
-};
+function fmt(n) { return '$' + (Number(n) || 0).toFixed(2); }
 
 function Stepper({ count, onDec, onInc, variant = '' }) {
   return (
@@ -31,24 +32,78 @@ function Stepper({ count, onDec, onInc, variant = '' }) {
   );
 }
 
-function TagBtn({ label, active, variant, onClick }) {
+function TagBtn({ label, title, active, variant, onClick }) {
   return (
     <button
       className={`tag-btn${active ? ` active ${variant}` : ''}`}
       onClick={onClick}
+      title={title}
+      aria-pressed={active}
     >{label}</button>
   );
 }
 
+const isOwned = (count, foilCount) => count + foilCount > 0;
+
+// Copy controls for one printing: "Have it" for cards you need one of, steppers
+// for the rest. Used by the tile's panel and the card window's printings list.
+export function CopyControls({ card, count, foilCount, onAdjust, onAdjustFoil }) {
+  const alwaysFoil = isAlwaysFoil(card);
+  const battlefield = isBattlefield(card);
+  if (isSingleton(card) && !isPromo(card)) {
+    return (
+      <div className="card-row">
+        <label className="singleton-check">
+          <input type="checkbox" checked={count > 0} onChange={(e) => onAdjust(card.id, e.target.checked ? 1 : -count)} />
+          <span>Have it</span>
+        </label>
+        {battlefield && (
+          <label className="singleton-foil-check">
+            <input type="checkbox" checked={foilCount > 0} onChange={(e) => onAdjustFoil(card.id, e.target.checked ? 1 : -foilCount)} />
+            <span className="foil-lbl">Foil</span>
+          </label>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="card-row counter-row">
+      {(!alwaysFoil || count > 0) && (
+        <Stepper count={count} onDec={() => onAdjust(card.id, -1)} onInc={() => onAdjust(card.id, 1)} />
+      )}
+      <Stepper count={foilCount} onDec={() => onAdjustFoil(card.id, -1)} onInc={() => onAdjustFoil(card.id, 1)} variant="foil" />
+    </div>
+  );
+}
+
 export default function CardItem({
-  card, count, foilCount, price, promos = [], isAlt = false, printingLabel = null,
+  card, count, foilCount, price, promos = [], isAlt = false,
   pricesLoading, onAdjust, onAdjustFoil, onOpenModal,
   lookingFor = {}, upForTrade = {}, onToggleLF, onToggleUFT, onConsign
 }) {
+  // The controls show while the mouse is over the tile, or after pressing its
+  // + button (touch and keyboard) until you press elsewhere.
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const cellRef = useRef(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const onDown = (e) => { if (!cellRef.current?.contains(e.target)) setPinned(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setPinned(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pinned]);
+  const open = hover || pinned;
+
   const alwaysFoil = isAlwaysFoil(card);
   const singleton = isSingleton(card);
   const battlefield = isBattlefield(card);
   const target = playsetTarget(card);
+  const label = printingLabel(card);
 
   const effectiveCount = alwaysFoil ? foilCount : count + foilCount;
   // A complete foil playset on a card that also has a non-foil printing —
@@ -56,164 +111,128 @@ export default function CardItem({
   const foilPlayset = !alwaysFoil && !singleton && foilCount >= target;
 
   let status;
+  let statusText;
   if (singleton) {
-    status = (count > 0 || (battlefield && foilCount > 0)) ? 'playset' : 'missing';
+    const have = count > 0 || ((battlefield || isPromo(card)) && foilCount > 0);
+    status = have ? 'playset' : 'missing';
+    statusText = have ? 'Owned' : 'Missing';
   } else if (effectiveCount >= target) {
     status = 'playset';
+    statusText = `Playset${effectiveCount > target ? ` +${effectiveCount - target}` : ''}`;
   } else if (effectiveCount > 0) {
     status = 'incomplete';
+    statusText = `${effectiveCount}/${target}`;
   } else {
     status = 'missing';
+    statusText = 'Missing';
   }
 
   const imgSrc = card.media?.image_url ?? null;
   const normalPrice = price?.normal?.market;
   const foilPriceVal = price?.foil?.market;
-  const isLF = !!lookingFor[card.id];
-  const isUFT = !!upForTrade[card.id];
-
-  // Bottom status chips — a card can show both a "Playset" and a "Foiled
-  // Playset" chip when you've completed both.
-  const statusChips = [];
-  if (singleton) {
-    statusChips.push(count > 0
-      ? { text: 'Owned', tone: 'playset' }
-      : { text: 'Missing', tone: 'missing' });
-  } else {
-    if (effectiveCount >= target) {
-      statusChips.push({ text: `Playset${effectiveCount > target ? ` +${effectiveCount - target}` : ''}`, tone: 'playset' });
-    }
-    if (foilPlayset) {
-      statusChips.push({ text: `Foiled Playset${foilCount > target ? ` +${foilCount - target}` : ''}`, tone: 'foil' });
-    }
-    if (statusChips.length === 0) {
-      statusChips.push(effectiveCount > 0
-        ? { text: `${effectiveCount}/${target}`, tone: 'incomplete' }
-        : { text: 'Missing', tone: 'missing' });
-    }
-  }
+  const promosOwned = promos.filter((p) => isOwned(p.count, p.foilCount)).length;
 
   return (
-    <article className={`card-cell s-${status}${isAlt ? ' is-alt' : ''}`}>
-      {/* Full card art (portrait) */}
-      <button className="card-art" onClick={() => onOpenModal?.(card)} title="View details">
-        {imgSrc
-          ? <img
-              className="card-img"
-              src={imgSrc}
-              alt={card.name}
-              loading="lazy"
-              onError={(e) => {
-                // Signed CDN URLs expire; fall back to the TCGplayer scan once.
-                const fb = card.media?.fallback_image_url;
-                if (fb && e.currentTarget.src !== fb) e.currentTarget.src = fb;
-              }}
-            />
-          : <span className="card-art-placeholder">{card.name}</span>
-        }
-        {isAlt && <span className="alt-badge">ALT</span>}
-        {printingLabel && <span className="printing-badge">{printingLabel}</span>}
-        {singleton && <span className="singleton-marker">×1</span>}
-        {foilPlayset && (
-          <span className="foil-playset-marker" title={`Foil playset complete (${foilCount} foils)`}>
-            ✦ {foilCount > target ? `${target}+` : target}
-          </span>
+    <article
+      ref={cellRef}
+      className={`card-cell s-${status}${isAlt ? ' is-alt' : ''}`}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(true); }}
+      onPointerLeave={() => setHover(false)}
+    >
+      <div className="card-art-wrap">
+        {/* Full card art (portrait) */}
+        <button className={`card-art${isStandInArt(card) ? ' stand-in' : ''}`} onClick={() => onOpenModal?.(card)} title="View details">
+          {imgSrc
+            ? <img
+                className="card-img"
+                src={imgSrc}
+                alt={card.name}
+                loading="lazy"
+                onError={(e) => {
+                  // Signed CDN URLs expire; fall back to the TCGplayer scan once.
+                  const fb = card.media?.fallback_image_url;
+                  if (fb && e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                }}
+              />
+            : <span className="card-art-placeholder">{card.name}</span>
+          }
+          {isStandInArt(card) && <span className="stand-in-badge">No photo yet, regular art shown</span>}
+          {singleton && <span className="singleton-marker">×1</span>}
+          {foilPlayset && (
+            <span className="foil-playset-marker" title={`Foil playset complete (${foilCount} foils)`}>
+              Foil {foilCount > target ? `${target}+` : target}
+            </span>
+          )}
+        </button>
+
+        {open && (
+          <div className="card-panel" role="group" aria-label={`Copies of ${card.name}`}
+            onClick={(e) => { if (e.target === e.currentTarget) onOpenModal?.(card); }}>
+            <CopyControls card={card} count={count} foilCount={foilCount} onAdjust={onAdjust} onAdjustFoil={onAdjustFoil} />
+            <div className="card-trade-row">
+              <TagBtn label="LF" title="Looking for" active={!!lookingFor[card.id]} variant="lf" onClick={() => onToggleLF?.(card.id)} />
+              <TagBtn label="UFT" title="Up for trade" active={!!upForTrade[card.id]} variant="uft" onClick={() => onToggleUFT?.(card.id)} />
+              {onConsign && <MerchantBtn count={count} foilCount={foilCount} onConsign={(foil) => onConsign(card.id, foil)} />}
+            </div>
+            {promos.map(({ card: promo, count: pc, foilCount: pfc, price: pp }) => {
+              const promoPrice = pp?.foil?.market ?? pp?.normal?.market;
+              return (
+                <div key={promo.id} className="panel-promo">
+                  <button className="panel-promo-name" onClick={() => onOpenModal?.(promo)} title={`${promo.name}, ${printingLabel(promo)}: view details`}>
+                    <span>{printingLabel(promo)}</span>
+                    {promoPrice != null && <b>{fmt(promoPrice)}</b>}
+                  </button>
+                  <div className="card-row promo-row">
+                    <CopyControls card={promo} count={pc} foilCount={pfc} onAdjust={onAdjust} onAdjustFoil={onAdjustFoil} />
+                    <TagBtn label="LF" title="Looking for" active={!!lookingFor[promo.id]} variant="lf" onClick={() => onToggleLF?.(promo.id)} />
+                    <TagBtn label="UFT" title="Up for trade" active={!!upForTrade[promo.id]} variant="uft" onClick={() => onToggleUFT?.(promo.id)} />
+                    {onConsign && <MerchantBtn compact count={pc} foilCount={pfc} onConsign={(foil) => onConsign(promo.id, foil)} />}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
-      </button>
+      </div>
 
       <div className="card-body">
         <div className="card-title" title={card.name}>{card.name}</div>
-
+        <div className="card-printing">
+          <span className="card-printing-name" title={label}>{label}</span>
+          {promos.length > 0 && (
+            <span className={`card-promos${promosOwned ? ' owned' : ''}`} title={`You own ${promosOwned} of ${promos.length} promo printings`}>
+              {promosOwned}/{promos.length} {promos.length === 1 ? 'promo' : 'promos'}
+            </span>
+          )}
+        </div>
         <div className="card-meta">
           <span className="num">#{card.collector_label ?? card.collector_number}</span>
           {!pricesLoading && (
             <>
               {alwaysFoil
-                ? <span className="price"><span className="meta-foil-sym">✦</span>{foilPriceVal ? fmt(foilPriceVal) : '—'}</span>
+                ? <span className="price"><span className="meta-foil-sym">Foil</span>{foilPriceVal ? fmt(foilPriceVal) : '—'}</span>
                 : normalPrice && <span className="price">{fmt(normalPrice)}</span>
               }
               {!alwaysFoil && foilPriceVal && !price?.foilOnly && (
-                <span className="price foil-price"><span className="meta-foil-sym">✦</span>{fmt(foilPriceVal)}</span>
+                <span className="price foil-price"><span className="meta-foil-sym">Foil</span>{fmt(foilPriceVal)}</span>
               )}
-              {promos.map(({ card: promo, label, price: pp }) => {
-                const promoPrice = pp?.foil?.market ?? pp?.normal?.market;
-                if (!promoPrice) return null;
-                const abbrev = PROMO_ABBREV[label] ?? label.slice(0, 2).toUpperCase();
-                return (
-                  <span key={promo?.id ?? label} className="price promo-price">
-                    <span className="meta-promo-sym">{abbrev}</span>{fmt(promoPrice)}
-                  </span>
-                );
-              })}
             </>
           )}
         </div>
 
-        {/* Counter row */}
-        {singleton ? (
-          <div className="card-row">
-            <label className="singleton-check">
-              <input
-                type="checkbox"
-                checked={count > 0}
-                onChange={(e) => onAdjust(card.id, e.target.checked ? 1 : -count)}
-              />
-              <span>Have it</span>
-            </label>
-            {battlefield && (
-              <label className="singleton-foil-check">
-                <input
-                  type="checkbox"
-                  checked={foilCount > 0}
-                  onChange={(e) => onAdjustFoil(card.id, e.target.checked ? 1 : -foilCount)}
-                />
-                <span className="foil-lbl">✦</span>
-              </label>
-            )}
-          </div>
-        ) : (
-          <div className="card-row counter-row">
-            {!alwaysFoil && (
-              <Stepper count={count} onDec={() => onAdjust(card.id, -1)} onInc={() => onAdjust(card.id, 1)} />
-            )}
-            <Stepper count={foilCount} onDec={() => onAdjustFoil(card.id, -1)} onInc={() => onAdjustFoil(card.id, 1)} variant="foil" />
-          </div>
-        )}
-
-        {/* Trade flags — own row so they scale cleanly */}
-        <div className="card-trade-row">
-          <TagBtn label="LF" active={isLF} variant="lf" onClick={() => onToggleLF?.(card.id)} />
-          <TagBtn label="UFT" active={isUFT} variant="uft" onClick={() => onToggleUFT?.(card.id)} />
-          {onConsign && <MerchantBtn count={count} foilCount={foilCount} onConsign={(foil) => onConsign(card.id, foil)} />}
-        </div>
-
-        {/* Promo fold-ins (only for base cards, not alts) */}
-        {promos.length > 0 && !isAlt && promos.map(({ card: promo, count: pc, foilCount: pfc, label: pl }) => {
-          const promoAlwaysFoil = isAlwaysFoil(promo);
-          const abbrev = PROMO_ABBREV[pl] ?? pl.slice(0, 2).toUpperCase();
-          return (
-            <div key={promo.id} className="card-row promo-row">
-              <span className="promo-tag">{abbrev}</span>
-              {!promoAlwaysFoil && (
-                <Stepper count={pc} onDec={() => onAdjust(promo.id, -1)} onInc={() => onAdjust(promo.id, 1)} variant="promo" />
-              )}
-              <Stepper count={pfc ?? 0} onDec={() => onAdjustFoil(promo.id, -1)} onInc={() => onAdjustFoil(promo.id, 1)} variant="foil promo" />
-              <div className="card-actions-trail">
-                <TagBtn label="LF" active={!!lookingFor[promo.id]} variant="lf" onClick={() => onToggleLF?.(promo.id)} />
-                <TagBtn label="UFT" active={!!upForTrade[promo.id]} variant="uft" onClick={() => onToggleUFT?.(promo.id)} />
-                {onConsign && <MerchantBtn compact count={pc} foilCount={pfc ?? 0} onConsign={(foil) => onConsign(promo.id, foil)} />}
-              </div>
-            </div>
-          );
-        })}
-
-        <div className="card-status-row">
-          {statusChips.map((chip, i) => (
-            <span key={i} className={`status-chip tone-${chip.tone}`}>
-              <span className="status-pip"></span>
-              <span className="status-text">{chip.text}</span>
-            </span>
-          ))}
+        <div className="card-foot">
+          <span className={`status-chip tone-${status}`}>
+            <span className="status-pip"></span>
+            <span className="status-text">{statusText}</span>
+          </span>
+          {!alwaysFoil && !singleton && foilCount > 0 && <span className="card-foils">{foilCount} foil</span>}
+          {lookingFor[card.id] && <span className="card-flag lf" title="Looking for">LF</span>}
+          {upForTrade[card.id] && <span className="card-flag uft" title="Up for trade">UFT</span>}
+          <button
+            className="card-add" onClick={() => setPinned((p) => !p)} aria-expanded={open}
+            aria-label={pinned ? `Close copies of ${card.name}` : `Change copies of ${card.name}`}
+            title={pinned ? 'Close' : 'Change copies'}
+          >{pinned ? <Close /> : <Plus />}</button>
         </div>
       </div>
     </article>

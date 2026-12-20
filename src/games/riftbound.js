@@ -170,8 +170,6 @@ const deck = {
   libraryFactions: (identityCards) => (identityCards.length ? legendDomains(identityCards[0]) : ELEMENTAL_DOMAINS),
   cardFactions: (card) => legendDomains(card),
   neutralLabel: 'Colorless',
-  libraryFilterToggle: false,
-  libraryFilterBadge: null,
   stepCopy: {
     pickIdentity: 'Pick your legend — it sets your domains and rune deck.',
     addCards: "Add units, spells and gear — showing your legend's domains:",
@@ -295,11 +293,15 @@ Sideboard:
 export default defineGame({
   id: 'riftbound',
   label: 'Riftbound',
-  api: { loadCards, imagesExpire: false },
+  api: { loadCards },
   // riftcodex id → riftbound_id for main-set cards saved before the switch to
   // Riot's gallery; App and Friends re-key saved data through it on load.
   idRemap: new Map(Object.entries(legacyIds)),
-  prices: { tcgcsvCategory: 89, load: loadPrices },
+  prices: {
+    tcgcsvCategory: 89, load: loadPrices,
+    // Written daily by the Pages workflow; the app reads the same file.
+    historyUrl: 'https://nappey.github.io/riftbound-collection-manager/deckbuilder/data/price-history.json',
+  },
   sets: rules.SETS,
   faction: { key: 'domain', label: 'Domain', values: ['Body', 'Calm', 'Chaos', 'Fury', 'Mind', 'Order'], neutral: 'Colorless' },
   attributes: [

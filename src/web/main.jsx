@@ -7,12 +7,16 @@ import '../index.css';
 import '../App.css';
 import '../pages.css';
 import { applyTheme, loadThemeId } from '../themes';
+import { applyDisplayPrefs } from '../utils/displayPrefs';
+import { startPwa } from './pwa';
 import WebApp from './WebApp.jsx';
 import './web.css';
 // Phone layout last, so it overrides desktop and theme styles.
 import '../mobile.css';
 
+applyDisplayPrefs();
 applyTheme(loadThemeId());
+startPwa();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

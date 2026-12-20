@@ -39,7 +39,7 @@ export default function PromoBox({
     <div className="rune-box">
       <div className="rune-box-header">
         <h2 className="rune-box-title">Promos</h2>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>
+        <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 11, color: 'var(--text-3)' }}>
           {ownedCount} / {allPromoCards.length}
         </span>
       </div>
@@ -51,7 +51,7 @@ export default function PromoBox({
             <div key={sid} className="rune-box-set">
               <div className="rune-box-set-label">
                 {PROMO_SET_LABELS[sid] ?? bySet[sid][0]?.set?.label ?? sid}
-                <span style={{ marginLeft: 8, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontWeight: 400 }}>
+                <span style={{ marginLeft: 8, color: 'var(--text-3)', fontVariantNumeric: 'tabular-nums', fontWeight: 400 }}>
                   {owned}/{bySet[sid].length}
                 </span>
               </div>

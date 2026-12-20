@@ -83,3 +83,41 @@ export function cutSuggestions(rows, { tags = {}, championId = null, costOf, sha
     .slice(0, limit)
     .map(({ card, qty, reasons }) => ({ card, qty, reasons }));
 }
+
+/**
+ * Move, remove or tag several cards at once.
+ * picks: [{ zone, id, n }]; action: { kind: 'move', to } | { kind: 'remove' } |
+ * { kind: 'tag', tag } ('' clears). Moves keep to the copy and sideboard
+ * limits. Returns { deck, done, skipped } counted in copies (cards for tags).
+ */
+export function applyBatch(deck, picks, action, R, cardById) {
+  let done = 0, skipped = 0;
+  if (action.kind === 'tag') {
+    const tags = { ...deck.tags };
+    for (const id of new Set(picks.map(p => p.id))) {
+      if (action.tag) tags[id] = action.tag; else delete tags[id];
+      done += 1;
+    }
+    return { deck: { ...deck, tags }, done, skipped };
+  }
+  const next = { ...deck, main: { ...deck.main }, sideboard: { ...deck.sideboard }, bench: { ...deck.bench } };
+  for (const { zone, id, n } of picks) {
+    if (action.to === zone) continue;
+    const have = Math.min(n, next[zone][id] ?? 0);
+    let take = have;
+    if (action.kind === 'move') {
+      const card = cardById.get(id);
+      const to = next[action.to];
+      take = card ? Math.max(0, nextQty(to, action.to, card, have, R) - (to[id] ?? 0)) : 0;
+      if (take) to[id] = (to[id] ?? 0) + take;
+    }
+    if (take) {
+      next[zone][id] -= take;
+      if (next[zone][id] <= 0) delete next[zone][id];
+    }
+    done += take;
+    skipped += have - take;
+  }
+  if (next.championId && !next.main[next.championId]) next.championId = null;
+  return done ? { deck: next, done, skipped } : { deck, done, skipped };
+}

@@ -6,7 +6,7 @@ import './modals.css';
  * items: [{ label, onSelect, hint?, danger?, disabled? } | 'divider']
  * Keyboard: Enter/Space/↓ opens, ↑↓ move, Esc closes, Tab leaves.
  */
-export default function OverflowMenu({ items, label = 'More actions', className = '', align = 'right' }) {
+export default function OverflowMenu({ items, label = 'More actions', className = '', align = 'right', trigger = '⋯' }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const btnRef = useRef(null);
@@ -45,7 +45,7 @@ export default function OverflowMenu({ items, label = 'More actions', className 
         title={label}
         onClick={() => setOpen(o => !o)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}
-      >⋯</button>
+      >{trigger}</button>
       {open && (
         <div className={`om-menu ${align}`} role="menu" id={menuId} aria-label={label} onKeyDown={onMenuKey}>
           {items.filter(Boolean).map((it, i) => (it === 'divider'

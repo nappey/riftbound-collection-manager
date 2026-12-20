@@ -3,7 +3,6 @@
 // data for the GitHub Pages deck builder, where the browser can't reach Riot's
 // gallery or tcgcsv directly (no CORS). riftbound.js wraps it for the app.
 import { dedupeCards, uniqueById } from '../utils/dedupeCards.js';
-import { fetchTcgProducts, augmentCards } from '../utils/tcgAugment.js';
 import { fetchRiotCards, enrichFromTcg, fixDomainOutliers } from './riotGallery.js';
 import * as rules from './riftboundRules.js';
 
@@ -57,20 +56,14 @@ async function loadPromoSets() {
 export async function loadCardData({ tcgcsvBase, riotBase }, onProgress) {
   let done = 0;
   const step = () => onProgress?.(++done, 2);
-  let [main, promos] = await Promise.all([
+  const [main, promos] = await Promise.all([
     loadMainSets({ tcgcsvBase, riotBase }).finally(step),
     loadPromoSets().finally(step),
   ]);
   try {
-    // Swap in the correct Arcane (PR) promo art (riftcodex serves the
-    // base art for those).
-    const tcg = await fetchTcgProducts(tcgcsvBase);
-    promos = augmentCards(promos, tcg);
-  } catch { /* tcgcsv unavailable — keep riftcodex's promo art */ }
-  try {
     return uniqueById(await addMissingPrintings([...main, ...promos], tcgcsvBase));
   } catch (e) {
-    console.warn('[runes] tcgcsv rune printings unavailable:', e?.message ?? e);
+    console.warn('[promos] tcgcsv printings and promo art unavailable:', e?.message ?? e);
     return uniqueById([...main, ...promos]);
   }
 }
@@ -140,10 +133,25 @@ const PROMO_GROUPS = {
   GRFT: 'GRFT', T12025: 'T1W', 'RXK/DA': 'KDA', SGN: 'SGN',
 };
 const KNOWN_DOMAINS = new Set(['Fury', 'Calm', 'Mind', 'Body', 'Chaos', 'Order']);
+// TCGplayer has since folded several of those groups into one, "Riftbound
+// Bundles" (RFTB). Its card numbers still tell the products apart.
+function promoSetFor(group, number) {
+  if (group.abbreviation !== 'RFTB') return PROMO_GROUPS[group.abbreviation] ?? null;
+  if (/^T1[A-Z]?\b/i.test(number)) return 'T1W';   // "T1A 001/005"
+  if (/\*\/005$/.test(number)) return 'KDA';        // "001*/005"
+  if (/\/003$/.test(number)) return 'SGN';          // "001/003"
+  return /\/298$/.test(number) ? 'RWB' : null;      // "278a/298"
+}
 const num = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 
+const hasPhoto = (p) => (p.imageCount ?? 1) > 0 && !!p.imageUrl;
+
+// The regular card's picture, for a promo nobody has a photo of yet. Cards
+// using it carry metadata.art_stand_in, so the app can say it isn't the promo's.
+const standInMedia = (baseCard) => ({ ...baseCard.media, artist: '' });
+
 function tcgMedia(p) {
-  const hasImage = (p.imageCount ?? 1) > 0 && !!p.imageUrl;
+  const hasImage = hasPhoto(p);
   return {
     image_url: hasImage ? `https://tcgplayer-cdn.tcgplayer.com/product/${p.productId}_in_1000x1000.jpg` : null,
     fallback_image_url: hasImage ? p.imageUrl.replace(/_\d+w\.(jpg|png|webp)$/i, '_400w.$1') : null,
@@ -195,24 +203,41 @@ function promoCardFromProduct(p, setId, baseByKey) {
     name,
     riftbound_id: `${setId.toLowerCase()}-${number.toLowerCase().replace(/\//g, '-').replace(/\s+/g, '')}`,
     tcgplayer_id: String(p.productId),
-    collector_number: parseInt(number.replace(/^\D+/, ''), 10) || null,
+    // The last digits before the slash: "T1A 002/005" is number 2.
+    collector_number: parseInt(number.split('/')[0].match(/(\d+)\D*$/)?.[1], 10) || null,
     collector_label: number,
     attributes,
     classification,
     text,
     set: { set_id: setId, label: set?.label ?? setId },
-    media: tcgMedia(p),
+    media: baseCard && !hasPhoto(p) ? standInMedia(baseCard) : tcgMedia(p),
     tags: cardTags,
     orientation,
     metadata: {
       clean_name: name,
       alternate_art: false,
-      printing_label: tags.length ? tags.join(' · ') : (set?.short ?? setId),
+      printing_tags: tags,
+      ...(baseCard && !hasPhoto(p) && baseCard.media?.image_url ? { art_stand_in: true } : {}),
       ...(baseName ? { base_name: baseName } : {}),
       synthetic: true,
     },
     _source: 'tcgcsv',
   };
+}
+
+// First word of a card's name, to check a product id points at the same card.
+const firstWord = (name) => (name ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/)[0] ?? '';
+
+// riftcodex shows most promos with the regular card's picture, though many have
+// their own art (Boneshiver, Bandle Tree) or a stamp (Judge, Origins). Give each
+// one the scan of its own TCGplayer product, and that product's name tags.
+export function withPromoArt(card, product) {
+  if (!rules.PROMO_FOLD_SETS.has(card.set?.set_id)) return card;
+  const match = product && firstWord(product.name) === firstWord(card.name) ? product : null;
+  const metadata = { ...card.metadata, ...(match ? { printing_tags: splitName(match.name).tags } : {}) };
+  if (!match || !hasPhoto(match)) return { ...card, metadata: { ...metadata, art_stand_in: !!card.media?.image_url } };
+  const scan = tcgMedia(match);
+  return { ...card, media: { ...card.media, image_url: scan.image_url, fallback_image_url: scan.fallback_image_url }, metadata };
 }
 
 // Index the cards a promo can be a printing of, by gameplay name — base sets
@@ -239,11 +264,14 @@ export async function addMissingPrintings(cards, tcgcsvBase) {
       .then((r) => (r.ok ? r.json() : { results: [] }))
       .then((d) => [g, d.results ?? []])
       .catch(() => [g, []])));
-  const baseByKey = indexBaseCards(cards);
+  const productById = new Map(lists.flatMap(([, products]) => products.map((p) => [String(p.productId), p])));
+  // Nothing loaded: leave the cards alone rather than call every picture a stand-in.
+  const known = productById.size ? cards.map((c) => withPromoArt(c, productById.get(String(c.tcgplayer_id)))) : cards;
+  const baseByKey = indexBaseCards(known);
   const added = [];
   for (const [g, products] of lists) {
-    const promoSet = PROMO_GROUPS[g.abbreviation];
     for (const p of products) {
+      const promoSet = promoSetFor(g, String(extOf(p, 'Number') ?? ''));
       if (have.has(String(p.productId))) continue;
       const type = String(extOf(p, 'Card Type') ?? '');
       if (DOMAIN_RE.test(p.name ?? '') && type === 'Rune') {
@@ -255,7 +283,7 @@ export async function addMissingPrintings(cards, tcgcsvBase) {
       }
     }
   }
-  return added.length ? [...cards, ...added] : cards;
+  return [...known, ...added];
 }
 
 // ── Prices (tcgcsv groups → /prices) ───────────────────────────

@@ -77,7 +77,7 @@ html[data-theme="piltover"] body {
 
 /* ── Backdrop: hide the other themes' layers, show the workshop ── */
 [data-theme="piltover"] .theme-backdrop { height: 100vh; }
-[data-theme="piltover"] :is(.theme-lattice, .theme-art, .theme-sigil) { display: none; }
+[data-theme="piltover"] .theme-art { display: none; }
 .theme-shapes { display: none; }
 [data-theme="piltover"] .theme-shapes { display: block; position: absolute; inset: 0; }
 

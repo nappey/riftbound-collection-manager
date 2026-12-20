@@ -834,7 +834,6 @@ export default function DeckBuildGraph({
     return (
       <section className={`bg-sugg${sugOpen ? ' open' : ''}${n ? ' has' : ''}`} aria-label="Suggestions">
         <button className="bg-sugg-head" aria-expanded={sugOpen} onClick={() => setSugOpen(o => !o)}>
-          <span className="bg-sugg-icon" aria-hidden="true">◆</span>
           <span className="bg-sugg-title">Suggestions</span>
           {n > 0 ? <span className="bg-sugg-n">{n}</span> : <span className="bg-sugg-ok">All good</span>}
           <span className="bg-sugg-chev" aria-hidden="true">{sugOpen ? '▾' : '▸'}</span>
@@ -1190,7 +1189,7 @@ export default function DeckBuildGraph({
               <div className="bg-merge-row">
                 <select value={target} onChange={(e) => setMergeInto(m => ({ ...m, [sel.id]: e.target.value }))} aria-label="Merge into">
                   <option value="">Choose…</option>
-                  {listNodes.map(n => <option key={n.id} value={n.id}>{n.kind === 'core' ? `◆ ${n.name}` : n.name}</option>)}
+                  {listNodes.map(n => <option key={n.id} value={n.id}>{n.kind === 'core' ? `${n.name} (core)` : n.name}</option>)}
                 </select>
                 <button className="btn" disabled={!target} onClick={() => doMerge(sel, target)}>Merge</button>
               </div>

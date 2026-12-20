@@ -57,5 +57,5 @@ test('a share link round-trips, and junk is refused', async () => {
   assert.ok(back);
   assert.match(JSON.stringify(back), /"gust":3/);
   assert.equal(await decodeShare('not-a-code'), null);
-  assert.equal(await decodeShare('A'.repeat(20000)), null);
+  assert.equal(await decodeShare('A'.repeat(40000)), null);
 });

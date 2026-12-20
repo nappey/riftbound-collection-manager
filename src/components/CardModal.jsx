@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../games/GameContext';
+import { isStandInArt, printingLabel } from '../utils/printings';
+import PriceTrend from './PriceTrend';
 import './modals.css';
 
 export default function CardModal({ card, price, pricesLoading, onClose, onStartDeck, friendOwners = [], onUploadArt, onRemoveArt, onPrev, onNext, position, children }) {
@@ -24,7 +26,7 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
 
   // Cards with no image — rune printings and promos TCGplayer has no photo of
   // — or with art you added take your own artwork.
-  const canSetArt = !!onUploadArt && (!card.media?.image_url || card._customArt);
+  const canSetArt = !!onUploadArt && (!card.media?.image_url || isStandInArt(card) || card._customArt);
   async function onArtFile(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -82,7 +84,7 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
                 <span key={d} className="modal-tag-pill" style={{color: `var(--d-${d.toLowerCase()})`}}>{d}</span>
               ))}
               <span className="modal-tag-pill" style={{color: 'var(--text-3)'}}>
-                {card.set?.label} #{card.collector_label ?? String(card.collector_number ?? '').padStart(3, '0')}
+                {printingLabel(card)} #{card.collector_label ?? String(card.collector_number ?? '').padStart(3, '0')}
               </span>
             </div>
           </div>
@@ -105,7 +107,9 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
                 <button className="btn ghost danger" onClick={() => onRemoveArt?.(card)} disabled={artBusy}>Remove your art</button>
               )}
               <span className="modal-art-note">
-                {card._customArt ? 'Saved on this device.' : 'There’s no image for this printing yet — add one and it shows everywhere, exports included.'}
+                {card._customArt ? 'Saved on this device.' : isStandInArt(card)
+                  ? 'There’s no photo of this printing yet, so the regular card is shown. Add your own and it shows everywhere, exports included.'
+                  : 'There’s no image for this printing yet. Add one and it shows everywhere, exports included.'}
               </span>
               {artError && <span className="modal-art-error" role="alert">{artError}</span>}
             </div>
@@ -131,6 +135,8 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
               </div>
             )}
           </div>
+
+          <PriceTrend key={card.id} card={card} />
 
           {textParagraphs.length > 0 && (
             <div className="modal-text-area">

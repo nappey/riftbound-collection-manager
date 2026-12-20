@@ -104,7 +104,6 @@ export default function TravelingMerchant({
   merchant, setMerchant, vendorName, setVendorName,
   onAdjust, onAdjustFoil, onConsign, onOpenModal,
 }) {
-  const { setLabels: SET_LABELS } = useGame();
   const [query, setQuery] = useState('');
   const [imgBusy, setImgBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -257,7 +256,7 @@ export default function TravelingMerchant({
                       {c.media?.image_url ? <img src={c.media.image_url} alt="" loading="lazy" /> : null}
                     </div>
                     <span className="tm-result-name">{c.name}</span>
-                    <span className="tm-result-set">{SET_LABELS[c.set?.set_id] ?? c.set?.set_id}{printingLabel(c) !== 'Standard' ? ` · ${printingLabel(c)}` : ''}</span>
+                    <span className="tm-result-set">{printingLabel(c)}</span>
                     <div className="tm-result-actions">
                       {!alwaysFoil && normal > 0 && (
                         <button className="btn sm" onClick={() => consign(c.id, false)}>+ Add ({normal})</button>

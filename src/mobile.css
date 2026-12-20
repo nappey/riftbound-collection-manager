@@ -4,7 +4,7 @@
    layouts. The Electron window never gets this narrow, so this only affects
    the web app on phones.
 
-   • Header: brand mark, game switch and settings on one row; search below.
+   • Header: brand mark and settings on one row; search below.
    • Sections move to a bottom tab bar (safe-area aware).
    • Filters open in a bottom sheet; stats sit in a strip above the cards.
    • Two-column card grid with touch-sized controls; full-screen card sheet.
@@ -35,8 +35,6 @@
   .header-right { grid-area: right; gap: 4px; }
   .header-csv { display: none; }
   .header-right .btn-sq { width: 38px; height: 38px; }
-  .game-switch { margin-left: 0; }
-  .game-switch button { height: 30px; padding: 0 10px; }
 
   /* ── Bottom tab bar ── */
   .subnav {
@@ -45,8 +43,7 @@
     padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
     z-index: 40;
     pointer-events: auto;
-    background: color-mix(in oklch, var(--bg-0) 90%, transparent);
-    backdrop-filter: blur(16px);
+    background: var(--bg-0);
     border-top: 1px solid var(--border-0);
   }
   .subnav .stats-row { display: none; }
@@ -57,7 +54,7 @@
   .subnav .nav-dock .sliding-tab {
     flex: 1; height: 100%; padding: 0 2px;
     flex-direction: column; justify-content: center; gap: 3px;
-    font-size: 10.5px; letter-spacing: 0.02em;
+    font-size: 10.5px;
   }
   .subnav .nav-dock .sliding-tab .tab-icon { width: 19px; height: 19px; }
   .subnav .nav-dock .sliding-tab-badge { display: none; }
@@ -82,18 +79,18 @@
   .mobile-stats .stat .stat-label { font-size: 9px; }
   .mobile-stats .stat .stat-value { font-size: 13px; }
 
-  /* set progress: stack logo, counts and legend */
-  .set-progress { grid-template-columns: 1fr; padding: 12px 14px; gap: 10px; }
-  .set-progress-head { flex-wrap: wrap; }
-  .set-progress-head .set-logo { max-height: 30px; }
-  .set-progress-sub { white-space: normal; }
-  .progress-legend { flex-wrap: wrap; gap: 6px 12px; font-size: 11.5px; }
+  /* set picker over a thin progress strip, frozen together */
+  .set-bar { top: -14px; flex-direction: column; align-items: stretch; gap: 8px; margin: 0 -12px 12px; padding: 8px 12px; }
+  .set-bar .set-logo, .set-bar .set-cover { display: none; }
+  .set-progress-main { gap: 5px; }
+  .set-bar .progress-legend { flex-wrap: nowrap; gap: 10px; font-size: 11px; white-space: nowrap; }
+  .set-bar .set-progress-bar { height: 5px; }
 
   /* filters button + toolbar */
   .content-toolbar { gap: 8px; flex-wrap: wrap; }
   .mobile-filter-btn { height: 34px; gap: 6px; }
   .mobile-filter-count {
-    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px;
     display: inline-grid; place-items: center;
     font-size: 10.5px; font-weight: 700; background: var(--accent); color: var(--on-accent);
   }
@@ -102,13 +99,19 @@
   /* ── Cards: two columns, touch-sized controls ── */
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .card-cell { font-size: 12px; }
-  .card-body { padding: 8px; gap: 8px; }
-  .counter-row { flex-direction: column; align-items: stretch; }
+  .card-body { padding: 8px; gap: 6px; }
+  .card-panel { max-height: 100%; }
+  .card-panel > .counter-row { flex-direction: column; align-items: stretch; }
+  .card-add { width: 40px; height: 36px; }
   .stepper { height: 34px; }
   .stepper button { width: 36px; }
   .stepper .val { white-space: nowrap; font-size: 13px; }
   .card-trade-row .tag-btn { height: 32px; }
-  .promo-row { gap: 6px; }
+  .promo-row { flex-wrap: wrap; gap: 6px; }
+  .promo-row .counter-row { flex: 1 0 100%; }
+  .promo-row .tag-btn { flex: 1; height: 32px; }
+  .printing-row { flex-wrap: wrap; }
+  .printing-row .card-row { margin-left: 44px; }
 
   /* ── Bottom sheet (filters) ── */
   .sheet-backdrop {
@@ -132,6 +135,8 @@
   }
   .sheet-head b { font-size: 15px; }
   .sheet-grip { position: absolute; top: 7px; left: 50%; translate: -50% 0; width: 38px; height: 4px; border-radius: 4px; background: var(--border-1); }
+  .filter-sheet .price-box { height: 40px; }
+  .filter-sheet .price-box input { font-size: 16px; } /* 16px stops iOS zooming on focus */
   .filter-sheet .sidebar { position: static; max-height: none; border: none; padding: 0; background: transparent; overflow: visible; }
   @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 
@@ -166,11 +171,32 @@
 
   /* ── Deck builder: one pane at a time ── */
   .db-wrap { grid-template-columns: 1fr; gap: 12px; }
-  .db-wrap.m-pane-cards > .db-deck-panel { display: none; }
-  .db-wrap.m-pane-deck > .db-editor > :not(.db-editor-head):not(.db-mobile-switch) { display: none; }
-  .db-mobile-switch { display: flex; width: 100%; }
-  .db-mobile-switch button { flex: 1; height: 36px; font-size: 13px; }
-  .db-mobile-count { font-family: var(--font-mono); font-size: 11px; opacity: 0.75; margin-left: 4px; }
+  .db-wrap.db-wrap { --dbnav-h: 54px; padding-bottom: calc(var(--dbnav-h) + 16px); }
+  .db-wrap.m-pane-cards > .db-deck-panel, .db-wrap:not(.view-build) > .db-deck-panel { display: none; }
+  .db-wrap.view-build.m-pane-deck > .db-editor { display: contents; } /* so the health bar stays stuck above the deck */
+  .db-wrap.view-build.m-pane-deck > .db-editor > :not(.db-editor-head):not(.db-health) { display: none; }
+  .db-wrap .db-tabs, .db-wrap .db-tabbar [role="tablist"] { display: none; } /* the bottom bar replaces them */
+  .db-bottomnav {
+    position: fixed; left: 0; right: 0; bottom: var(--mbar-h); z-index: 41; height: var(--dbnav-h);
+    display: flex; padding: 4px 6px; gap: 2px;
+    background: var(--bg-1); border-top: 1px solid var(--border-1);
+    box-shadow: 0 calc(env(safe-area-inset-bottom) + 1px) 0 0 var(--bg-1), 0 -10px 24px oklch(0 0 0 / 0.35);
+  }
+  .db-bottomnav > button, .db-bottomnav .om-btn {
+    flex: 1; width: auto; height: 100%; min-width: 0; padding: 0 2px; border: 0; border-radius: 10px; background: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    color: var(--text-1); font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1.2;
+  }
+  .db-bottomnav small { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 500; opacity: 0.85; }
+  .db-bottomnav > button.active, .db-bottomnav .om-wrap.active .om-btn { background: var(--accent-soft); color: var(--text-0); box-shadow: inset 0 2px 0 var(--accent); }
+  .db-bottomnav .om-wrap { flex: 1; }
+  .db-bottomnav .om-menu { top: auto; bottom: calc(100% + 8px); }
+  .db-bottomnav .om-item { min-height: 42px; font-size: 14px; }
+  /* Swiping a card: right adds a copy, left takes one out */
+  [data-swipe] { touch-action: pan-y; }
+  [data-swiping] { position: relative; z-index: 3; }
+  [data-swiping="add"] { box-shadow: -4px 0 0 var(--ok); }
+  [data-swiping="remove"] { box-shadow: 4px 0 0 var(--miss); }
   .db-wrap .db-titlebar { flex-wrap: wrap; gap: 6px; }
   .db-wrap .db-title { flex: 1 1 160px; flex-wrap: wrap; }
   .db-wrap .db-name-input { flex: 1 1 140px; min-width: 0; height: 36px; font-size: 16px; }
@@ -198,7 +224,7 @@
   .db-wrap.db-wrap .db-mini-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .db-wrap.db-wrap.lib-cols .db-lib-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .db-mini-controls { display: none !important; }
-  .db-mini-tile.picked .db-mini-tile-art { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); transform: translateY(-2px); }
+  .db-mini-tile.picked .db-mini-tile-art { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .db-panel-identity { flex-direction: column; }
   .db-panel-export { flex-direction: column; }
   .db-panel-export .btn { width: 100%; justify-content: center; height: 38px; }
@@ -208,7 +234,7 @@
 
   /* action bar for the tapped deck card, above the tab bar */
   .db-action-bar {
-    position: fixed; left: 8px; right: 8px; bottom: calc(var(--mbar-h) + 8px); z-index: 45;
+    position: fixed; left: 8px; right: 8px; bottom: calc(var(--mbar-h) + var(--dbnav-h, 0px) + 8px); z-index: 45;
     display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
     background: var(--bg-1); border: 1px solid var(--accent-line); border-radius: 14px;
     box-shadow: 0 12px 30px oklch(0 0 0 / 0.55);
@@ -225,8 +251,8 @@
 
   /* "Added …" toast */
   .db-toast {
-    position: fixed; left: 50%; bottom: calc(var(--mbar-h) + 14px); translate: -50% 0; z-index: 46;
-    max-width: calc(100% - 32px); padding: 9px 14px; border-radius: 999px;
+    position: fixed; left: 50%; bottom: calc(var(--mbar-h) + var(--dbnav-h, 0px) + 14px); translate: -50% 0; z-index: 46;
+    max-width: calc(100% - 32px); padding: 9px 14px; border-radius: 5px;
     background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 600;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     box-shadow: 0 8px 22px oklch(0 0 0 / 0.45);
@@ -242,7 +268,6 @@
   .shp-gear-big { width: 150px; height: 150px; top: auto; bottom: calc(var(--mbar-h) + 10px); right: -60px; opacity: 0.5; }
   .shp-crystal-a { top: 18%; left: auto; right: 8%; }
   .theme-art { width: 420px; height: 420px; right: -140px; top: -80px; }
-  .theme-sigil { width: 340px; height: 340px; right: -120px; top: -100px; }
   .z-art { width: 100%; right: 0; top: 80px; height: 380px; }
   .n-panorama { height: 320px; }
   .theme-backdrop .shp, .z-art, .n-panorama { translate: none !important; }

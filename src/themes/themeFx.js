@@ -7,6 +7,8 @@
 // Installed only while such a theme is active; skipped entirely when the
 // system asks for reduced motion.
 
+import { reduceMotion } from '../utils/displayPrefs';
+
 const BURSTS = {
   piltover: { count: 0 }, // parallax only — no bursts
   noxus: {
@@ -95,8 +97,7 @@ function install(cfg) {
 
 // Turn effects on for themes that define them, off for the rest.
 export function setThemeFx(themeId) {
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const cfg = reduce ? null : BURSTS[themeId] ?? null;
+  const cfg = reduceMotion() ? null : BURSTS[themeId] ?? null;
   if (current?.id === themeId && cfg) return;
   current?.teardown();
   current = cfg ? { id: themeId, teardown: install(cfg) } : null;

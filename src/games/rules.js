@@ -3,9 +3,8 @@
 // threaded through every component. Riftbound cards carry no `game` field, so
 // they keep resolving to the Riftbound rules unchanged.
 import * as riftbound from './riftboundRules';
-import * as cyberpunk from './cyberpunkRules';
 
-const RULES = { riftbound, cyberpunk };
+const RULES = { riftbound };
 
 export function rulesFor(card) {
   return RULES[card?.game] ?? riftbound;

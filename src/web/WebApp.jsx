@@ -13,6 +13,10 @@ import { THEMES, switchTheme, loadThemeId } from '../themes';
 import logoUrl from '../assets/logo.png';
 import { findShareCode, decodeShare } from '../utils/shareLink';
 import { uniqueById } from '../utils/dedupeCards';
+import { indexPrintings } from '../utils/printings';
+import { DisplayDialog } from '../components/DisplayOptions';
+import { install, useCanInstall, useOnline } from './pwa';
+import { deckCardIds, saveDeckImages } from './offlineImages';
 
 // Standalone deck builder for GitHub Pages. The card list and prices come from
 // a snapshot the Pages workflow builds (scripts/build-web-data.mjs) because the
@@ -85,7 +89,11 @@ export default function WebApp() {
   const [sharedDeck, setSharedDeck] = useState(null); // decoded #deck= link, until the builder opens it
   const consumeShared = useCallback(() => setSharedDeck(null), []);
 
-  // Share links (#deck=…) open as a new deck; the hash is cleared so a reload
+  const online = useOnline();
+  const canInstall = useCanInstall();
+  const [showDisplay, setShowDisplay] = useState(false);
+
+  // Share links (#deck=…, #tree=…) open as a new deck; the hash is cleared so a reload
   // doesn't add it twice.
   useEffect(() => {
     const read = () => {
@@ -123,6 +131,22 @@ export default function WebApp() {
   useEffect(() => {
     try { localStorage.setItem(BACKUP_KEY, JSON.stringify(backup)); } catch { /* storage full or blocked */ }
   }, [backup]);
+
+  // A while after the last change, save the decks' card pictures for offline use.
+  useEffect(() => {
+    if (status !== 'ready' || !online || !decks.length) return undefined;
+    const stop = new AbortController();
+    const t = setTimeout(() => {
+      const byId = new Map(allCards.map(c => [c.id, c]));
+      // Rune decks hold domains, not cards; the builder shows each domain's main printing.
+      const printings = indexPrintings(allCards);
+      const domains = new Set(decks.flatMap(d => Object.keys(d.runes ?? {})));
+      const runes = allCards.filter(c => c.classification?.type === 'Rune' && printings.get(c.id)?.base === c && c.classification.domain?.some(x => domains.has(x)));
+      const urls = [...decks.flatMap(d => [...deckCardIds(d, byId)].map(id => byId.get(id))), ...runes].map(c => c.media?.image_url).filter(Boolean);
+      saveDeckImages(urls, stop.signal).catch(() => { /* storage full or blocked */ });
+    }, 8000);
+    return () => { clearTimeout(t); stop.abort(); };
+  }, [status, online, decks, allCards]);
 
   const flash = (text) => { setNotice(text); setTimeout(() => setNotice(''), 2600); };
 
@@ -165,6 +189,7 @@ export default function WebApp() {
 
   return (
     <GameContext.Provider value={game}>
+      <a className="skip-link" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the deck builder</a>
       <ThemeBackdrop />
       <div className="app web-app">
         <header className="app-header web-header">
@@ -175,6 +200,7 @@ export default function WebApp() {
             </div>
           </div>
           <div className="header-right web-header-right">
+            {!online && <span className="web-offline" role="status" title="Your decks still save in this browser. Prices and the card list update when you’re back online.">Offline</span>}
             {updated && <span className="web-updated" title="When the card list was last refreshed">Cards updated {updated}</span>}
             <label className="web-theme" title="Theme">
               <span className="sr-only">Theme</span>
@@ -192,11 +218,15 @@ export default function WebApp() {
                   { label: 'Back up decks', disabled: !decks.length, onSelect: backupDecks },
                   { label: 'Restore from a backup', onSelect: () => fileRef.current?.click() },
                   'divider',
+                  { label: 'Display', hint: 'Text, contrast', onSelect: () => setShowDisplay(true) },
+                  canInstall && { label: 'Install on this phone', onSelect: install },
                   { label: 'How to use this', onSelect: () => { window.location.href = '../guide/'; } },
                   { label: 'All tools', onSelect: () => { window.location.href = '../'; } },
                 ]}
               />
             ) : (<>
+              <button className="btn ghost" onClick={() => setShowDisplay(true)} title="Text size, contrast and motion">Display</button>
+              {canInstall && <button className="btn ghost" onClick={install} title="Open the deck builder in its own window, also offline">Install</button>}
               <a className="btn ghost web-help-link" href="../guide/">Guide</a>
               <button className="btn ghost" onClick={backupDecks} disabled={!decks.length} title="Download your decks as a file">Back up decks</button>
               <button className="btn ghost" onClick={() => fileRef.current?.click()} title="Load decks from a backup file">Restore</button>
@@ -212,7 +242,7 @@ export default function WebApp() {
           </div>
         </header>
 
-        <main className="web-main">
+        <main className="web-main" id="main" tabIndex={-1}>
           {status === 'loading' && (
             <div className="web-state">
               <div className="web-spinner" aria-hidden="true" />
@@ -275,6 +305,7 @@ export default function WebApp() {
         onClose={() => setModalCard(null)}
         onStartDeck={startDeck}
       />
+      {showDisplay && <DisplayDialog onClose={() => setShowDisplay(false)} />}
       {notice && <div className="web-notice" role="status">{notice}</div>}
     </GameContext.Provider>
   );

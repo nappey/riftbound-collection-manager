@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { isAlwaysFoil, isSingleton, isBattlefield, playsetTarget } from '../utils/playset';
-import { printingKey } from '../utils/printings';
+import { printingKey, printingLabel } from '../utils/printings';
 import { baseIdOf } from '../utils/cardGroups';
 import { useGame } from '../games/GameContext';
 import { entryProgressKey, ENTRY_VIEW_KEY } from '../games/storage';
@@ -191,7 +191,7 @@ function ConfigScreen({ allCards, view, onViewChange, onStart }) {
 
 function CardEntryScreen({
   cards, setLabel, domain, collection, foilCollection, onAdjust, onAdjustFoil, onDone,
-  promoByName = {}, promoShortLabels = {}, altArtsByKey = {}, initialIndex = 0, onIndexChange, showCardSet = false,
+  promosByCard, altArtsByKey = {}, initialIndex = 0, onIndexChange, showCardSet = false,
 }) {
   const game = useGame();
   const SET_LABELS = game.setLabels;
@@ -223,8 +223,8 @@ function CardEntryScreen({
     ...(altArtsByKey[`${card.set?.set_id}|${printingKey(card)}`] ?? []),
   ];
   const cardPromos = [
-    ...cardAlts.map(p => ({ p, label: 'Alt Art' })),
-    ...(promoByName[card.name.toLowerCase().trim()] ?? []).map(p => ({ p, label: promoShortLabels[p.set?.set_id] ?? 'Promo' })),
+    ...cardAlts.map(p => ({ p, label: printingLabel(p) })),
+    ...(promosByCard?.get(card.id) ?? []).map(p => ({ p, label: printingLabel(p) })),
   ].map(({ p, label }) => ({
     card: p,
     label,
@@ -288,7 +288,7 @@ function CardEntryScreen({
           }
         </div>
         <div className="entry-meta-row">
-          <span style={{fontFamily: 'var(--font-mono)', color: 'var(--text-3)', fontSize: 11}}>{card.code ?? card.id?.toUpperCase()}</span>
+          <span style={{fontVariantNumeric: 'tabular-nums', color: 'var(--text-3)', fontSize: 11}}>{card.code ?? card.id?.toUpperCase()}</span>
           {showCardSet && (
             <span style={{color: 'var(--accent)', fontSize: 12}}>{SET_LABELS[card.set?.set_id] ?? card.set?.set_id}</span>
           )}
@@ -426,7 +426,7 @@ function CardEntryScreen({
           return (
             <div key={p.id} className="entry-question promo-q">
               <div className="q-head">
-                <div className="q-label promo-label">{label}{pFoil ? <> <Sparkle /></> : ''} variant</div>
+                <div className="q-label promo-label">{label}{pFoil ? <> <Sparkle /></> : ''}</div>
                 <div className="yn">
                   <button className={`no${pCombined === 0 ? ' active' : ''}`} onClick={() => { setPC(0); setPFC(0); }}>No</button>
                   <button className={`yes${pCombined >= 3 ? ' active' : ''}`} onClick={() => pFoil ? setPFC(3) : setPC(Math.max(0, 3 - pFoilCount))}>Yes</button>
@@ -582,7 +582,7 @@ function GridEntryScreen({ cards, setLabel, domain, collection, foilCollection, 
 
 // ── Page root ──────────────────────────────────────────────────
 
-export default function SetEntry({ allCards, collection, foilCollection, onAdjust, onAdjustFoil, promoByName = {}, promoShortLabels = {} }) {
+export default function SetEntry({ allCards, collection, foilCollection, onAdjust, onAdjustFoil, promosByCard }) {
   const game = useGame();
   const SET_LABELS = game.setLabels;
   const [session, setSession] = useState(null);
@@ -663,8 +663,7 @@ export default function SetEntry({ allCards, collection, foilCollection, onAdjus
       onAdjust={onAdjust}
       onAdjustFoil={onAdjustFoil}
       onDone={() => setSession(null)}
-      promoByName={promoByName}
-      promoShortLabels={promoShortLabels}
+      promosByCard={promosByCard}
       altArtsByKey={altArtsByKey}
       initialIndex={progress[session.key] ?? 0}
       onIndexChange={(i) => saveIndex(session.key, i)}

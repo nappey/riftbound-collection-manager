@@ -63,7 +63,7 @@ html[data-theme="zaun"] body {
 
 /* ── Backdrop: hide the other themes' layers, show Zaun's ── */
 [data-theme="zaun"] .theme-backdrop { height: 100vh; }
-[data-theme="zaun"] :is(.theme-lattice, .theme-art, .theme-sigil) { display: none; }
+[data-theme="zaun"] .theme-art { display: none; }
 .zaun-layer { display: none; }
 [data-theme="zaun"] .zaun-layer { display: block; position: absolute; inset: 0; overflow: hidden; }
 

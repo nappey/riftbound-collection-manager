@@ -115,7 +115,7 @@ export default function DeckCheck({ allCards, collection }) {
                   .map(({name, quantity, card}, i) => (
                     <div key={i} className="deck-needed-row">
                       <span style={{color: 'var(--text-1)'}}>{name}</span>
-                      <span style={{color: 'var(--warn)', fontFamily: 'var(--font-mono)'}}>
+                      <span style={{color: 'var(--warn)', fontVariantNumeric: 'tabular-nums'}}>
                         +{quantity - (collection[card.id] ?? 0)}
                       </span>
                     </div>
@@ -123,7 +123,7 @@ export default function DeckCheck({ allCards, collection }) {
                 {Object.values(matched).flat().filter(({card}) => !card).map(({name}, i) => (
                   <div key={'u' + i} className="deck-needed-row">
                     <span style={{color: 'var(--text-2)'}}>{name}</span>
-                    <span style={{color: 'var(--miss)', fontFamily: 'var(--font-mono)', fontSize: 10.5}}>UNKNOWN</span>
+                    <span style={{color: 'var(--miss)', fontSize: 11.5}}>Unknown</span>
                   </div>
                 ))}
                 {Object.values(matched).flat().filter(({card, quantity}) => card && (collection[card.id] ?? 0) >= quantity).length === Object.values(matched).flat().filter(({card}) => card).length && (

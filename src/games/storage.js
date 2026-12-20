@@ -1,6 +1,5 @@
 // Per-game localStorage namespaces. Riftbound keeps its original literal keys
 // so existing collections keep loading; every other game is prefixed by id.
-export const ACTIVE_GAME_KEY = 'card-manager-active-game';
 
 // Device sync (see src/sync/). Not per-game: one sync file covers every game.
 export const DEVICE_ID_KEY   = 'card-manager-device-id';
@@ -17,6 +16,11 @@ export const entryProgressKey = (gameId) => `card-manager-entry-progress:${gameI
 export const ENTRY_VIEW_KEY = 'card-manager-entry-view';
 // Deck builder: Classic or Workspace layout, per device.
 export const DECK_LAYOUT_KEY = 'card-manager-deck-layout';
+
+// Text size, contrast and motion, per device.
+export const DISPLAY_PREFS_KEY = 'card-manager-display-prefs';
+// The tournament round being played, per device, so a reload doesn't lose it.
+export const TOURNAMENT_KEY = 'card-manager-tournament-round';
 
 // Fired after a hook-managed key changes, so the app can mirror it to sync.
 export const DATA_CHANGED_EVENT = 'card-manager-data-changed';

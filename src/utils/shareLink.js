@@ -1,5 +1,5 @@
 // Share a deck or build as a link: the list is deflated and base64url-encoded
-// into the URL hash (#deck=…), so nothing is uploaded anywhere. The web deck
+// into the URL hash (#deck=…, or #tree=… for a whole build tree), so nothing is uploaded anywhere. The web deck
 // builder opens these links; the app's Import box accepts them too.
 
 export const SHARE_BASE = 'https://nappey.github.io/riftbound-collection-manager/deckbuilder/';
@@ -44,15 +44,20 @@ export async function shareUrl(payload) {
   return `${SHARE_BASE}#deck=${await encodeShare(payload)}`;
 }
 
-/** The encoded part of a share link (or a bare #deck= hash), else null. */
+/** A link to a whole build tree (see treeShare.js). */
+export async function treeUrl(payload) {
+  return `${SHARE_BASE}#tree=${await encodeShare(payload)}`;
+}
+
+/** The encoded part of a share link (or a bare #deck= / #tree= hash), else null. */
 export function findShareCode(text) {
-  const m = /#deck=([A-Za-z0-9_-]+)/.exec(String(text ?? ''));
+  const m = /#(?:deck|tree)=([A-Za-z0-9_-]+)/.exec(String(text ?? ''));
   return m ? m[1] : null;
 }
 
-// Real decks are a few hundred bytes; refuse anything far bigger so a crafted
+// Real decks are a few hundred bytes and build trees a few thousand; refuse anything far bigger so a crafted
 // link can't hang the page (oversized code, or a decompression bomb).
-const MAX_CODE = 16 * 1024;
+export const MAX_CODE = 32 * 1024;
 const MAX_JSON = 256 * 1024;
 async function inflateCapped(bytes) {
   const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
@@ -77,6 +82,7 @@ export async function decodeShare(code) {
     if (typeof code !== 'string' || code.length > MAX_CODE) return null;
     const json = new TextDecoder().decode(await inflateCapped(fromB64Url(code)));
     const p = JSON.parse(json);
+    if (p?.kind === 'build-tree') return Array.isArray(p.nodes) ? p : null; // readTree checks the rest
     if (p?.v !== VERSION || typeof p.m !== 'object') return null;
     return p;
   } catch {

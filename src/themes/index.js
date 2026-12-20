@@ -8,6 +8,7 @@ import orderArt from '../rune-images/Order-Showcase.jpg';
 import zaunArt from '../zaun-art/jinx.jpg';
 import noxusArt from '../noxus-art/splash-darius.jpg';
 import { setThemeFx } from './themeFx';
+import { reduceMotion } from '../utils/displayPrefs';
 import './piltover.css';
 import './zaun.css';
 import './noxus.css';
@@ -54,8 +55,7 @@ export function applyTheme(id) {
 // Switch themes with a circular wipe growing from the click point (View
 // Transitions); falls back to an instant switch.
 export function switchTheme(id, origin) {
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!document.startViewTransition || reduce) { applyTheme(id); return; }
+  if (!document.startViewTransition || reduceMotion()) { applyTheme(id); return; }
   const root = document.documentElement;
   root.style.setProperty('--vt-x', origin ? `${origin.x}px` : '50%');
   root.style.setProperty('--vt-y', origin ? `${origin.y}px` : '50%');

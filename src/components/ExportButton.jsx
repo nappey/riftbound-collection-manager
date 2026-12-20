@@ -16,8 +16,7 @@ function download(content, filename, mime) {
 
 // ── Component ──────────────────────────────────────────────────
 
-// The CSV layout is per game (Riftbound: Piltover Archive format; Cyberpunk:
-// set code + number + printing id) — see each game's `csv.generate`.
+// The CSV layout (Piltover Archive format) comes from the game's `csv.generate`.
 export default function ExportButton({ allCards, collection, foilCollection }) {
   const game = useGame();
   const date = new Date().toISOString().slice(0, 10);

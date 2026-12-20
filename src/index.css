@@ -2,11 +2,11 @@
   /* ── Theme inputs ── each theme (src/themes.js, [data-theme] below) sets
      these; every surface/text/accent token is derived from them. */
   --th-hue: 282;          /* tint of backgrounds, borders and text */
-  --th-chroma: 1;         /* how strongly the tint shows */
+  --th-chroma: 0.4;       /* how strongly the tint shows */
   --accent: oklch(0.72 0.15 282);
-  --accent-2: oklch(0.66 0.16 258);   /* gradient partner */
-  --ambient: oklch(0.66 0.16 200);    /* second background glow */
-  --on-accent: #fff;                  /* text on solid accent */
+  --accent-2: oklch(0.66 0.16 258);   /* second chart colour; special themes */
+  --ambient: oklch(0.66 0.16 200);    /* special themes only */
+  --on-accent: oklch(0.18 0.03 282); /* text on solid accent */
 
   --ok: oklch(0.74 0.14 155);
   --warn: oklch(0.78 0.14 80);
@@ -19,22 +19,12 @@
   --d-fury: oklch(0.62 0.20 25);    /* red */
   --d-mind: oklch(0.66 0.16 258);   /* blue */
   --d-order: oklch(0.82 0.15 95);   /* yellow */
-  /* Cyberpunk TCG colors */
-  --d-red: oklch(0.62 0.21 25);
-  --d-blue: oklch(0.66 0.16 250);
-  --d-green: oklch(0.72 0.16 150);
-  --d-yellow: oklch(0.86 0.17 95);
 
   --r-common: oklch(0.7 0.01 270);
   --r-uncommon: oklch(0.74 0.10 200);
   --r-rare: oklch(0.78 0.13 90);
   --r-epic: oklch(0.72 0.15 305);
   --r-showcase: oklch(0.78 0.14 340);
-  --r-nova-rare: oklch(0.8 0.15 60);
-  --r-secret: oklch(0.72 0.17 340);
-  --r-iconic-legend: oklch(0.84 0.16 95);
-  --r-iconic-other: oklch(0.76 0.12 200);
-  --r-iconic-secret: oklch(0.7 0.19 320);
 
   --radius-sm: 4px;
   --radius-md: 6px;
@@ -52,13 +42,13 @@
 }
 
 /* ── Riftbound themes ── one per domain, plus Rift (the original violet). */
-[data-theme="rift"]  { --th-hue: 282; --th-chroma: 1;   --accent: oklch(0.72 0.15 282); --accent-2: oklch(0.66 0.16 258); --ambient: oklch(0.66 0.16 200); --on-accent: #fff; }
-[data-theme="fury"]  { --th-hue: 25;  --th-chroma: 1.05; --accent: oklch(0.68 0.19 28);  --accent-2: oklch(0.76 0.16 58);  --ambient: oklch(0.62 0.20 40); --on-accent: #fff; }
-[data-theme="calm"]  { --th-hue: 168; --th-chroma: 0.95; --accent: oklch(0.75 0.14 158); --accent-2: oklch(0.74 0.11 195); --ambient: oklch(0.70 0.12 185); --on-accent: oklch(0.18 0.03 168); }
-[data-theme="mind"]  { --th-hue: 252; --th-chroma: 1.15; --accent: oklch(0.71 0.15 250); --accent-2: oklch(0.80 0.12 215); --ambient: oklch(0.70 0.14 225); --on-accent: #fff; }
-[data-theme="body"]  { --th-hue: 48;  --th-chroma: 0.95; --accent: oklch(0.77 0.15 60);  --accent-2: oklch(0.82 0.14 82);  --ambient: oklch(0.70 0.15 40);  --on-accent: oklch(0.20 0.03 50); }
-[data-theme="chaos"] { --th-hue: 312; --th-chroma: 1.15; --accent: oklch(0.68 0.19 312); --accent-2: oklch(0.67 0.20 345); --ambient: oklch(0.60 0.20 330); --on-accent: #fff; }
-[data-theme="order"] { --th-hue: 88;  --th-chroma: 0.7;  --accent: oklch(0.84 0.14 92);  --accent-2: oklch(0.78 0.13 70);  --ambient: oklch(0.80 0.12 95);  --on-accent: oklch(0.20 0.03 85); }
+[data-theme="rift"]  { --th-hue: 282; --th-chroma: 0.4;   --accent: oklch(0.72 0.15 282); --accent-2: oklch(0.66 0.16 258); --ambient: oklch(0.66 0.16 200); --on-accent: oklch(0.18 0.03 282); }
+[data-theme="fury"]  { --th-hue: 25;  --th-chroma: 0.45; --accent: oklch(0.68 0.19 28);  --accent-2: oklch(0.76 0.16 58);  --ambient: oklch(0.62 0.20 40); --on-accent: oklch(0.18 0.03 25); }
+[data-theme="calm"]  { --th-hue: 168; --th-chroma: 0.4; --accent: oklch(0.75 0.14 158); --accent-2: oklch(0.74 0.11 195); --ambient: oklch(0.70 0.12 185); --on-accent: oklch(0.18 0.03 168); }
+[data-theme="mind"]  { --th-hue: 252; --th-chroma: 0.5; --accent: oklch(0.71 0.15 250); --accent-2: oklch(0.80 0.12 215); --ambient: oklch(0.70 0.14 225); --on-accent: oklch(0.18 0.03 252); }
+[data-theme="body"]  { --th-hue: 48;  --th-chroma: 0.4; --accent: oklch(0.77 0.15 60);  --accent-2: oklch(0.82 0.14 82);  --ambient: oklch(0.70 0.15 40);  --on-accent: oklch(0.18 0.03 48); }
+[data-theme="chaos"] { --th-hue: 312; --th-chroma: 0.5; --accent: oklch(0.68 0.19 312); --accent-2: oklch(0.67 0.20 345); --ambient: oklch(0.60 0.20 330); --on-accent: oklch(0.18 0.03 312); }
+[data-theme="order"] { --th-hue: 88;  --th-chroma: 0.35;  --accent: oklch(0.84 0.14 92);  --accent-2: oklch(0.78 0.13 70);  --ambient: oklch(0.80 0.12 95);  --on-accent: oklch(0.18 0.03 88); }
 
 /* Derived tokens — also on any [data-theme] element so a theme preview can
    render in its own colors inside another theme. */
@@ -87,11 +77,7 @@
 
 html, body {
   margin: 0;
-  background:
-    radial-gradient(1200px 600px at 15% -10%, color-mix(in oklch, var(--accent) 10%, transparent), transparent 60%),
-    radial-gradient(1000px 700px at 100% 0%, color-mix(in oklch, var(--ambient) 8%, transparent), transparent 55%),
-    var(--bg-0);
-  background-attachment: fixed;
+  background: var(--bg-0);
   color: var(--text-0);
   font-family: var(--font-sans);
   font-feature-settings: 'cv11', 'ss01', 'ss03';
@@ -112,15 +98,6 @@ input, select, textarea { font-family: inherit; }
 
 /* ── Theme backdrop (components/ThemeBackdrop.jsx) ── */
 .theme-backdrop { position: fixed; inset: 0 0 auto 0; height: 620px; pointer-events: none; z-index: 0; overflow: hidden; }
-.theme-lattice {
-  position: absolute; inset: 0;
-  background-image:
-    repeating-linear-gradient(60deg, color-mix(in oklch, var(--accent) 9%, transparent) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(-60deg, color-mix(in oklch, var(--accent) 9%, transparent) 0 1px, transparent 1px 34px);
-  -webkit-mask-image: radial-gradient(70% 90% at 92% 0%, black, transparent 70%);
-  mask-image: radial-gradient(70% 90% at 92% 0%, black, transparent 70%);
-  opacity: 0.55;
-}
 .theme-art {
   position: absolute; top: -170px; right: -40px; width: 720px; height: 720px;
   background: var(--theme-art, none) center 40% / 130% no-repeat;
@@ -128,11 +105,28 @@ input, select, textarea { font-family: inherit; }
   mask-image: radial-gradient(closest-side, black 25%, transparent 100%);
   opacity: 0.2; filter: saturate(1.15);
 }
-.theme-sigil {
-  position: absolute; top: -150px; right: 40px; width: 560px; height: 560px;
-  color: var(--accent); opacity: 0.07;
-  animation: sigil-turn 360s linear infinite;
+
+/* ── Display options (utils/displayPrefs.js) ── */
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.db-wrap .db-mini-tile:focus-within:not(.dragging) .db-mini-controls { display: flex; }
+html[data-contrast="high"], html[data-contrast="high"] [data-theme] {
+  --bg-0: oklch(0.09 calc(0.010 * var(--th-chroma)) var(--th-hue));
+  --bg-1: oklch(0.13 calc(0.014 * var(--th-chroma)) var(--th-hue));
+  --border-0: oklch(0.50 calc(0.034 * var(--th-chroma)) var(--th-hue));
+  --border-1: oklch(0.64 calc(0.042 * var(--th-chroma)) var(--th-hue));
+  --text-0: oklch(1 0 0);
+  --text-1: oklch(0.94 calc(0.010 * var(--th-chroma)) var(--th-hue));
+  --text-2: oklch(0.86 calc(0.014 * var(--th-chroma)) var(--th-hue));
+  --text-3: oklch(0.79 calc(0.018 * var(--th-chroma)) var(--th-hue));
 }
-[data-theme="rift"] .theme-sigil { opacity: 0.14; }
-@keyframes sigil-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .theme-sigil { animation: none; } }
+html[data-contrast="high"] .theme-backdrop { display: none; }
+html[data-contrast="high"] :focus-visible { outline: 3px solid #fff !important; outline-offset: 2px; }
+html[data-motion="reduce"] :is(*, *::before, *::after) { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+html[data-motion="reduce"] .db-toast { animation: none !important; } /* the fade-out would hide it at once */
+@media (prefers-reduced-motion: reduce) { .db-wrap .db-toast { animation: none; } }
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 2000; padding: 10px 16px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 700; transform: translateY(-80px); }
+.skip-link:focus { transform: none; }
+
+.do-rows { display: grid; gap: 14px; }
+.do-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.pt-dialog.do-dialog { width: min(440px, 100%); }

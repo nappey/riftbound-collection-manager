@@ -10,6 +10,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadCardData, loadPrices } from '../src/games/riftboundData.js';
+import { addDay, validHistory } from '../src/utils/priceHistory.js';
 
 const outDir = path.resolve(process.argv[2] ?? 'dist-web/data');
 const TCGCSV_BASE = 'https://tcgcsv.com/tcgplayer/89';
@@ -50,12 +51,36 @@ async function withPromoFallback(cards) {
   return [...cards, ...saved];
 }
 
+// Price history lives only in the published site: each run downloads the last
+// one, adds today, and publishes it again. The first run starts from the
+// committed seed (weekly prices from tcgcsv's archive). Any other failure stops
+// the build, because publishing without the file would lose the days in it.
+const HISTORY_URL = process.env.PRICE_HISTORY_URL
+  ?? 'https://nappey.github.io/riftbound-collection-manager/deckbuilder/data/price-history.json';
+const SEED = new URL('./web-data/price-history-seed.json', import.meta.url);
+async function lastHistory() {
+  let why = '';
+  for (let i = 0; i < 4; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 3000 * i));
+    try {
+      const res = await fetch(`${HISTORY_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.status === 404) return JSON.parse(await readFile(SEED, 'utf8'));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const h = await res.json();
+      if (!validHistory(h)) throw new Error('unreadable file');
+      return h;
+    } catch (e) { why = e?.message ?? String(e); }
+  }
+  throw new Error(`Couldn't read the published price history (${why}) — not publishing without it`);
+}
+
 const started = Date.now();
 const cards = await withPromoFallback(await loadCardData({ tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE }));
 if (cards.length < 500) throw new Error(`Only ${cards.length} cards loaded — refusing to publish a partial snapshot`);
 const bySet = {};
 for (const c of cards) bySet[c.set?.set_id ?? '?'] = (bySet[c.set?.set_id ?? '?'] ?? 0) + 1;
 console.log('Cards by set:', JSON.stringify(bySet));
+const history = await lastHistory();
 const prices = await loadPrices(TCGCSV_BASE).catch((e) => {
   console.warn('prices unavailable:', e?.message ?? e);
   return {};
@@ -65,6 +90,8 @@ await mkdir(outDir, { recursive: true });
 const meta = { builtAt: new Date().toISOString(), cards: cards.length, prices: Object.keys(prices).length };
 await writeFile(path.join(outDir, 'cards.json'), JSON.stringify(cards));
 await writeFile(path.join(outDir, 'prices.json'), JSON.stringify(prices));
+const today = new Date().toISOString().slice(0, 10);
+await writeFile(path.join(outDir, 'price-history.json'), JSON.stringify(Object.keys(prices).length ? addDay(history, today, prices) : history));
 // Set Entry re-keys counts saved under riftcodex's ids with this.
 await writeFile(path.join(outDir, 'legacy-ids.json'), await readFile(new URL('../src/games/riftboundLegacyIds.json', import.meta.url)));
 await writeFile(path.join(outDir, 'meta.json'), JSON.stringify(meta));

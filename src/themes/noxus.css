@@ -63,7 +63,7 @@ html[data-theme="noxus"] body {
 
 /* ── Backdrop ── */
 [data-theme="noxus"] .theme-backdrop { height: 100vh; }
-[data-theme="noxus"] :is(.theme-lattice, .theme-art, .theme-sigil) { display: none; }
+[data-theme="noxus"] .theme-art { display: none; }
 .noxus-layer { display: none; }
 [data-theme="noxus"] .noxus-layer { display: block; position: absolute; inset: 0; overflow: hidden; }
 

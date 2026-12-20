@@ -1,16 +1,15 @@
 import { groupWithAlts } from '../utils/cardGroups';
 import CardItem from './CardItem';
 
-export function CardGrid({ groups, collection, foilCollection, prices, pricesLoading, onAdjust, onAdjustFoil, onOpenModal, lookingFor = {}, upForTrade = {}, onToggleLF, onToggleUFT, onConsign, promoByName = {}, promoShortLabels = {} }) {
+export function CardGrid({ groups, collection, foilCollection, prices, pricesLoading, onAdjust, onAdjustFoil, onOpenModal, lookingFor = {}, upForTrade = {}, onToggleLF, onToggleUFT, onConsign, promosByCard }) {
   // Flatten groups: each base card + each alt becomes its own cell
   const cells = [];
   for (const { base, alts } of groups) {
-    const promos = (promoByName[base.name.toLowerCase().trim()] ?? []).map(p => ({
+    const promos = (promosByCard?.get(base.id) ?? []).map(p => ({
       card: p,
       count: collection[p.id] ?? 0,
       foilCount: foilCollection[p.id] ?? 0,
       price: prices[p.tcgplayer_id] ?? null,
-      label: promoShortLabels[p.set?.set_id] ?? 'Promo',
     }));
     cells.push({ card: base, promos, isAlt: false });
     for (const alt of alts) {
@@ -44,7 +43,7 @@ export function CardGrid({ groups, collection, foilCollection, prices, pricesLoa
   );
 }
 
-export default function SetSection({ promo, cards, collection, foilCollection, prices, pricesLoading, onAdjust, onAdjustFoil, onOpenModal, lookingFor, upForTrade, onToggleLF, onToggleUFT, onConsign, promoByName, promoShortLabels }) {
+export default function SetSection({ promo, cards, collection, foilCollection, prices, pricesLoading, onAdjust, onAdjustFoil, onOpenModal, lookingFor, upForTrade, onToggleLF, onToggleUFT, onConsign, promosByCard }) {
   const nonRunes = cards.filter((c) => c.classification?.type !== 'Rune');
   const cardGroups = groupWithAlts(nonRunes);
 
@@ -65,8 +64,7 @@ export default function SetSection({ promo, cards, collection, foilCollection, p
           onToggleLF={onToggleLF}
           onToggleUFT={onToggleUFT}
           onConsign={onConsign}
-          promoByName={promoByName}
-          promoShortLabels={promoShortLabels}
+          promosByCard={promosByCard}
         />
       ) : (
         <div className="status-placeholder">No cards match your filters.</div>

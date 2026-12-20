@@ -17,15 +17,15 @@ h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 44px; align-items: center; padding-top: 56px; padding-bottom: 56px; }
 .hero h1 { margin: 0 0 14px; font-size: clamp(32px, 4.4vw, 50px); font-weight: 800; }
 .hero p { margin: 0 0 24px; color: var(--text-1); font-size: 18px; max-width: 46ch; }
-.hero-shot { display: block; border: 1px solid var(--border-1); border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px -20px oklch(0 0 0 / .8); }
+.hero-shot { display: block; border: 1px solid var(--border-1); border-radius: 12px; overflow: hidden; }
 .hero-shot img { display: block; width: 100%; height: auto; }
 .tools { padding-bottom: 64px; }
 .tools h2 { margin: 0 0 16px; font-size: 22px; }
 .tool-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.tool-list a { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 4px 16px; height: 100%; padding: 20px; border: 1px solid var(--border-0); border-radius: 12px; background: var(--bg-1); color: var(--text-1); text-decoration: none; }
+.tool-list a { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 4px 16px; height: 100%; padding: 20px; border: 1px solid var(--border-0); border-radius: 12px; background: var(--bg-1); color: var(--text-1); text-decoration: none; }
 .tool-list li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tool-list a:hover { border-color: var(--accent-line); background: var(--bg-2); }
-.tool-list svg { grid-row: 1 / 3; width: 44px; height: 44px; padding: 10px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tool-list svg { grid-row: 1 / 3; width: 32px; height: 32px; color: var(--text-1); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tool-list h3 { margin: 0; color: var(--text-0); font-size: 18px; }
 .tool-list p { margin: 0; font-size: 15px; }
 

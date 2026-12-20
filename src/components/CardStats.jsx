@@ -13,7 +13,7 @@ const copies = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(1));
 
 // How often each card shows up across a deck's builds, next to what the core
 // plays, so cards that have earned a core slot stand out.
-export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf, mutateDeck, onOpenCard, onStart }) {
+export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf, mutateDeck, onOpenCard, onCompare, onStart }) {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [side, setSide] = useState(false);
@@ -35,6 +35,7 @@ export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf
         <h3>See which cards your builds agree on</h3>
         <p>Card stats compare the builds of this deck: how many play each card, how many copies on average, and whether it’s in your core. Start a build tree, then add a second build to compare.</p>
         <button className="btn primary" onClick={onStart}>Start a build tree</button>
+        {onCompare && <button className="btn" onClick={onCompare}>Compare with another list</button>}
       </div>
     );
   }
@@ -80,6 +81,7 @@ export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf
           {FILTERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
         <label><input type="checkbox" checked={side} onChange={e => setSide(e.target.checked)} /> Count sideboards</label>
+        {onCompare && <button className="btn" onClick={onCompare}>Compare two lists</button>}
         {hasRetired && <label><input type="checkbox" checked={retired} onChange={e => setRetired(e.target.checked)} /> Include retired builds</label>}
       </div>
 

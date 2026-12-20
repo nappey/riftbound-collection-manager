@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import textScale from './vite.textScale.js'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [textScale(), react()],
   // Relative paths so Electron can load dist/index.html from file://
   base: './',
   server: {
@@ -20,12 +21,6 @@ export default defineConfig({
         target: 'https://playriftbound.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/riot/, ''),
-      },
-      // Netdeck.gg card API (Cyberpunk TCG) — same browser-only fallback
-      '/netdeck': {
-        target: 'https://api.netdeck.gg',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/netdeck/, ''),
       },
     },
   },
