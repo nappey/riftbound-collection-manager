@@ -5,21 +5,25 @@ const ZONES = [['main', 'Main'], ['sideboard', 'Side'], ['bench', 'Bench']];
 /**
  * A row per deck zone with "+1 +2 +3" buttons that add that many copies there.
  * `qty` and `room` are { main, sideboard, bench }: copies already in the zone
- * and how many more it can take. `onRemove` adds a − button to each row.
+ * and how many more it can take; `why` says what's stopping a full zone.
+ * `onRemove` adds a − button to each row.
  */
-export function ZoneAdd({ name, cap, qty, room, onAdd, onRemove, className = '' }) {
+export function ZoneAdd({ name, cap, qty, room, why = {}, onAdd, onRemove, className = '' }) {
   return (
     <div className={`za ${className}`} role="group" aria-label={`Add ${name} to the deck`}>
       {ZONES.map(([zone, label]) => (
         <div key={zone} className="za-row">
-          <span className="za-label">{label}{qty[zone] > 0 && <b>×{qty[zone]}</b>}</span>
+          <span className="za-label">
+            {label}{qty[zone] > 0 && <b>×{qty[zone]}</b>}
+            {why[zone] && <small>{why[zone]}</small>}
+          </span>
           {onRemove && (
             <button className="za-btn minus" disabled={!qty[zone]} onClick={() => onRemove(zone)} aria-label={`Remove one from ${label}`}>−</button>
           )}
           {Array.from({ length: cap }, (_, i) => i + 1).map(n => (
             <button
               key={n} className="za-btn" disabled={n > room[zone]} onClick={() => onAdd(zone, n)}
-              title={n > room[zone] ? `No room for ${n} more in ${label}` : `Add ${n} to ${label}`}
+              title={n > room[zone] ? why[zone] || `Only ${room[zone]} more fit${room[zone] === 1 ? 's' : ''}` : `Add ${n} to ${label}`}
               aria-label={`Add ${n} to ${label}`}
             >+{n}</button>
           ))}

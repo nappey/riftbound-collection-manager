@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../games/GameContext';
+import './modals.css';
 
-export default function CardModal({ card, price, pricesLoading, onClose, onStartDeck, friendOwners = [], onUploadArt, onRemoveArt }) {
+export default function CardModal({ card, price, pricesLoading, onClose, onStartDeck, friendOwners = [], onUploadArt, onRemoveArt, onPrev, onNext, position, children }) {
   const game = useGame();
   const fileRef = useRef(null);
   const [artBusy, setArtBusy] = useState(false);
@@ -10,10 +11,14 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
   const { Component: CardText, split } = game.text;
   useEffect(() => {
     if (!card) return;
-    function onKey(e) { if (e.key === 'Escape') onClose(); }
+    function onKey(e) {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') onPrev?.();
+      else if (e.key === 'ArrowRight') onNext?.();
+    }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [card, onClose]);
+  }, [card, onClose, onPrev, onNext]);
 
   if (!card) return null;
 
@@ -38,7 +43,7 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
   const domains = card.classification?.domain ?? [];
   const attrs = card.attributes ?? {};
   const textParagraphs = split(card.text?.plain ?? '');
-  const flavour = card.text?.flavour ?? '';
+  const flavour = (card.text?.flavour ?? '').trim().replace(/^["“]+|["”]+$/g, ''); // the window adds its own quotes
   const normalPrice = price?.normal?.market;
   const foilPrice = price?.foil?.market;
 
@@ -53,6 +58,13 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
             ? <img src={imgSrc} alt={card.name} />
             : <div className="modal-img-placeholder">[{type} · {card.code ?? card.id?.toUpperCase()}]</div>
           }
+          {position && (
+            <div className="modal-nav">
+              <button onClick={onPrev} disabled={!onPrev} aria-label="Previous card" title="Previous (←)">‹</button>
+              <span>{position}</span>
+              <button onClick={onNext} disabled={!onNext} aria-label="Next card" title="Next (→)">›</button>
+            </div>
+          )}
         </div>
 
         {/* Right — details */}
@@ -74,6 +86,8 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
               </span>
             </div>
           </div>
+
+          {children && <div className="modal-actions">{children}</div>}
 
           {isLegend && onStartDeck && (
             <button className="btn primary modal-start-deck" onClick={() => onStartDeck(card)}>

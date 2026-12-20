@@ -472,3 +472,43 @@ export function treeText(nodes, lists, { deckName, decklistFor, nameOf, records 
 }
 
 export { ZONES };
+
+/**
+ * How often each card is played across the builds (the core isn't a build, so
+ * it only sets `core`). Retired builds are skipped unless asked for.
+ * Returns { builds: [node], rows: [{ id, per, n, share, avg, avgPlayed, core, flag }] }:
+ *  - per:       copies in each build, in `builds` order
+ *  - share:     fraction of builds playing it (0–1)
+ *  - avg:       copies averaged over every build, counting 0 where it's absent
+ *  - avgPlayed: copies averaged over only the builds that play it
+ *  - flag:      'missing' — played in `often`+ of 2+ builds but not in the core
+ *               'more'    — in the core, but builds average at least half a copy more
+ *               'rare'    — in the core, but under half of the builds play it
+ */
+export function playRates(nodes, lists, { sideboard = false, includeRetired = false, often = 0.6 } = {}) {
+  const coreNode = nodes.find(n => n.kind === 'core');
+  const coreMain = (coreNode && lists.get(coreNode.id)?.main) || {};
+  const builds = nodes.filter(n => n.kind === 'build' && (includeRetired || n.status !== 'retired'));
+  const total = builds.length;
+  const counts = builds.map(b => {
+    const L = lists.get(b.id);
+    const m = { ...(L?.main || {}) };
+    if (sideboard) for (const [id, q] of Object.entries(L?.sideboard || {})) m[id] = (m[id] ?? 0) + q;
+    return m;
+  });
+  const ids = new Set([...Object.keys(coreMain), ...counts.flatMap(Object.keys)]);
+  const rows = [...ids].map(id => {
+    const per = counts.map(m => m[id] ?? 0);
+    const n = per.filter(q => q > 0).length;
+    const copies = per.reduce((a, b) => a + b, 0);
+    const share = total ? n / total : 0;
+    const avg = total ? copies / total : 0;
+    const core = coreMain[id] ?? 0;
+    const flag = total < 2 ? null
+      : !core ? (n >= 2 && share >= often ? 'missing' : null)
+      : share < 0.5 ? 'rare'
+      : avg - core >= 0.5 ? 'more' : null;
+    return { id, per, n, share, avg, avgPlayed: n ? copies / n : 0, core, flag };
+  });
+  return { builds, rows: rows.sort((a, b) => b.share - a.share || b.avg - a.avg) };
+}

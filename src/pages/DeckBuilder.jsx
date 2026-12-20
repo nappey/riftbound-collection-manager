@@ -7,8 +7,11 @@ import { indexPrintings, printingLabel } from '../utils/printings';
 import { useGame } from '../games/GameContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
-import { countMain, initBuilds, snapshotZones, withVersion, promoteToCore } from '../utils/deckBuilds';
+import { countMain, initBuilds, nodeList, playRates, snapshotZones, withVersion, promoteToCore } from '../utils/deckBuilds';
+import { cutSuggestions, nextQty, zoneRoom } from '../utils/deckRules';
 import DeckBuildGraph from '../components/DeckBuildGraph';
+import CardStats from '../components/CardStats';
+import CardModal from '../components/CardModal';
 import DraftInput from '../components/DraftInput';
 import PlaytestModal from '../components/PlaytestModal';
 import MatchTracker from '../components/MatchTracker';
@@ -142,7 +145,7 @@ const newDeckObj = () => ({
 
 // One library grid tile. Props are primitives (plus the card and a stable
 // ref of handlers) so memo skips every tile whose state didn't change.
-const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, inMain, draggable, title, chosen, check, kind, factions: factionStr, badge, costLabel, landscape, zoned, cap, qMain, qSide, qBench, rMain, rSide, rBench, acts }) {
+const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, inMain, draggable, title, chosen, count, kind, factions: factionStr, badge, costLabel, landscape, zoned, cap, qMain, qSide, qBench, rMain, rSide, rBench, yMain, ySide, yBench, acts }) {
   // Pointing at a tile with a mouse shows the zone buttons; they're only
   // rendered while shown, since the library holds hundreds of tiles.
   // On tiles too small to hold them they open below the art instead.
@@ -190,7 +193,9 @@ const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, 
           {inMain > 0 && (
             <button className="db-lib-minus" onClick={() => acts.current.remove(card)} title={`Remove one ${card.name} from the main deck`} aria-label={`Remove one ${card.name}`}>−</button>
           )}
-          <span className="db-lib-qty-n">{chosen ? '★ Chosen' : check ? '✓' : `×${inDeck}`}</span>
+          <span className="db-lib-qty-n">{chosen ? '★ Chosen'
+            : count.startsWith('Bench') ? <><span className="db-lib-qty-long">Bench </span><span className="db-lib-qty-short">B</span>{count.slice(6)}</>
+            : count}</span>
         </span>
       )}
       <button className="db-lib-info" onClick={() => acts.current.info(card)} title="Card info" aria-label={`${card.name} — card info`}>i</button>
@@ -199,6 +204,7 @@ const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, 
           className={hot} name={card.name} cap={cap}
           qty={{ main: qMain, sideboard: qSide, bench: qBench }}
           room={{ main: rMain, sideboard: rSide, bench: rBench }}
+          why={{ main: yMain, sideboard: ySide, bench: yBench }}
           onAdd={(zone, n) => acts.current.add(card, zone, n)}
         />
       )}
@@ -288,6 +294,7 @@ export default function DeckBuilder({
   allCards, collection, foilCollection, prices, pricesLoading,
   decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed,
   sharedDeck, onSharedDeckConsumed, onEditingChange,
+  cardModalProps, // (card) → price, art upload… for the builder's own card window
   // false on the GitHub Pages build, which has no collection: hides the
   // "need" markers, "To complete" and the Missing list.
   ownership = true,
@@ -410,13 +417,15 @@ export default function DeckBuilder({
   const [mobilePane, setMobilePane] = useState('cards'); // 'cards' | 'deck'
   const [picked, setPicked] = useState(null);            // { cardId, zone, key }
   const [addSheet, setAddSheet] = useState(null);        // card id whose "add to…" sheet is open
+  const [info, setInfo] = useState(null);                // card window: { id, ids } — ids are what ‹ › step through
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
-  function flashToast(text) {
-    setToast(text);
+  // With `undo`, the message stays longer and offers to take the change back.
+  function flashToast(text, undo = false) {
+    setToast({ text, undo, at: Date.now() });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 1600);
+    toastTimer.current = setTimeout(() => setToast(null), undo ? 4500 : 1600);
   }
   const [collapsed, setCollapsed] = useState({});     // collapsed deck-panel sections
   const toggleCollapse = (key) => setCollapsed(c => ({ ...c, [key]: !c[key] }));
@@ -626,7 +635,11 @@ export default function DeckBuilder({
       return { ...next, updatedAt: now };
     }));
     setHistTick(t => t + 1);
+    // A newer change makes an earlier message's Undo button wrong.
+    setToast(t => (t?.undo ? null : t));
   }, [setDecks, cardById]);
+  // Start a new undo step, so the next change can be taken back on its own.
+  const splitUndo = () => { histOf(active.id).at = 0; };
   function undoDeck() {
     if (!rawActive) return;
     const h = histOf(rawActive.id);
@@ -714,15 +727,11 @@ export default function DeckBuilder({
 
   function adjustZone(zone, cardId, delta) {
     const card = cardById.get(cardId);
-    const cap = card ? deckCap(card) : 3;
     const name = card?.name ?? cardId;
     mutate(active.id, d => {
       const z = { ...d[zone] };
-      // Enforce sideboard size limit on increments.
-      const step = zone === 'sideboard' && delta > 0 ? Math.min(delta, R.sideboardMax - sumQty(z)) : delta;
-      if (delta > 0 && step <= 0) return d;
       const prev = z[cardId] ?? 0;
-      const next = Math.max(0, Math.min(cap, prev + step));
+      const next = nextQty(z, zone, card, delta, R); // keeps to the copy and sideboard limits
       if (next === prev) return d; // no actual change (e.g. at cap or 0)
       if (next === 0) delete z[cardId]; else z[cardId] = next;
       const patch = { ...d, [zone]: z };
@@ -1701,8 +1710,12 @@ export default function DeckBuilder({
   // ── deck-zone card tile (one tile per physical copy) ─────────────
   // Each copy of a card shows as its own small image, so a 3-of appears as
   // three cards. Remove / move / tag controls appear on hover.
+  // Every card in a zone, in the order the deck shows them.
+  const zoneIds = (zone) => (zone === 'main'
+    ? [...analysis.mainRows, ...analysis.battlefieldRows]
+    : zone === 'sideboard' ? analysis.sideboardRows : analysis.benchRows).map(r => r.card.id);
   copyActs.current = {
-    open: (card, zone, key, isPicked) => (isMobile ? setPicked(isPicked ? null : { cardId: card.id, zone, key }) : onOpenModal?.(card)),
+    open: (card, zone, key, isPicked) => (isMobile ? setPicked(isPicked ? null : { cardId: card.id, zone, key }) : openInfo(card, zoneIds(zone))),
     remove: (zone, cardId) => adjustZone(zone, cardId, -1),
     move: (cardId, from, to) => moveCard(cardId, from, to),
     tag: (cardId, v) => setTag(cardId, v),
@@ -1763,33 +1776,30 @@ export default function DeckBuilder({
     const bonusBlocked = bonusStage && !bonusPicked
       && ((bonusCards ?? []).length >= BL.count || bonusTaken.has(BL.uniqueBy(card)));
     const inDeck = bonusStage ? (bonusPicked ? 1 : 0) : qtyInDeck(card.id);
-    // A legend that isn't in the deck is still blocked once the identity is full.
-    // Battlefields: once the deck has its full set, the rest lock.
-    const bfFull = bfStage && inDeck === 0 && (analysis?.battlefieldCount ?? 0) >= R.battlefieldTarget;
-    const atCap = bonusStage ? bonusBlocked
-      : bfFull || (!champStage && (inDeck >= deckCap(card) || (isLegend && multi && inDeck === 0 && identityComplete)));
-    // Copies that live in the main deck can be taken back out from the tile.
-    const inMain = !isLegend && !champStage && !bonusStage ? (active.main[card.id] ?? 0) : 0;
     // Cards and battlefields can go to any zone, several copies at a time.
     const zoned = !isLegend && (libStage === 'cards' || bfStage);
-    const cap = deckCap(card);
-    const qty = { main: active.main[card.id] ?? 0, sideboard: active.sideboard[card.id] ?? 0, bench: active.bench[card.id] ?? 0 };
-    const left = (zone) => Math.max(0, cap - qty[zone]);
-    const bfRoom = R.hasBattlefields && R.typeOf(card) === 'Battlefield' ? Math.max(0, R.battlefieldTarget - (analysis?.battlefieldCount ?? 0)) : Infinity;
-    const room = {
-      main: Math.min(left('main'), bfRoom),
-      sideboard: Math.min(left('sideboard'), Math.max(0, R.sideboardMax - sumQty(active.sideboard))),
-      bench: left('bench'),
-    };
+    const { cap, qty, room, why } = zoneRoom(card, active, R, analysis?.battlefieldCount ?? 0);
+    // Faded once the main deck can't take another. Bench copies don't count.
+    // A legend that isn't in the deck is still blocked once the identity is full.
+    const atCap = bonusStage ? bonusBlocked
+      : zoned ? room.main === 0
+      : !champStage && (inDeck >= cap || (isLegend && multi && inDeck === 0 && identityComplete));
+    const played = qty.main + qty.sideboard;
+    const count = isLegend || bonusStage ? '✓' : played ? `×${played}` : `Bench ${qty.bench}`;
+    // Copies that live in the main deck can be taken back out from the tile.
+    const inMain = !isLegend && !champStage && !bonusStage ? (active.main[card.id] ?? 0) : 0;
     // A mouse click adds one to the main deck (the other choices show on
     // hover); a tap or the Enter key opens the zone choices instead.
     const onClick = (e) => {
       const viaMouse = e?.detail > 0 && e.nativeEvent?.pointerType !== 'touch';
       if (zoned && (isMobile || !viaMouse)) { setAddSheet(card.id); return; }
-      if (zoned && atCap) { flashToast(`${card.name} is at its limit — point at it for sideboard or bench`); return; }
+      pick();
+    };
+    const pick = () => {
+      if (zoned && atCap) { flashToast(`${card.name}: ${why.main.charAt(0).toLowerCase()}${why.main.slice(1)} in the main deck`); return; }
       if (champStage) { pickChampion(card); if (isMobile) flashToast(`Chosen champion: ${card.name}`); return; }
       if (bonusStage) { toggleBonusLegend(card); if (isMobile) flashToast(`${bonusPicked ? 'Removed' : 'Added'} ${card.name}`); return; }
-      addCard(card); if (isMobile) flashToast(`Added ${card.name}`);
+      if (zoned) addCopies(card, 'main', 1); else { addCard(card); if (isMobile) flashToast(`Added ${card.name}`); }
     };
     const removeOne = () => { if (inMain) adjustZone('main', card.id, -1); };
     // Cards (not legends/champion picks) can be dragged into any zone — even
@@ -1799,42 +1809,47 @@ export default function DeckBuilder({
       : bonusStage ? (bonusPicked ? `Remove ${card.name} from ${BL.label}`
         : bonusBlocked ? `${card.name} — ${(bonusCards ?? []).length >= BL.count ? `${BL.count} already chosen` : 'name already chosen'}`
         : `Add ${card.name} to ${BL.label}`)
-      : atCap ? `${card.name} — at max (${deckCap(card)})${inMain ? ' · right-click to remove one' : ''}`
+      : atCap ? `${card.name} — ${(zoned && why.main) || `at max (${cap})`}${inMain ? ' · right-click to remove one' : ''}`
       : `Add ${card.name}${inMain ? ' · right-click to remove one' : ''}`;
     const actionLabel = champStage ? (active.championId === card.id ? 'Chosen' : 'Choose')
       : bonusStage ? (bonusPicked ? 'Remove' : 'Pick')
       : isLegend ? (inDeck ? 'Chosen' : 'Choose') : 'Add';
-    return { isLegend, bonusPicked, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel, zoned, cap, qty, room };
+    return { isLegend, bonusPicked, inDeck, atCap, inMain, onClick, pick, removeOne, libDraggable, title, actionLabel, zoned, cap, qty, room, why, count };
   }
   function addCopies(card, zone, n) {
+    splitUndo();
     adjustZone(zone, card.id, n);
-    flashToast(`Added ${n > 1 ? `${n} × ` : ''}${card.name} to ${ZONE_LABEL[zone]}`);
+    flashToast(`Added ${n > 1 ? `${n} × ` : ''}${card.name} to ${ZONE_LABEL[zone]}`, true);
   }
+  // Card window over the builder: ‹ › step through the list it was opened from.
+  const openInfo = (card, ids) => setInfo({ id: card.id, ids: ids?.includes(card.id) ? ids : [card.id] });
+  const libIds = () => libResults.map(r => r.card.id);
 
   // A library grid tile — click to add the card to the deck. The tile is a
   // memoized component: adding one card re-renders that tile only, not the
   // whole library. Handlers go through a ref so they stay current.
   libActs.current = {
     click: (card, e) => libCardInfo(card).onClick(e),
-    info: (card) => onOpenModal?.(card),
+    info: (card) => openInfo(card, libIds()),
     add: addCopies,
     remove: (card) => libCardInfo(card).removeOne(),
     dragStart: (e, card) => startDrag(e, { from: 'library', cardId: card.id }),
     dragEnd: (e) => endDrag(e),
   };
   function renderLibTile({ card, flagged }) {
-    const { isLegend, inDeck, atCap, inMain, libDraggable, title, zoned, cap, qty, room } = libCardInfo(card);
+    const { isLegend, inDeck, atCap, inMain, libDraggable, title, zoned, cap, qty, room, why, count } = libCardInfo(card);
     const chosen = champStage && active.championId === card.id;
     return (
       <LibTile
         key={card.id}
         card={card} flagged={flagged} isLegend={isLegend} inDeck={inDeck} atCap={atCap} inMain={inMain}
-        draggable={libDraggable} title={title} chosen={chosen} check={isLegend || bonusStage}
+        draggable={libDraggable} title={title} chosen={chosen} count={count}
         landscape={R.typeOf(card) === 'Battlefield'}
         kind={R.typeOf(card)} factions={factionsOf(card).join('|')}
         badge={R.libraryFilterBadge} costLabel={R.costLabel} acts={libActs}
         zoned={zoned} cap={cap} qMain={qty.main} qSide={qty.sideboard} qBench={qty.bench}
         rMain={room.main} rSide={room.sideboard} rBench={room.bench}
+        yMain={why.main} ySide={why.sideboard} yBench={why.bench}
       />
     );
   }
@@ -1858,7 +1873,7 @@ export default function DeckBuilder({
 
   // Workspace: a library card as a list row.
   function renderLibRow({ card, flagged }) {
-    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel, zoned, cap, qty, room } = libCardInfo(card);
+    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel, zoned, cap, qty, room, why, count } = libCardInfo(card);
     const cost = card.attributes?.energy;
     const factions = factionsOf(card);
     const color = factions[0] ? `var(--d-${factionKey(factions[0])})` : 'var(--text-3)';
@@ -1872,14 +1887,14 @@ export default function DeckBuilder({
         onDragEnd={libDraggable ? endDrag : undefined}
       >
         <span className="ws-cost" style={{ '--dc': color }}>{cost ?? '–'}</span>
-        <button className="ws-lib-row-name" onClick={() => onOpenModal?.(card)} title="View details">
+        <button className="ws-lib-row-name" onClick={() => openInfo(card, libIds())} title="View details">
           {card.media?.image_url && <img src={card.media.image_url} alt="" loading="lazy" />}
           <span>{card.name}</span>
         </button>
         <span className="ws-lib-row-type">{R.typeOf(card)}</span>
         <span className="ws-lib-row-dom">{factions.join(' / ') || NEUTRAL}</span>
-        <span className="ws-lib-row-qty">{inDeck > 0 ? (isLegend || bonusStage ? '✓' : `×${inDeck}`) : ''}</span>
-        <ZoneAddHover enabled={zoned} name={card.name} cap={cap} qty={qty} room={room} onAdd={(zone, n) => addCopies(card, zone, n)}>
+        <span className="ws-lib-row-qty">{inDeck > 0 ? count : ''}</span>
+        <ZoneAddHover enabled={zoned} name={card.name} cap={cap} qty={qty} room={room} why={why} onAdd={(zone, n) => addCopies(card, zone, n)}>
           <button className="btn ws-lib-row-add" onClick={onClick} disabled={atCap && !zoned} title={title}>{atCap && !isLegend ? 'Max' : actionLabel}</button>
         </ZoneAddHover>
       </div>
@@ -2025,9 +2040,42 @@ export default function DeckBuilder({
           {!libResults.length ? renderLibEmpty()
             : libView === 'list'
               ? <div className="ws-lib-list">{renderGrouped(libResults, renderLibRow, 'ws-lib-group')}</div>
-              : <div className="db-lib-grid">{renderGrouped(libResults, renderLibTile)}</div>}
+              : <div className={`db-lib-grid${bfStage ? ' bf' : ''}`}>{renderGrouped(libResults, renderLibTile)}</div>}
         </div>
       </div>
+    );
+  }
+
+  // Over the deck size: which cards to cut first, and why.
+  function renderCuts() {
+    const over = analysis.mainCount - R.main.max;
+    if (over <= 0) return null;
+    const bn = active.builds?.nodes ?? [];
+    const lists = new Map(bn.map(n => [n.id, nodeList(active, n)]));
+    const rates = playRates(bn, lists);
+    const coreNode = bn.find(n => n.kind === 'core');
+    const picks = cutSuggestions(analysis.mainRows, {
+      tags: active.tags, championId: active.championId, costOf,
+      share: rates.builds.length > 1 ? new Map(rates.rows.map(r => [r.id, r.share])) : null,
+      coreMain: coreNode && !coreLoaded ? lists.get(coreNode.id)?.main : {},
+    });
+    return (
+      <section className="db-cuts" aria-label="Cards to cut">
+        <h3>{over} card{over === 1 ? '' : 's'} over — {picks.length ? 'try cutting' : 'nothing stands out'}</h3>
+        {picks.length === 0 && <p>Tag cards <b>flex</b> or <b>bad</b>, or add more builds, to get suggestions here.</p>}
+        <ul>
+          {picks.map(({ card, qty, reasons }) => (
+            <li key={card.id}>
+              <button className="db-cuts-name" onClick={() => openInfo(card, picks.map(p => p.card.id))} title="Card info">
+                <b>{card.name}</b> <span>×{qty}</span>
+                <small>{reasons.join(' · ')}</small>
+              </button>
+              <button className="btn" onClick={() => { splitUndo(); moveCard(card.id, 'main', 'bench'); flashToast(`Moved ${card.name} to bench`, true); }} disabled={(active.bench[card.id] ?? 0) >= deckCap(card)} aria-label={`Move one ${card.name} to the bench`}>Bench</button>
+              <button className="btn" onClick={() => { splitUndo(); adjustZone('main', card.id, -1); flashToast(`Cut ${card.name}`, true); }} aria-label={`Cut one ${card.name}`}>Cut</button>
+            </li>
+          ))}
+        </ul>
+      </section>
     );
   }
 
@@ -2052,7 +2100,7 @@ export default function DeckBuilder({
         onDragEnd={canDrag ? endDrag : undefined}
       >
         <span className="ws-cost" style={{ '--dc': color }}>{card.attributes?.energy ?? '–'}</span>
-        <button className="ws-row-name" onClick={() => onOpenModal?.(artOf(card))} title={`${card.name} — view details`}>
+        <button className="ws-row-name" onClick={() => openInfo(card, zoneIds(zone))} title={`${card.name} — view details`}>
           <span className="ws-row-text">{card.name}</span>
           {chosen && <span className="ws-row-star" title="Chosen champion">★</span>}
           {tag && <span className="ws-row-tag" style={{ '--tc': TAG_COLOR[tag] }}>{tag}</span>}
@@ -2142,6 +2190,8 @@ export default function DeckBuilder({
           : coreLoaded
             ? <div className="ws-issues core" role="status">◆ Core package — deck size and requirements aren't checked.</div>
             : <div className="ws-issues ok" role="status">Deck is complete and legal.</div>}
+
+        {renderCuts()}
 
         <div className="seg ws-deck-tabs" role="tablist" aria-label="Deck view">
           <button role="tab" aria-selected={deckView === 'list'} className={deckView === 'list' ? 'active' : ''} onClick={() => setDeckView('list')}>List</button>
@@ -2540,7 +2590,7 @@ export default function DeckBuilder({
   return (
     <div
       className={`db-wrap layout-${layout} view-${view} m-pane-${mobilePane}${libCols ? ' lib-cols' : ''}${deckCols ? ' deck-cols' : ''}${drag ? ` is-dragging drag-from-${drag.from === 'library' ? 'library' : 'deck'}` : ''}`}
-      style={{ ...(libCols ? { '--lib-cols': libCols } : {}), ...(deckCols ? { '--deck-cols': deckCols } : {}) }}
+      style={{ ...(libCols ? { '--lib-cols': libCols, '--bf-cols': Math.max(1, Math.round(libCols / 2)) } : {}), ...(deckCols ? { '--deck-cols': deckCols } : {}) }}
     >
       {/* ── Builder ── */}
       <div className="db-editor">
@@ -2607,6 +2657,7 @@ export default function DeckBuilder({
               {[
                 ['build', 'Build', null],
                 ['builds', 'Builds', active.builds ? active.builds.nodes.filter(n => n.kind !== 'note').length : null],
+                ['stats', 'Card Stats', null],
                 ['details', 'Details', active.matches?.length || null],
               ].map(([id, label, n]) => (
                 <button key={id} role="tab" aria-selected={view === id} className={`db-tab${view === id ? ' active' : ''}`} onClick={() => setView(id)}>
@@ -2790,7 +2841,7 @@ export default function DeckBuilder({
               )}
 
               {libResults.length
-                ? <div className="db-lib-grid">{renderGrouped(libResults, renderLibTile)}</div>
+                ? <div className={`db-lib-grid${bfStage ? ' bf' : ''}`}>{renderGrouped(libResults, renderLibTile)}</div>
                 : renderLibEmpty()}
               </>)}
             </div>
@@ -2823,6 +2874,19 @@ export default function DeckBuilder({
                 },
               })}
               fmtMoney={fmt$}
+            />
+          ) : view === 'stats' ? (
+            <CardStats
+              key={active.id}
+              deck={active}
+              cardById={cardById}
+              artOf={artOf}
+              costOf={costOf}
+              typeOf={R.typeOf}
+              capOf={deckCap}
+              mutateDeck={(fn) => mutate(active.id, fn)}
+              onOpenCard={openInfo}
+              onStart={startBuilds}
             />
           ) : (
             /* ── Details: stats, matchups, siding, notes, change log ── */
@@ -3235,6 +3299,8 @@ export default function DeckBuilder({
             )}
           </div>
 
+          {renderCuts()}
+
           {/* Identity: Legend(s) + (Riftbound) Chosen Champion */}
           <div
             className={`db-panel-identity${identityCards[0] ? ' has-art' : ''}`}
@@ -3366,19 +3432,53 @@ export default function DeckBuilder({
       )}
       {addSheet && cardById.get(addSheet) && (() => {
         const card = cardById.get(addSheet);
-        const { cap, qty, room } = libCardInfo(card);
+        const { cap, qty, room, why } = libCardInfo(card);
         return (
           <ZoneAddSheet
-            card={card} cap={cap} qty={qty} room={room}
+            card={card} cap={cap} qty={qty} room={room} why={why}
             meta={[R.typeOf(card), factionsOf(card).join(' / ')].filter(Boolean).join(' · ')}
             onAdd={(zone, n) => { addCopies(card, zone, n); setAddSheet(null); }}
             onRemove={(zone) => adjustZone(zone, card.id, -1)}
-            onDetails={onOpenModal ? () => onOpenModal(card) : undefined}
+            onDetails={() => openInfo(card, libIds())}
             onClose={() => setAddSheet(null)}
           />
         );
       })()}
-      {toast && <div key={toast} className="db-toast" role="status">{toast}</div>}
+      {info && cardById.get(info.id) && (() => {
+        const card = cardById.get(info.id);
+        const i = info.ids.indexOf(info.id);
+        const step = (by) => (info.ids[i + by] ? () => setInfo({ ...info, id: info.ids[i + by] }) : undefined);
+        const legend = card.classification?.type === 'Legend';
+        // Outside the library's card steps (a legend, a champion pick) the
+        // window offers that step's own action instead of the zones.
+        const lib = view === 'build' && libResults.some(r => r.card === card) ? libCardInfo(card) : null;
+        const { cap, qty, room, why } = zoneRoom(card, active, R, analysis.battlefieldCount);
+        return (
+          <CardModal
+            {...(cardModalProps?.(card) ?? {})}
+            card={artOf(card)}
+            onClose={() => setInfo(null)}
+            onPrev={step(-1)} onNext={step(1)}
+            position={info.ids.length > 1 ? `${i + 1} of ${info.ids.length}` : null}
+          >
+            {lib && !lib.zoned
+              ? <button className="btn primary" disabled={lib.atCap} onClick={() => { lib.pick(); setInfo(null); }}>{lib.actionLabel}</button>
+              : !legend && card.classification?.type !== 'Rune' && (
+                <ZoneAdd
+                  className="modal" name={card.name} cap={cap} qty={qty} room={room} why={why}
+                  onAdd={(zone, n) => addCopies(card, zone, n)}
+                  onRemove={(zone) => adjustZone(zone, card.id, -1)}
+                />
+              )}
+          </CardModal>
+        );
+      })()}
+      {toast && (
+        <div key={toast.at} className={`db-toast${toast.undo ? ' has-undo' : ''}`} role="status">
+          <span>{toast.text}</span>
+          {toast.undo && <button onClick={undoDeck}>Undo</button>}
+        </div>
+      )}
       {tracker && (
         <MatchTracker
           title={active.name}

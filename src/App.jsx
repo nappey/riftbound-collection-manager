@@ -452,16 +452,19 @@ function GameApp({ game, onSwitchGame }) {
   // which is just the saved data being read back.
   const { scheduleSave, setCsvWriter, friends } = useSync();
   // Friends (sync-folder neighbours) who own the card open in the modal.
-  const modalFriendOwners = useMemo(() => {
-    if (!modalCard) return [];
-    return friends.flatMap((f) => {
-      const g = f.games?.[game.id];
-      // Friends on older versions may still use legacy card ids.
-      const normal = remapKeys(g?.collection ?? {}, idMap)[modalCard.id] ?? 0;
-      const foil = remapKeys(g?.foil ?? {}, idMap)[modalCard.id] ?? 0;
-      return normal + foil > 0 ? [{ id: f.id, name: f.name, normal, foil }] : [];
-    });
-  }, [modalCard, friends, game.id, idMap]);
+  const friendOwnersOf = useCallback((card) => friends.flatMap((f) => {
+    const g = f.games?.[game.id];
+    // Friends on older versions may still use legacy card ids.
+    const normal = remapKeys(g?.collection ?? {}, idMap)[card.id] ?? 0;
+    const foil = remapKeys(g?.foil ?? {}, idMap)[card.id] ?? 0;
+    return normal + foil > 0 ? [{ id: f.id, name: f.name, normal, foil }] : [];
+  }), [friends, game.id, idMap]);
+  const modalFriendOwners = useMemo(() => (modalCard ? friendOwnersOf(modalCard) : []), [modalCard, friendOwnersOf]);
+  // The deck builder opens its own card window, with buttons to add the card.
+  const deckCardProps = (card) => ({
+    price: prices[card.tcgplayer_id] ?? null, pricesLoading,
+    friendOwners: friendOwnersOf(card), onUploadArt: uploadArt, onRemoveArt: removeArt,
+  });
 
   // Hook-managed keys (opponent notes, price alerts, set goals) save themselves
   // and announce it — mirror those to sync too.
@@ -867,6 +870,7 @@ function GameApp({ game, onSwitchGame }) {
                 onNewDeckConsumed={consumeNewDeckLegend}
                 openDeck={openDeckReq}
                 onOpenDeckConsumed={consumeOpenDeck}
+                cardModalProps={deckCardProps}
               />
             ) : tab === 'shopping' ? (
               <Shopping

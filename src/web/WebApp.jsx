@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Decks from '../pages/Decks';
 import CardModal from '../components/CardModal';
+import OverflowMenu from '../components/OverflowMenu';
+import { useIsMobile } from '../hooks/useIsMobile';
 import ThemeBackdrop from '../components/ThemeBackdrop';
 import { getGame } from '../games';
 import { GameContext } from '../games/GameContext';
@@ -53,6 +55,15 @@ function loadDecks() {
   try { return JSON.parse(localStorage.getItem(DECKS_KEY)) || []; } catch { return []; }
 }
 
+// Decks only live in this browser, so after a stretch of edits with no backup
+// file the page suggests making one. { edits, at } — edits since the last
+// backup (or "Later"), and when that backup was made.
+const BACKUP_KEY = 'riftbound-web-backup';
+const REMIND_AFTER = 30;
+function loadBackupState() {
+  try { return { edits: 0, at: null, ...JSON.parse(localStorage.getItem(BACKUP_KEY)) }; } catch { return { edits: 0, at: null }; }
+}
+
 export default function WebApp() {
   const [allCards, setAllCards] = useState([]);
   const [prices, setPrices] = useState({});
@@ -64,6 +75,12 @@ export default function WebApp() {
   const [newDeckLegend, setNewDeckLegend] = useState(null);
   const [themeId, setThemeId] = useState(loadThemeId);
   const [notice, setNotice] = useState('');
+  const isMobile = useIsMobile();
+  const [backup, setBackup] = useState(loadBackupState);
+  const editDecks = useCallback((next) => {
+    setDecks(next);
+    setBackup(b => ({ ...b, edits: b.edits + 1 }));
+  }, []);
   const fileRef = useRef(null);
   const [sharedDeck, setSharedDeck] = useState(null); // decoded #deck= link, until the builder opens it
   const consumeShared = useCallback(() => setSharedDeck(null), []);
@@ -103,6 +120,10 @@ export default function WebApp() {
     try { localStorage.setItem(DECKS_KEY, JSON.stringify(decks)); } catch { /* storage full or blocked */ }
   }, [decks]);
 
+  useEffect(() => {
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify(backup)); } catch { /* storage full or blocked */ }
+  }, [backup]);
+
   const flash = (text) => { setNotice(text); setTimeout(() => setNotice(''), 2600); };
 
   const startDeck = useCallback((card) => { setNewDeckLegend(card); setModalCard(null); }, []);
@@ -119,6 +140,7 @@ export default function WebApp() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    setBackup({ edits: 0, at: Date.now() });
   }
   async function restoreDecks(file) {
     try {
@@ -149,7 +171,7 @@ export default function WebApp() {
           <div className="brand">
             <img className="brand-mark" src={logoUrl} alt="" />
             <div className="brand-name">
-              Riftbound <span className="muted">/ Deck Builder</span>
+              {isMobile ? 'Deck Builder' : <>Riftbound <span className="muted">/ Deck Builder</span></>}
             </div>
           </div>
           <div className="header-right web-header-right">
@@ -163,9 +185,22 @@ export default function WebApp() {
                 {THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
             </label>
-            <a className="btn ghost web-help-link" href="../guide/">Guide</a>
-            <button className="btn ghost" onClick={backupDecks} disabled={!decks.length} title="Download your decks as a file">Back up decks</button>
-            <button className="btn ghost" onClick={() => fileRef.current?.click()} title="Load decks from a backup file">Restore</button>
+            {isMobile ? (
+              <OverflowMenu
+                label="Menu"
+                items={[
+                  { label: 'Back up decks', disabled: !decks.length, onSelect: backupDecks },
+                  { label: 'Restore from a backup', onSelect: () => fileRef.current?.click() },
+                  'divider',
+                  { label: 'How to use this', onSelect: () => { window.location.href = '../guide/'; } },
+                  { label: 'All tools', onSelect: () => { window.location.href = '../'; } },
+                ]}
+              />
+            ) : (<>
+              <a className="btn ghost web-help-link" href="../guide/">Guide</a>
+              <button className="btn ghost" onClick={backupDecks} disabled={!decks.length} title="Download your decks as a file">Back up decks</button>
+              <button className="btn ghost" onClick={() => fileRef.current?.click()} title="Load decks from a backup file">Restore</button>
+            </>)}
             <input
               ref={fileRef}
               type="file"
@@ -191,6 +226,18 @@ export default function WebApp() {
               <button className="btn" onClick={() => window.location.reload()}>Try again</button>
             </div>
           )}
+          {status === 'ready' && decks.length > 0 && backup.edits >= REMIND_AFTER && (
+            <div className="web-backup" role="status">
+              <span>
+                <b>Back up your decks?</b> They’re saved only in this browser, so clearing its data deletes them.{' '}
+                {backup.at
+                  ? `Last backup: ${new Date(backup.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.`
+                  : 'You haven’t made a backup yet.'}
+              </span>
+              <button className="btn primary" onClick={backupDecks}>Back up now</button>
+              <button className="btn ghost" onClick={() => setBackup(b => ({ ...b, edits: 0 }))}>Later</button>
+            </div>
+          )}
           {status === 'ready' && (
             <Decks
               allCards={allCards}
@@ -199,13 +246,14 @@ export default function WebApp() {
               prices={prices}
               pricesLoading={false}
               decks={decks}
-              setDecks={setDecks}
+              setDecks={editDecks}
               onOpenModal={setModalCard}
               newDeckLegend={newDeckLegend}
               onNewDeckConsumed={consumeNewDeck}
               sharedDeck={sharedDeck}
               onSharedDeckConsumed={consumeShared}
               ownership={false}
+              cardModalProps={(card) => ({ price: prices[card.tcgplayer_id] ?? null, pricesLoading: false })}
             />
           )}
         </main>

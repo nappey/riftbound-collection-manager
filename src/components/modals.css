@@ -135,3 +135,11 @@
 .cm-chip:hover, .cm-chip:focus-visible { background: var(--bg-3); color: var(--text-0); outline: none; }
 .cm-chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .cm-mark { display: inline-block; width: 16px; font-style: normal; font-size: 9px; color: var(--accent); }
+
+/* Card window: step through a list, and the deck builder's add buttons */
+.modal-img-col:has(.modal-nav) { flex-direction: column; gap: 10px; }
+.modal-img-col:has(.modal-nav) img { min-height: 0; }
+.modal-nav { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.modal-nav button { width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--border-1); background: var(--bg-2); color: var(--text-0); font-size: 18px; line-height: 1; cursor: pointer; }
+.modal-nav button:disabled { opacity: .35; cursor: default; }
+.modal-nav button:hover:not(:disabled) { border-color: var(--accent); }

@@ -65,5 +65,7 @@ await mkdir(outDir, { recursive: true });
 const meta = { builtAt: new Date().toISOString(), cards: cards.length, prices: Object.keys(prices).length };
 await writeFile(path.join(outDir, 'cards.json'), JSON.stringify(cards));
 await writeFile(path.join(outDir, 'prices.json'), JSON.stringify(prices));
+// Set Entry re-keys counts saved under riftcodex's ids with this.
+await writeFile(path.join(outDir, 'legacy-ids.json'), await readFile(new URL('../src/games/riftboundLegacyIds.json', import.meta.url)));
 await writeFile(path.join(outDir, 'meta.json'), JSON.stringify(meta));
 console.log(`Wrote ${meta.cards} cards, ${meta.prices} prices to ${outDir} in ${((Date.now() - started) / 1000).toFixed(1)}s`);

@@ -1,0 +1,68 @@
+/* Card Stats tab: play rates across a deck's builds */
+.cs { display: grid; gap: 14px; min-width: 0; }
+.cs-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.cs-sum > * { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border-0); background: var(--bg-1); color: var(--text-1); font: inherit; text-align: left; }
+.cs-sum > button { cursor: pointer; }
+.cs-sum > button:hover, .cs-sum > button.on { border-color: var(--accent-line); }
+.cs-sum > button.on { background: var(--accent-soft); }
+.cs-sum b { font-family: var(--font-mono); font-size: 24px; color: var(--text-0); }
+.cs-sum .hot b { color: var(--warn); }
+.cs-sum span { font-size: 12.5px; line-height: 1.35; }
+.cs-hint { margin: 0; padding: 12px 16px; border-radius: 10px; background: var(--bg-1); color: var(--text-2); font-size: 13px; }
+.cs-hint b { color: var(--text-0); }
+.cs-empty { display: grid; justify-items: center; gap: 12px; padding: 64px 20px; text-align: center; }
+.cs-empty h3 { margin: 0; font-size: 18px; color: var(--text-0); }
+.cs-empty p { margin: 0; max-width: 52ch; line-height: 1.55; color: var(--text-2); }
+
+.cs-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-size: 13px; color: var(--text-1); }
+.cs-tools input[type="search"], .cs-tools select { height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-0); background: var(--bg-1); color: var(--text-0); font: inherit; }
+.cs-tools input[type="search"] { flex: 1 1 200px; max-width: 320px; }
+.cs-tools label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+
+.cs-scroll { overflow: auto; max-height: 72vh; border: 1px solid var(--border-0); border-radius: 12px; background: var(--bg-1); }
+.cs-scroll:focus-visible { outline: 2px solid var(--accent); }
+.cs-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; color: var(--text-1); }
+.cs-table th, .cs-table td { padding: 7px 12px; border-bottom: 1px solid var(--border-0); text-align: center; white-space: nowrap; font-weight: 400; }
+.cs-table tbody tr:last-child > * { border-bottom: none; }
+.cs-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-2); font-size: 11.5px; color: var(--text-2); }
+.cs-table thead button { display: inline-flex; gap: 4px; padding: 4px 0; border: none; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.cs-table thead .on button { color: var(--text-0); }
+.cs-table thead i { width: 8px; font-style: normal; color: var(--accent); }
+.cs-table .cs-name { position: sticky; left: 0; z-index: 1; width: 280px; min-width: 220px; background: var(--bg-1); text-align: left; }
+.cs-table thead .cs-name { z-index: 3; background: var(--bg-2); }
+.cs-table tbody tr:hover > * { background: var(--bg-2); }
+.cs-table tbody .cs-name button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cs-name img, .cs-ph { flex: none; width: 32px; height: 44px; border-radius: 4px; object-fit: cover; object-position: top; background: var(--bg-3); }
+.cs-title { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; column-gap: 8px; min-width: 0; }
+.cs-title b { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text-0); }
+.cs-name button:hover b { color: var(--accent); }
+.cs-table small { font-size: 11px; color: var(--text-3); }
+.cs-title em { padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-style: normal; font-weight: 600; background: var(--bg-3); color: var(--text-1); }
+.cs-title em.missing { background: color-mix(in oklch, var(--warn) 20%, transparent); color: var(--warn); }
+.cs-title em.more { background: var(--accent-soft); color: var(--accent-hi); }
+.cs-num b, .cs-share b { font-family: var(--font-mono); font-size: 14px; color: var(--text-0); }
+.cs-num small { display: block; }
+.cs-share { min-width: 118px; }
+.cs-share small { margin-left: 8px; }
+.cs-bar { display: block; height: 5px; margin-top: 5px; border-radius: 3px; overflow: hidden; background: var(--bg-3); }
+.cs-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.missing .cs-bar i { background: var(--warn); }
+.cs-build span { display: block; max-width: 92px; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.cs-cell { font-family: var(--font-mono); }
+.cs-cell.has { color: var(--text-0); font-weight: 700; background: color-mix(in oklch, var(--accent) var(--a), transparent); }
+.cs-table tbody tr:hover > .cs-cell.has { background: color-mix(in oklch, var(--accent) var(--a), var(--bg-2)); }
+.cs-none { color: var(--text-3); }
+.cs-act .btn { height: 30px; padding: 0 10px; font-size: 12px; }
+.cs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 720px) {
+  .cs-sum { grid-template-columns: 1fr 1fr; }
+  .cs-sum > button { grid-column: 1 / -1; }
+  .cs-table th, .cs-table td { padding: 8px; }
+  .cs-table .cs-name { width: 172px; min-width: 172px; max-width: 172px; }
+  .cs-name img, .cs-ph { display: none; }
+  .cs-title { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .cs-title b { white-space: normal; }
+  .cs-title em { justify-self: start; }
+  .cs-act .btn { height: 38px; }
+  .cs-tools select, .cs-tools input[type="search"] { height: 42px; font-size: 16px; }
+}

@@ -41,6 +41,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test the deck rules
+        run: npm test
+
       - name: Build the deck builder
         run: npm run build:web
 

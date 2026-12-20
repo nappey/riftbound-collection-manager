@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test the deck rules
+        run: npm test
+
       - name: Build and publish
         run: npm run electron:build:win -- --publish always
         env:
@@ -45,6 +48,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Test the deck rules
+        run: npm test
 
       - name: Build and publish
         run: npm run electron:build:mac -- --publish always

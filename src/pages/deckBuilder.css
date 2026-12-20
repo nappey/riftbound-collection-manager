@@ -809,3 +809,57 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
   .db-wrap .za-scrim { align-items: center; }
   .db-wrap .za-sheet { border-radius: 18px; border-bottom: 1px solid var(--border-1); }
 }
+
+/* Why a zone is full: a tooltip on tiles and rows, spelled out where there's room */
+.db-wrap .za-label small { display: none; }
+.db-wrap .za-sheet .za-label, .db-wrap .za.modal .za-label { flex-wrap: wrap; }
+.db-wrap .za-sheet .za-label small, .db-wrap .za.modal .za-label small { display: block; flex-basis: 100%; font-size: 11.5px; font-weight: 400; line-height: 1.3; color: var(--text-2); }
+.db-wrap .za.modal { gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--border-0); }
+.db-wrap .za.modal .za-row { gap: 6px; }
+.db-wrap .za.modal .za-label { flex-direction: row; align-items: baseline; gap: 0 8px; font-size: 13.5px; }
+.db-wrap .za.modal .za-label b { font-size: 12px; }
+.db-wrap .za.modal .za-btn { flex-basis: 42px; height: 34px; border-radius: 7px; font-size: 13px; }
+
+/* Undo on the "Added…" message; it also clears the card window */
+.db-wrap .db-toast { z-index: 130; }
+.db-wrap .db-toast.has-undo { display: flex; align-items: center; gap: 12px; padding-right: 6px; pointer-events: auto; animation-duration: 4.5s; }
+.db-wrap .db-toast span { overflow: hidden; text-overflow: ellipsis; }
+.db-wrap .db-toast button { flex: none; min-height: 30px; padding: 0 14px; border: none; border-radius: 99px; background: oklch(0 0 0 / .28); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.db-wrap .db-toast button:hover { background: oklch(0 0 0 / .42); }
+
+/* Battlefields get their own column count: landscape cards, two columns' worth each */
+.db-wrap .db-lib-grid.bf { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.db-wrap.lib-cols .db-lib-grid.bf { grid-template-columns: repeat(var(--bf-cols), minmax(0, 1fr)); }
+.db-wrap .db-lib-grid.bf .db-lib-tile.landscape { grid-column: auto; }
+@media (max-width: 720px) {
+  .db-wrap.db-wrap.db-wrap .db-lib-grid.bf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Small tiles: the count pill shrinks to a number so it stays on its card */
+.db-wrap .db-lib-art-wrap { container-type: inline-size; }
+.db-wrap .db-lib-qty-n { display: flex; align-items: center; white-space: pre; }
+.db-wrap .db-lib-qty-short { display: none; }
+@container (max-width: 92px) {
+  .db-wrap .db-lib-qty { left: 3px; bottom: 6px; height: 17px; max-width: calc(100% - 6px); border-radius: 5px; }
+  .db-wrap .db-lib-qty .db-lib-minus, .db-wrap .db-lib-qty-long { display: none; }
+  .db-wrap .db-lib-qty-short { display: inline; }
+  .db-wrap .db-lib-qty-n { padding: 0 4px; overflow: hidden; font-size: 10px; white-space: nowrap; }
+  .db-wrap .db-lib-info { top: 3px; right: 3px; width: 18px; height: 18px; font-size: 11px; }
+}
+
+/* Over the deck size: what to cut */
+.db-wrap .db-cuts { padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in oklch, var(--warn) 35%, transparent); background: color-mix(in oklch, var(--warn) 7%, var(--bg-1)); }
+.db-wrap .db-cuts h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-0); }
+.db-wrap .db-cuts p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.db-wrap .db-cuts ul { margin: 0; padding: 0; list-style: none; }
+.db-wrap .db-cuts li { display: flex; align-items: center; gap: 6px; padding: 5px 0; }
+.db-wrap .db-cuts-name { flex: 1; min-width: 0; padding: 0; border: none; background: none; color: var(--text-0); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.db-wrap .db-cuts-name:hover b { color: var(--accent); }
+.db-wrap .db-cuts-name span { font-family: var(--font-mono); font-size: 12px; color: var(--text-2); }
+.db-wrap .db-cuts-name small { display: block; font-size: 11.5px; color: var(--text-2); }
+.db-wrap .db-cuts .btn { height: 30px; padding: 0 10px; font-size: 12px; }
+@media (max-width: 720px) { .db-wrap .db-cuts .btn { height: 40px; } }
+
+/* Card Stats uses the whole width */
+.db-wrap.view-stats { grid-template-columns: minmax(0, 1fr); }
+.db-wrap.view-stats > .db-deck-panel { display: none; }

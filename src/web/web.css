@@ -38,10 +38,16 @@
   color: var(--text-0); font-size: 13px; box-shadow: 0 10px 28px oklch(0 0 0 / 0.5);
 }
 
+.web-backup { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--text-1); font-size: 13px; line-height: 1.45; }
+.web-backup span { flex: 1 1 280px; }
+.web-backup b { color: var(--text-0); }
+
 @media (max-width: 720px) {
-  .web-app { grid-template-rows: auto 1fr auto; }
+  .app.web-app { grid-template-rows: auto 1fr auto; --header-h: 56px; } /* one row: no search box here */
   .web-app .app-header.web-header { grid-template-areas: "brand right"; height: auto; padding-bottom: 8px; }
-  .web-app .web-header .brand-name { display: block; font-size: 13px; }
+  .web-app .web-header .brand-name { display: block; font-size: 15px; white-space: nowrap; }
+  .web-app .web-header-right { flex-wrap: nowrap; }
+  .web-app .web-theme select { height: 38px; }
   .web-updated, .web-app-link, .web-help-link { display: none; }
   .web-main { padding: 12px 12px 28px; }
   .web-app .db-deck-panel { top: auto; max-height: none; }

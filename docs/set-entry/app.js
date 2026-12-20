@@ -2,22 +2,24 @@
 // Ports the desktop app's Set Entry wizard + CSV import/export logic
 // (collection-manager/src/pages/SetEntry.jsx, src/utils/csvImport.js,
 // src/games/riftbound.js) into vanilla JS so it can run as a plain
-// GitHub Pages site with no backend. Card data is fetched live from the
-// same public riftcodex API the desktop app uses.
+// GitHub Pages site with no backend. Card data is the snapshot the Pages
+// workflow builds daily for the deck builder; if that can't be read (a local
+// copy of docs/, say) it's fetched live from the public riftcodex API.
 
 // ── Constants ────────────────────────────────────────────────
 const API_BASE = 'https://api.riftcodex.com';
 const PAGE_SIZE = 100;
 
 // Matches collection-manager/src/games/riftboundRules.js's SETS order.
-const SET_ORDER = ['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD', 'OPP', 'PR', 'JDG', 'RWB'];
+const SET_ORDER = ['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD', 'OPP', 'PR', 'JDG', 'RWB', 'GRFT', 'T1W', 'KDA', 'SGN'];
 const SET_LABELS = {
   OGN: 'Origins', OGS: 'Proving Grounds', SFD: 'Spiritforged', UNL: 'Unleashed',
   VEN: 'Vendetta', RAD: 'Radiance', OPP: 'Organized Play Promos', PR: 'Promotional Cards',
-  JDG: 'Judge Promos', RWB: 'Worlds Bundle 2025',
+  JDG: 'Judge Promos', RWB: 'Worlds Bundle 2025', GRFT: 'Gift of the Rift Bundle',
+  T1W: 'T1 2025 Worlds Champion Bundles', KDA: 'K/DA Couture Collection', SGN: 'Secret Garden',
 };
-const PROMO_FOLD_SETS = new Set(['OPP', 'PR', 'JDG', 'RWB']);
-const PROMO_SHORT = { OPP: 'OP Promo', PR: 'Promo', JDG: 'Judge', RWB: 'Worlds' };
+const PROMO_FOLD_SETS = new Set(['OPP', 'PR', 'JDG', 'RWB', 'GRFT', 'T1W', 'KDA', 'SGN']);
+const PROMO_SHORT = { OPP: 'OP Promo', PR: 'Promo', JDG: 'Judge', RWB: 'Worlds', GRFT: 'Gift of the Rift', T1W: 'T1 Worlds', KDA: 'K/DA', SGN: 'Secret Garden' };
 const FOIL_RARITIES = new Set(['rare', 'showcase', 'epic', 'promo']);
 
 // Sentinel set id for "All Sets" — step through every real set's cards for a
@@ -39,8 +41,54 @@ function isBattlefield(card) {
   return card.classification?.type === 'Battlefield';
 }
 
-// ── API fetch (ported from src/games/riftbound.js) ─────────────
-async function fetchAllCards() {
+// ── Card data ───────────────────────────────────────────────
+// Main-set cards are keyed by riftbound_id ("rad-038-167"). Counts saved by
+// this page before it used the snapshot are keyed by riftcodex's own ids, so
+// both loaders also return a map from old id to new one (see migrateIds).
+const SNAPSHOT = '../deckbuilder/data/';
+const MAIN_SETS = new Set(['OGN', 'OGS', 'SFD', 'UNL', 'VEN', 'RAD']);
+
+async function fetchJson(url) {
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.json();
+}
+async function loadSnapshot() {
+  const [cards, legacy] = await Promise.all([fetchJson(`${SNAPSHOT}cards.json`), fetchJson(`${SNAPSHOT}legacy-ids.json`)]);
+  // TCGplayer's extra rune printings are for the deck builder's art picker.
+  return { cards: cards.filter((c) => !String(c.id).startsWith('rune-tcg-')), legacy };
+}
+async function loadLive() {
+  const legacy = {}, seen = new Set(), cards = [];
+  for (const c of await fetchRiftcodex()) {
+    const id = MAIN_SETS.has(c.set?.set_id) && c.riftbound_id ? c.riftbound_id : c.id;
+    if (id !== c.id) legacy[c.id] = id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    cards.push({ ...c, id });
+  }
+  return { cards, legacy };
+}
+const loadCards = () => loadSnapshot().catch(() => loadLive());
+
+// Move saved counts from old ids to new ones. The originals are kept once
+// under "<key>-before-ids" in case anything needs putting back.
+function migrateIds(legacy) {
+  for (const [prop, key] of [['collection', LS_KEYS.collection], ['foilCollection', LS_KEYS.foil]]) {
+    const old = State[prop];
+    if (!Object.keys(old).some((id) => legacy[id])) continue;
+    const next = {};
+    for (const [id, n] of Object.entries(old)) {
+      const to = legacy[id] ?? id;
+      next[to] = (next[to] ?? 0) + n;
+    }
+    if (localStorage.getItem(`${key}-before-ids`) == null) saveJSON(`${key}-before-ids`, old);
+    State[prop] = next;
+    saveJSON(key, next);
+  }
+}
+
+async function fetchRiftcodex() {
   const first = await fetch(`${API_BASE}/cards?size=${PAGE_SIZE}&page=1`, { cache: 'no-store' }).then((r) => {
     if (!r.ok) throw new Error(`API error: ${r.status}`);
     return r.json();
@@ -666,7 +714,8 @@ function buildPromoByName(allCards) {
 async function init() {
   const statusEl = document.getElementById('status-msg');
   try {
-    const cards = await fetchAllCards();
+    const { cards, legacy } = await loadCards();
+    migrateIds(legacy);
     State.allCards = cards;
     State.promoByName = buildPromoByName(cards);
     renderConfigScreen();
