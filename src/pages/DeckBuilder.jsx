@@ -13,6 +13,7 @@ import DraftInput from '../components/DraftInput';
 import PlaytestModal from '../components/PlaytestModal';
 import MatchTracker from '../components/MatchTracker';
 import OverflowMenu from '../components/OverflowMenu';
+import { ZoneAdd, ZoneAddHover, ZoneAddSheet } from '../components/ZoneAdd';
 import { playtestPool } from '../utils/playtest';
 import { sharePayload, shareUrl, findShareCode, decodeShare } from '../utils/shareLink';
 import { useStoredState } from '../hooks/useStoredState';
@@ -141,29 +142,43 @@ const newDeckObj = () => ({
 
 // One library grid tile. Props are primitives (plus the card and a stable
 // ref of handlers) so memo skips every tile whose state didn't change.
-const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, inMain, draggable, title, chosen, check, kind, factions: factionStr, badge, costLabel, landscape, acts }) {
+const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, inMain, draggable, title, chosen, check, kind, factions: factionStr, badge, costLabel, landscape, zoned, cap, qMain, qSide, qBench, rMain, rSide, rBench, acts }) {
+  // Pointing at a tile with a mouse shows the zone buttons; they're only
+  // rendered while shown, since the library holds hundreds of tiles.
+  // On tiles too small to hold them they open below the art instead.
+  const [hot, setHot] = useState(null); // null | 'tile' | 'below' | 'below end'
+  const enter = (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const grid = e.currentTarget.closest('.db-lib-grid')?.getBoundingClientRect();
+    setHot(r.width >= 106 ? 'tile' : grid && r.left + 122 > grid.right ? 'below end' : 'below');
+  };
   const cost = card.attributes?.energy;
   const factions = factionStr ? factionStr.split('|') : [];
   return (
     <div
-      className={`db-lib-tile${inDeck > 0 ? ' in-deck' : ''}${atCap ? ' at-cap' : ''}${flagged ? ' flagged' : ''}${chosen ? ' chosen' : ''}${landscape ? ' landscape' : ''}`}
+      className={`db-lib-tile${inDeck > 0 ? ' in-deck' : ''}${atCap ? ' at-cap' : ''}${flagged ? ' flagged' : ''}${chosen ? ' chosen' : ''}${landscape ? ' landscape' : ''}${zoned && hot ? ' hot' : ''}`}
       onContextMenu={inMain ? (e) => { e.preventDefault(); acts.current.remove(card); } : undefined}
       draggable={draggable}
       onDragStart={draggable ? (e) => acts.current.dragStart(e, card) : undefined}
       onDragEnd={draggable ? (e) => acts.current.dragEnd(e) : undefined}
     >
-      <span className="db-lib-art-wrap">
+      <span
+        className="db-lib-art-wrap"
+        onPointerEnter={enter}
+        onPointerLeave={() => setHot(null)}
+      >
       <button
         className="db-lib-art"
-        onClick={() => acts.current.click(card)}
-        disabled={atCap}
+        onClick={(e) => acts.current.click(card, e)}
+        disabled={atCap && !zoned}
         title={title}
       >
         {card.media?.image_url
           ? <img src={card.media.image_url} alt={card.name} loading="lazy" />
           : <span className="db-lib-ph">{card.name}</span>}
         {flagged && <span className="db-lib-flag" title="Outside your legends' budget">{badge}</span>}
-        {!atCap && <span className="db-lib-add">＋</span>}
+        {!atCap && !(zoned && hot) && <span className="db-lib-add">＋</span>}
         {factions.length > 0 && (
           <span className="db-lib-stripe" aria-hidden="true">
             {factions.map(f => <span key={f} style={{ background: `var(--d-${factionKey(f)})` }} />)}
@@ -177,6 +192,15 @@ const LibTile = memo(function LibTile({ card, flagged, isLegend, inDeck, atCap, 
           )}
           <span className="db-lib-qty-n">{chosen ? '★ Chosen' : check ? '✓' : `×${inDeck}`}</span>
         </span>
+      )}
+      <button className="db-lib-info" onClick={() => acts.current.info(card)} title="Card info" aria-label={`${card.name} — card info`}>i</button>
+      {zoned && hot && (
+        <ZoneAdd
+          className={hot} name={card.name} cap={cap}
+          qty={{ main: qMain, sideboard: qSide, bench: qBench }}
+          room={{ main: rMain, sideboard: rSide, bench: rBench }}
+          onAdd={(zone, n) => acts.current.add(card, zone, n)}
+        />
       )}
       </span>
       <span className="db-lib-name" title={card.name}>{card.name}</span>
@@ -385,6 +409,7 @@ export default function DeckBuilder({
   const isMobile = useIsMobile();
   const [mobilePane, setMobilePane] = useState('cards'); // 'cards' | 'deck'
   const [picked, setPicked] = useState(null);            // { cardId, zone, key }
+  const [addSheet, setAddSheet] = useState(null);        // card id whose "add to…" sheet is open
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
@@ -694,9 +719,10 @@ export default function DeckBuilder({
     mutate(active.id, d => {
       const z = { ...d[zone] };
       // Enforce sideboard size limit on increments.
-      if (zone === 'sideboard' && delta > 0 && sumQty(z) >= R.sideboardMax) return d;
+      const step = zone === 'sideboard' && delta > 0 ? Math.min(delta, R.sideboardMax - sumQty(z)) : delta;
+      if (delta > 0 && step <= 0) return d;
       const prev = z[cardId] ?? 0;
-      const next = Math.max(0, Math.min(cap, prev + delta));
+      const next = Math.max(0, Math.min(cap, prev + step));
       if (next === prev) return d; // no actual change (e.g. at cap or 0)
       if (next === 0) delete z[cardId]; else z[cardId] = next;
       const patch = { ...d, [zone]: z };
@@ -1744,7 +1770,23 @@ export default function DeckBuilder({
       : bfFull || (!champStage && (inDeck >= deckCap(card) || (isLegend && multi && inDeck === 0 && identityComplete)));
     // Copies that live in the main deck can be taken back out from the tile.
     const inMain = !isLegend && !champStage && !bonusStage ? (active.main[card.id] ?? 0) : 0;
-    const onClick = () => {
+    // Cards and battlefields can go to any zone, several copies at a time.
+    const zoned = !isLegend && (libStage === 'cards' || bfStage);
+    const cap = deckCap(card);
+    const qty = { main: active.main[card.id] ?? 0, sideboard: active.sideboard[card.id] ?? 0, bench: active.bench[card.id] ?? 0 };
+    const left = (zone) => Math.max(0, cap - qty[zone]);
+    const bfRoom = R.hasBattlefields && R.typeOf(card) === 'Battlefield' ? Math.max(0, R.battlefieldTarget - (analysis?.battlefieldCount ?? 0)) : Infinity;
+    const room = {
+      main: Math.min(left('main'), bfRoom),
+      sideboard: Math.min(left('sideboard'), Math.max(0, R.sideboardMax - sumQty(active.sideboard))),
+      bench: left('bench'),
+    };
+    // A mouse click adds one to the main deck (the other choices show on
+    // hover); a tap or the Enter key opens the zone choices instead.
+    const onClick = (e) => {
+      const viaMouse = e?.detail > 0 && e.nativeEvent?.pointerType !== 'touch';
+      if (zoned && (isMobile || !viaMouse)) { setAddSheet(card.id); return; }
+      if (zoned && atCap) { flashToast(`${card.name} is at its limit — point at it for sideboard or bench`); return; }
       if (champStage) { pickChampion(card); if (isMobile) flashToast(`Chosen champion: ${card.name}`); return; }
       if (bonusStage) { toggleBonusLegend(card); if (isMobile) flashToast(`${bonusPicked ? 'Removed' : 'Added'} ${card.name}`); return; }
       addCard(card); if (isMobile) flashToast(`Added ${card.name}`);
@@ -1762,20 +1804,26 @@ export default function DeckBuilder({
     const actionLabel = champStage ? (active.championId === card.id ? 'Chosen' : 'Choose')
       : bonusStage ? (bonusPicked ? 'Remove' : 'Pick')
       : isLegend ? (inDeck ? 'Chosen' : 'Choose') : 'Add';
-    return { isLegend, bonusPicked, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel };
+    return { isLegend, bonusPicked, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel, zoned, cap, qty, room };
+  }
+  function addCopies(card, zone, n) {
+    adjustZone(zone, card.id, n);
+    flashToast(`Added ${n > 1 ? `${n} × ` : ''}${card.name} to ${ZONE_LABEL[zone]}`);
   }
 
   // A library grid tile — click to add the card to the deck. The tile is a
   // memoized component: adding one card re-renders that tile only, not the
   // whole library. Handlers go through a ref so they stay current.
   libActs.current = {
-    click: (card) => libCardInfo(card).onClick(),
+    click: (card, e) => libCardInfo(card).onClick(e),
+    info: (card) => onOpenModal?.(card),
+    add: addCopies,
     remove: (card) => libCardInfo(card).removeOne(),
     dragStart: (e, card) => startDrag(e, { from: 'library', cardId: card.id }),
     dragEnd: (e) => endDrag(e),
   };
   function renderLibTile({ card, flagged }) {
-    const { isLegend, inDeck, atCap, inMain, libDraggable, title } = libCardInfo(card);
+    const { isLegend, inDeck, atCap, inMain, libDraggable, title, zoned, cap, qty, room } = libCardInfo(card);
     const chosen = champStage && active.championId === card.id;
     return (
       <LibTile
@@ -1785,6 +1833,8 @@ export default function DeckBuilder({
         landscape={R.typeOf(card) === 'Battlefield'}
         kind={R.typeOf(card)} factions={factionsOf(card).join('|')}
         badge={R.libraryFilterBadge} costLabel={R.costLabel} acts={libActs}
+        zoned={zoned} cap={cap} qMain={qty.main} qSide={qty.sideboard} qBench={qty.bench}
+        rMain={room.main} rSide={room.sideboard} rBench={room.bench}
       />
     );
   }
@@ -1808,7 +1858,7 @@ export default function DeckBuilder({
 
   // Workspace: a library card as a list row.
   function renderLibRow({ card, flagged }) {
-    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel } = libCardInfo(card);
+    const { isLegend, inDeck, atCap, inMain, onClick, removeOne, libDraggable, title, actionLabel, zoned, cap, qty, room } = libCardInfo(card);
     const cost = card.attributes?.energy;
     const factions = factionsOf(card);
     const color = factions[0] ? `var(--d-${factionKey(factions[0])})` : 'var(--text-3)';
@@ -1829,7 +1879,9 @@ export default function DeckBuilder({
         <span className="ws-lib-row-type">{R.typeOf(card)}</span>
         <span className="ws-lib-row-dom">{factions.join(' / ') || NEUTRAL}</span>
         <span className="ws-lib-row-qty">{inDeck > 0 ? (isLegend || bonusStage ? '✓' : `×${inDeck}`) : ''}</span>
-        <button className="btn ws-lib-row-add" onClick={onClick} disabled={atCap} title={title}>{atCap && !isLegend ? 'Max' : actionLabel}</button>
+        <ZoneAddHover enabled={zoned} name={card.name} cap={cap} qty={qty} room={room} onAdd={(zone, n) => addCopies(card, zone, n)}>
+          <button className="btn ws-lib-row-add" onClick={onClick} disabled={atCap && !zoned} title={title}>{atCap && !isLegend ? 'Max' : actionLabel}</button>
+        </ZoneAddHover>
       </div>
     );
   }
@@ -1968,7 +2020,7 @@ export default function DeckBuilder({
           </div>
           <div className="ws-pool-head">
             <h2>{champStage ? 'Choose your champion' : bfStage ? 'Battlefields' : hasLegend ? 'Card pool' : 'Legends'} <span className="ws-pool-n">· {libResults.length}{libResults.length !== libPool.length ? ` of ${libPool.length}` : ''} {totalLabel}</span></h2>
-            {!isMobile && hasLegend && <span className="ws-pool-hint">Click to add · drag onto Sideboard or Bench</span>}
+            {!isMobile && hasLegend && <span className="ws-pool-hint">Point at a card for Main, Side or Bench · click adds one</span>}
           </div>
           {!libResults.length ? renderLibEmpty()
             : libView === 'list'
@@ -3312,6 +3364,20 @@ export default function DeckBuilder({
             : <>Drop on another zone to move · drop <b>outside the deck</b> to remove · <kbd>Esc</kbd> to cancel</>}
         </div>
       )}
+      {addSheet && cardById.get(addSheet) && (() => {
+        const card = cardById.get(addSheet);
+        const { cap, qty, room } = libCardInfo(card);
+        return (
+          <ZoneAddSheet
+            card={card} cap={cap} qty={qty} room={room}
+            meta={[R.typeOf(card), factionsOf(card).join(' / ')].filter(Boolean).join(' · ')}
+            onAdd={(zone, n) => { addCopies(card, zone, n); setAddSheet(null); }}
+            onRemove={(zone) => adjustZone(zone, card.id, -1)}
+            onDetails={onOpenModal ? () => onOpenModal(card) : undefined}
+            onClose={() => setAddSheet(null)}
+          />
+        );
+      })()}
       {toast && <div key={toast} className="db-toast" role="status">{toast}</div>}
       {tracker && (
         <MatchTracker
