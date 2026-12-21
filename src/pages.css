@@ -291,15 +291,6 @@
 /* Fixed, not absolute: the deck panel and its sections clip their overflow, so
    an absolutely-positioned popover would be cut off. Width/max-height are
    mirrored by POP_W / POP_MAX_H in DeckBuilder.jsx, which places it. */
-.db-art-pop { position: fixed; z-index: 60; width: 232px; max-height: 320px; overflow: hidden; display: flex; flex-direction: column; background: var(--bg-1); border: 1px solid var(--border-0); border-radius: var(--radius-lg); box-shadow: 0 10px 28px oklch(0 0 0 / 0.5); padding: 8px; }
-.db-art-pop-head { font-size: 10.5px; font-weight: 600; color: var(--text-2); padding: 0 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.db-art-pop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: 1; min-height: 0; overflow-y: auto; }
-.db-art-opt { display: flex; flex-direction: column; gap: 3px; padding: 0; background: none; border: none; cursor: pointer; }
-.db-art-opt img { width: 100%; aspect-ratio: 5 / 7; object-fit: cover; object-position: top; border-radius: 5px; border: 1px solid var(--border-0); background: var(--bg-2); }
-.db-art-opt:hover img { border-color: var(--accent-line); }
-.db-art-opt.active img { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.db-art-opt-label { font-size: 9px; color: var(--text-3); text-align: center; line-height: 1.2; }
-.db-art-opt.active .db-art-opt-label { color: var(--accent); }
 
 /* Compact deck-list rows */
 .db-line-group { background: var(--bg-1); border: 1px solid var(--border-0); border-radius: var(--radius-lg); overflow: hidden; }

@@ -143,3 +143,22 @@
 .modal-nav button { width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--border-1); background: var(--bg-2); color: var(--text-0); font-size: 18px; line-height: 1; cursor: pointer; }
 .modal-nav button:disabled { opacity: .35; cursor: default; }
 .modal-nav button:hover:not(:disabled) { border-color: var(--accent); }
+
+/* Choosing a card's art in the deck builder */
+.art-overlay { z-index: 1000; }
+.art-dialog { width: min(860px, 100%); }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.art-opt { display: flex; flex-direction: column; gap: 6px; padding: 6px; border: 1px solid transparent; border-radius: 10px; background: none; font: inherit; text-align: left; color: var(--text-1); cursor: pointer; }
+.art-opt:hover { background: var(--bg-2); }
+.art-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.art-opt.current { border-color: var(--accent); background: var(--accent-soft); }
+.art-img { position: relative; display: grid; place-items: center; aspect-ratio: 5 / 7; border-radius: 7px; overflow: hidden; background: var(--bg-2); font-size: 12px; color: var(--text-3); }
+.art-img img { width: 100%; height: 100%; object-fit: contain; }
+.art-badge { position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: 5px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; }
+.art-label { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--text-0); }
+.art-opt small { font-size: 11px; color: var(--text-3); }
+@media (max-width: 640px) {
+  .art-overlay { padding: 0; place-items: stretch; }
+  .art-dialog { max-height: 100dvh; border-radius: 0; border: none; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
+  .art-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}

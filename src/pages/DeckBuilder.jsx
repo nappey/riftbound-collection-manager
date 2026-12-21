@@ -3,7 +3,7 @@ import { isAlwaysFoil } from '../utils/playset';
 import { ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
 import { exportDeckImage, exportSidingImage, exportBuildMapImage } from '../utils/deckImage';
 import { buildNameMap, deckFromImport } from '../utils/parseDeckList';
-import { indexPrintings, isStandInArt, printingLabel } from '../utils/printings';
+import { indexPrintings, printingLabel } from '../utils/printings';
 import { useGame } from '../games/GameContext';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
@@ -26,6 +26,7 @@ import DeckBuildGraph from '../components/DeckBuildGraph';
 import CardStats from '../components/CardStats';
 import CardModal from '../components/CardModal';
 import DraftInput from '../components/DraftInput';
+import ArtPicker from '../components/ArtPicker';
 import PlaytestModal from '../components/PlaytestModal';
 import MatchTracker from '../components/MatchTracker';
 import OverflowMenu from '../components/OverflowMenu';
@@ -50,11 +51,6 @@ import './deckBuilder.css';
 
 const TAGS = ['core', 'amazing', 'flex', 'bad'];
 const TAG_COLOR = { core: 'var(--accent)', amazing: 'var(--ok)', flex: 'var(--warn)', bad: 'var(--miss)' };
-
-// Art popover footprint, in sync with .db-art-pop in pages.css — the popover is
-// positioned fixed, so its placement has to be computed rather than inherited.
-const POP_W = 232;
-const POP_MAX_H = 320;
 
 const uid = () => `deck-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const sumQty = (m) => Object.values(m || {}).reduce((n, q) => n + q, 0);
@@ -233,9 +229,9 @@ const LibTile = memo(function LibTile({ card, isLegend, inDeck, atCap, inMain, d
   );
 });
 
-// One deck-zone copy tile, memoized like LibTile. The art picker is passed
-// in only while it is open; otherwise the tile draws its closed 🖌 button.
-const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, chosen, tag, isPicked, dragging, canDrag, foil, artCount, customArt, picker, landscape, selecting, acts }) {
+// One deck-zone copy tile, memoized like LibTile. Its 🖌 button opens the art
+// picker window.
+const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, chosen, tag, isPicked, dragging, canDrag, foil, artCount, customArt, landscape, selecting, acts }) {
   return (
     <div
       className={`db-mini-tile${missing ? ' short' : ''}${chosen ? ' chosen' : ''}${isPicked ? ' picked' : ''}${dragging ? ' dragging' : ''}${landscape ? ' landscape' : ''}`}
@@ -258,17 +254,18 @@ const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, 
         {tag && <span className="db-mini-tag" style={{ background: TAG_COLOR[tag] }} />}
         {missing && <span className="db-mini-need" title="Not enough copies in your collection" />}
       </button>
-      {picker ?? (artCount > 0 && (
+      {artCount > 0 && (
         <div className="db-art tile">
           <button
             className={`db-art-btn${customArt ? ' custom' : ''}`}
             title={`Choose art — ${artCount} printings`}
-            onClick={e => acts.current.openArt(e, tileKey)}
+            aria-label={`Choose art for ${card.name}`}
+            onClick={e => acts.current.openArt(e, card.id)}
           >
             🖌
           </button>
         </div>
-      ))}
+      )}
       <div className="db-mini-controls">
         <button className="db-mini-rm" title="Remove this copy" onClick={() => acts.current.remove(zone, card.id)}>✕</button>
         {zone !== 'main' && <button className="db-mini-to-main" title="To main deck" onClick={() => acts.current.move(card.id, zone, 'main')}>M</button>}
@@ -492,8 +489,7 @@ export default function DeckBuilder({
   const chooseSidingStyle = (v) => { setSidingStyle(v); try { localStorage.setItem('card-manager-siding-image-style', v); } catch { /* per-device only */ } };
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
-  // Open art popover: { token, left, top, bottom } — the anchor's viewport rect,
-  // since the popover is positioned fixed to escape the deck panel's clipping.
+  // The card whose art is being chosen (id), in its own window.
   const [artPicker, setArtPicker] = useState(null);
   // Notes per opposing legend, shared by every deck (synced with the rest).
   const [oppNotes, setOppNotes] = useStoredState(storageKeys(game.id).oppNotes, {});
@@ -532,21 +528,6 @@ export default function DeckBuilder({
   // Every printing of every card, grouped by gameplay identity — collapses the
   // library to one tile per card and backs the per-card art picker.
   const printings = useMemo(() => indexPrintings(allCards), [allCards]);
-
-  // Any click outside an open art popover dismisses it; the picker's own
-  // controls stop propagation so they don't close it out from under themselves.
-  // Scrolling closes it too — it's pinned to viewport coordinates, so it would
-  // otherwise drift away from the card it belongs to.
-  useEffect(() => {
-    if (!artPicker) return;
-    const close = () => setArtPicker(null);
-    document.addEventListener('click', close);
-    window.addEventListener('scroll', close, true);
-    return () => {
-      document.removeEventListener('click', close);
-      window.removeEventListener('scroll', close, true);
-    };
-  }, [artPicker]);
 
   // A pasted share link is decoded (async) instead of parsed as a list.
   const shareCode = findShareCode(importText);
@@ -1744,61 +1725,21 @@ export default function DeckBuilder({
     : ` db-drop${dropAllowed(zone) ? ' ok' : ' no'}${dropZone === zone ? ' over' : ''}${drag.from === zone ? ' origin' : ''}`);
 
   // ── art picker ────────────────────────────────────────────────
-  // A paintbrush badge on cards that exist in more than one printing; clicking
-  // it opens a thumbnail popover to pick which art the deck shows.
-  // `token` identifies which badge is open — a playset renders the same card as
-  // several tiles, and each needs its own open/closed state.
-  function renderArtPicker(card, place, token = card.id) {
+  // A paintbrush badge on cards that exist in more than one printing; it opens
+  // a window to pick which art the deck shows.
+  function renderArtPicker(card, place) {
     const group = printings.get(card.id);
     if (!group || group.printings.length < 2) return null;
-    const open = artPicker?.token === token;
-    const currentId = active.arts[card.id] ?? group.base.id;
-    // Prefer opening upward; near the top of the viewport there's no room, so
-    // drop below the badge instead.
-    const flipDown = open && artPicker.top < POP_MAX_H;
     return (
       <div className={`db-art ${place}`}>
         <button
-          className={`db-art-btn${open ? ' open' : ''}${active.arts[card.id] ? ' custom' : ''}`}
+          className={`db-art-btn${artPicker === card.id ? ' open' : ''}${active.arts[card.id] ? ' custom' : ''}`}
           title={`Choose art — ${group.printings.length} printings`}
-          onClick={e => {
-            e.stopPropagation();
-            if (open) { setArtPicker(null); return; }
-            const r = e.currentTarget.getBoundingClientRect();
-            setArtPicker({ token, left: r.right, top: r.top, bottom: r.bottom });
-          }}
+          aria-label={`Choose art for ${card.name}`}
+          onClick={e => { e.stopPropagation(); setArtPicker(card.id); }}
         >
           🖌
         </button>
-        {open && (
-          <div
-            className="db-art-pop"
-            onClick={e => e.stopPropagation()}
-            style={{
-              left: Math.max(8, Math.min(artPicker.left - POP_W, window.innerWidth - POP_W - 8)),
-              ...(flipDown
-                ? { top: artPicker.bottom + 6 }
-                : { bottom: window.innerHeight - artPicker.top + 6 }),
-            }}
-          >
-            <div className="db-art-pop-head">{card.name}</div>
-            <div className="db-art-pop-grid">
-              {group.printings.map(p => (
-                <button
-                  key={p.id}
-                  className={`db-art-opt${p.id === currentId ? ' active' : ''}`}
-                  title={p.name}
-                  onClick={() => { setArt(card.id, p.id); setArtPicker(null); }}
-                >
-                  {p.media?.image_url
-                    ? <img src={p.media.image_url} alt="" loading="lazy" />
-                    : <span className="db-lib-ph">{p.name}</span>}
-                  <span className="db-art-opt-label">{printingLabel(p)}{isStandInArt(p) ? ' (no photo yet)' : ''}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -1815,11 +1756,7 @@ export default function DeckBuilder({
     remove: (zone, cardId) => adjustZone(zone, cardId, -1),
     move: (cardId, from, to) => moveCard(cardId, from, to),
     tag: (cardId, v) => setTag(cardId, v),
-    openArt: (e, token) => {
-      e.stopPropagation();
-      const r = e.currentTarget.getBoundingClientRect();
-      setArtPicker({ token, left: r.right, top: r.top, bottom: r.bottom });
-    },
+    openArt: (e, cardId) => { e.stopPropagation(); setArtPicker(cardId); },
     dragStart: (e, zone, cardId) => startDrag(e, { from: zone, cardId }),
     dragEnd: () => endDrag(),
   };
@@ -1836,7 +1773,6 @@ export default function DeckBuilder({
         foil={isAlwaysFoil(card)}
         artCount={group && group.printings.length >= 2 ? group.printings.length : 0}
         customArt={!!active.arts[card.id]}
-        picker={artPicker?.token === key ? renderArtPicker(card, 'tile', key) : null}
         acts={copyActs}
       />
     );
@@ -2277,7 +2213,7 @@ export default function DeckBuilder({
           {short > 0 && <span className="ws-row-need" title="Copies you don't own yet">need {short}</span>}
         </button>
         <span className="ws-row-actions">
-          {renderArtPicker(card, 'row', key)}
+          {renderArtPicker(card, 'row')}
           {zone !== 'main' && <button title="Move one to the main deck" onClick={() => moveCard(card.id, zone, 'main')}>Main</button>}
           {zone !== 'sideboard' && <button title="Move one to the sideboard" onClick={() => moveCard(card.id, zone, 'sideboard')}>Side</button>}
           {zone !== 'bench' && <button title="Move one to the bench" onClick={() => moveCard(card.id, zone, 'bench')}>Bench</button>}
@@ -2428,7 +2364,7 @@ export default function DeckBuilder({
                     ? <img src={runeArt.media.image_url} alt={rune.name} loading="lazy" />
                     : <span className="db-rune-dot" style={{ background: `var(--d-${dm.toLowerCase()})` }} />}
                 </button>
-                {renderArtPicker(rune, 'rune', `rune-${dm}`)}
+                {renderArtPicker(rune, 'rune')}
               </span>
             )}
             <span className="db-rune-info">
@@ -3612,7 +3548,7 @@ export default function DeckBuilder({
                           ? <img src={artOf(idCard).media.image_url} alt={idCard.name} loading="lazy" />
                           : <span className="db-line-ph">{idCard.name.slice(0, 2)}</span>}
                       </button>
-                      {renderArtPicker(idCard, 'slot', `identity-${idCard.id}`)}
+                      {renderArtPicker(idCard, 'slot')}
                       <div className="db-mini-info">
                         <span className="db-mini-name">{idCard.name}</span>
                         <span className="db-legend-domains">
@@ -3643,7 +3579,7 @@ export default function DeckBuilder({
                         ? <img src={artOf(idCard).media.image_url} alt={idCard.name} loading="lazy" />
                         : <span className="db-line-ph">{idCard.name.slice(0, 2)}</span>}
                     </button>
-                    {renderArtPicker(idCard, 'slot', `bonus-${idCard.id}`)}
+                    {renderArtPicker(idCard, 'slot')}
                     <div className="db-mini-info">
                       <span className="db-mini-name">{idCard.name}</span>
                       <span className="db-legend-domains">
@@ -3681,7 +3617,7 @@ export default function DeckBuilder({
                           ? <img src={artOf(champion).media.image_url} alt={champion.name} loading="lazy" />
                           : <span className="db-line-ph">{champion.name.slice(0, 2)}</span>}
                       </button>
-                      {renderArtPicker(champion, 'slot', 'champion')}
+                      {renderArtPicker(champion, 'slot')}
                       <div className="db-mini-info"><span className="db-mini-name">{champion.name}</span></div>
                     </div>
                   )}
@@ -3761,6 +3697,15 @@ export default function DeckBuilder({
             ? <>Drop on <b>Main</b>, <b>Sideboard</b> or <b>Bench</b> to add a copy</>
             : <>Drop on another zone to move · drop <b>outside the deck</b> to remove · <kbd>Esc</kbd> to cancel</>}
         </div>
+      )}
+      {artPicker && printings.get(artPicker) && (
+        <ArtPicker
+          card={cardById.get(artPicker)}
+          printings={printings.get(artPicker).printings}
+          currentId={active?.arts[artPicker] ?? printings.get(artPicker).base.id}
+          onPick={(id) => { setArt(artPicker, id); setArtPicker(null); }}
+          onClose={() => setArtPicker(null)}
+        />
       )}
       {addSheet && cardById.get(addSheet) && (() => {
         const card = cardById.get(addSheet);
