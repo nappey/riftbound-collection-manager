@@ -3,7 +3,7 @@
 // data for the GitHub Pages deck builder, where the browser can't reach Riot's
 // gallery or tcgcsv directly (no CORS). riftbound.js wraps it for the app.
 import { dedupeCards, uniqueById } from '../utils/dedupeCards.js';
-import { fetchRiotCards, enrichFromTcg, fixDomainOutliers } from './riotGallery.js';
+import { fetchRiotCards, enrichFromTcg, fixDomainOutliers, applyCardFixes } from './riotGallery.js';
 import * as rules from './riftboundRules.js';
 
 const API_BASE = 'https://api.riftcodex.com';
@@ -38,13 +38,13 @@ async function loadMainSets({ tcgcsvBase, riotBase }) {
   try {
     const cards = await fetchRiotCards(riotBase, exclude);
     if (!cards.length) throw new Error('no cards');
-    return fixDomainOutliers(await enrichFromTcg(cards, tcgcsvBase));
+    return applyCardFixes(fixDomainOutliers(await enrichFromTcg(cards, tcgcsvBase)));
   } catch (e) {
     console.warn('[riot] gallery unavailable, using riftcodex:', e?.message ?? e);
     // The API re-ingests some sets (currently Vendetta), serving each card
     // several times under different ids — drop the ghosts first.
     const all = dedupeCards(await fetchRiftcodex());
-    return keyByRid(all.filter((c) => !exclude.has(c.set?.set_id)));
+    return applyCardFixes(keyByRid(all.filter((c) => !exclude.has(c.set?.set_id))));
   }
 }
 

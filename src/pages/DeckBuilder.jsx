@@ -332,9 +332,11 @@ export default function DeckBuilder({
   // Tell the Decks page whether a deck is open (it hides its mode switch then).
   useEffect(() => { onEditingChange?.(activeId != null); }, [activeId, onEditingChange]);
   const [libFilter, setLibFilter] = useState('');   // library search text
-  const [libType, setLibType] = useState('');        // library type quick-filter ('' = all)
-  const [libDomain, setLibDomain] = useState('');    // library domain/color filter ('' = all)
-  const [libCost, setLibCost] = useState(null);      // library cost filter (null = all; curveMax = "N+")
+  // Library chip filters — each a list, so several can be on at once (Unit +
+  // Spell, 4/5/6 energy). A card shows when it matches any chip in a row.
+  const [libTypes, setLibTypes] = useState([]);      // types ([] = all)
+  const [libDomains, setLibDomains] = useState([]);  // domains/colors ([] = all)
+  const [libCosts, setLibCosts] = useState([]);      // cost buckets ([] = all; curveMax = "N+")
   const [libGroup, setLibGroup] = useState(() => {   // library grouping: set | cost | type | domain
     try { return localStorage.getItem('db-lib-group') || 'set'; } catch { return 'set'; }
   });
@@ -351,6 +353,13 @@ export default function DeckBuilder({
   const chooseLibGroup = (g) => {
     setLibGroup(g);
     try { localStorage.setItem('db-lib-group', g); } catch { /* per-viewer convenience only */ }
+  };
+  const [libSort, setLibSort] = useState(() => {     // order inside each group: cost | type | name
+    try { return localStorage.getItem('db-lib-sort') || 'cost'; } catch { return 'cost'; }
+  });
+  const chooseLibSort = (s) => {
+    setLibSort(s);
+    try { localStorage.setItem('db-lib-sort', s); } catch { /* per-viewer convenience only */ }
   };
   const libSearchRef = useRef(null);
   // Layout: 'classic' (card grid + chip filters + deck as images) or
@@ -1280,6 +1289,15 @@ export default function DeckBuilder({
     },
   };
   const group = GROUPS[libGroup] ?? GROUPS.set;
+  // Library sort — the order inside each group. 'cost' keeps the set → cost →
+  // color → name order; the others put their key first and fall back to it.
+  const SORTS = {
+    cost: { label: R.costLabel, cmp: () => 0 },
+    type: { label: 'Type', cmp: (a, b) => typeRank(a) - typeRank(b) },
+    name: { label: 'Name', cmp: (a, b) => a.name.localeCompare(b.name) },
+  };
+  const sort = SORTS[libSort] ?? SORTS.cost;
+  const typesOf = (c) => (R.typesOf ? R.typesOf(c) : [R.typeOf(c)]);
 
   // "3 tideturner side" typed in the search box: the card it means, if any.
   const quick = hasLegend ? parseQuickAdd(libFilter) : null;
@@ -1292,11 +1310,10 @@ export default function DeckBuilder({
   // both lets the toolbar say how many cards the chips are hiding.
   function computeLibResults() {
     const q = (quickCard ? quick.name : libFilter).toLowerCase().trim();
-    const typeOf = R.typeOf;
     const matchQ = (c) => !q
       || c.name.toLowerCase().includes(q)
       || (c.tags ?? []).some(t => t.toLowerCase().includes(q))
-      || (typeOf(c) ?? '').toLowerCase() === q;
+      || typesOf(c).some(t => (t ?? '').toLowerCase() === q);
     const pool = allCards
       .filter(c => {
         // One tile per card: alt arts, premiums and promo reprints are separate
@@ -1321,23 +1338,26 @@ export default function DeckBuilder({
     const results = pool
       .filter(({ card: c }) => {
         if (!chips) return true;
-        if (libType && typeOf(c) !== libType) return false;
-        if (libDomain) {
+        if (libTypes.length && !typesOf(c).some(t => libTypes.includes(t))) return false;
+        if (libDomains.length) {
           const f = factionsOf(c);
-          if (libDomain === NEUTRAL ? f.length : !f.includes(libDomain)) return false;
+          if (!(f.length ? f.some(d => libDomains.includes(d)) : libDomains.includes(NEUTRAL))) return false;
         }
-        if (libCost != null && costBucket(c) !== libCost) return false;
+        if (libCosts.length && !libCosts.includes(costBucket(c))) return false;
         if (libDomainsOff.length) {
           const f = factionsOf(c);
           if (f.length ? f.every(d => libDomainsOff.includes(d)) : libDomainsOff.includes(NEUTRAL)) return false;
         }
-        if (libTypesOff.length && libTypesOff.includes(typeOf(c))) return false;
+        // Hidden only when every type it answers to is unchecked (a champion
+        // unit stays while either Champion or Unit is on).
+        if (libTypesOff.length && typesOf(c).every(t => libTypesOff.includes(t))) return false;
         if (libOwnedOnly && ownership && ownedTotal(c, collection, foilCollection) <= 0) return false;
         return true;
       })
       .sort((a, b) =>
         group.rank(a.card) - group.rank(b.card) ||
         group.key(a.card).localeCompare(group.key(b.card)) ||
+        sort.cmp(a.card, b.card) ||
         setRank(a.card) - setRank(b.card) ||
         (costOf(a.card) ?? 99) - (costOf(b.card) ?? 99) ||
         colorRank(a.card) - colorRank(b.card) ||
@@ -1355,25 +1375,25 @@ export default function DeckBuilder({
     if (libPool.some(r => !factionsOf(r.card).length)) opts.push(NEUTRAL);
     return opts;
   })();
-  const libTypeOpts = R.libraryTypes.filter(t => libPool.some(r => R.typeOf(r.card) === t));
+  const libTypeOpts = R.libraryTypes.filter(t => libPool.some(r => typesOf(r.card).includes(t)));
   const libCostCounts = (() => {
     const n = new Array(R.curveMax + 1).fill(0);
     for (const r of libPool) { const b = costBucket(r.card); if (b != null) n[b] += 1; }
     return n;
   })();
-  const libChipsOn = !!(libType || libDomain || libCost != null || libDomainsOff.length || libTypesOff.length || libOwnedOnly);
+  const libChipsOn = !!(libTypes.length || libDomains.length || libCosts.length || libDomainsOff.length || libTypesOff.length || libOwnedOnly);
   const clearLibChips = () => {
-    setLibType(''); setLibDomain(''); setLibCost(null);
+    setLibTypes([]); setLibDomains([]); setLibCosts([]);
     setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
   };
   // Workspace facet counts, over the pool before any facet is applied.
   const libDomainCount = (dm) => libPool.filter(r => (dm === NEUTRAL ? !factionsOf(r.card).length : factionsOf(r.card).includes(dm))).length;
-  const libTypeCount = (t) => libPool.filter(r => R.typeOf(r.card) === t).length;
+  const libTypeCount = (t) => libPool.filter(r => typesOf(r.card).includes(t)).length;
 
   // Clear the library filter/type — called when the step flips (legend
   // set/removed) or the active deck changes, so a stale filter doesn't linger.
   const resetLibFilters = useCallback(() => {
-    setLibFilter(''); setLibType(''); setLibDomain(''); setLibCost(null); setLibBrowseIdentity(false);
+    setLibFilter(''); setLibTypes([]); setLibDomains([]); setLibCosts([]); setLibBrowseIdentity(false);
     setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
     setLibPickChampion(false); setChampSkipped(false); setLibPickBonus(false); setLibSection('main');
   }, []);
@@ -1476,7 +1496,7 @@ export default function DeckBuilder({
   // Battlefields. Each can be revisited from the step bar; later ones open
   // once the identity is complete.
   function goStep(id) {
-    setLibFilter(''); setLibType(''); setLibDomain(''); setLibCost(null);
+    setLibFilter(''); setLibTypes([]); setLibDomains([]); setLibCosts([]);
     setLibDomainsOff([]); setLibTypesOff([]);
     setLibBrowseIdentity(id === 'identity');
     setLibPickChampion(id === 'champion');
@@ -2003,6 +2023,18 @@ export default function DeckBuilder({
     );
   }
 
+  // Sort menu shared by both layouts (sits beside Group).
+  function renderLibSort() {
+    return (
+      <label className="db-lib-group">
+        <span>Sort</span>
+        <select value={libSort} onChange={e => chooseLibSort(e.target.value)}>
+          {Object.entries(SORTS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+        </select>
+      </label>
+    );
+  }
+
   // Search box shared by both layouts.
   function renderLibSearch() {
     return (
@@ -2088,11 +2120,11 @@ export default function DeckBuilder({
                     {libCostCounts.map((n, e) => (
                       <button
                         key={e}
-                        className={`db-lib-chip db-lib-chip-cost${libCost === e ? ' active' : ''}`}
-                        aria-pressed={libCost === e}
-                        disabled={!n}
+                        className={`db-lib-chip db-lib-chip-cost${libCosts.includes(e) ? ' active' : ''}`}
+                        aria-pressed={libCosts.includes(e)}
+                        disabled={!n && !libCosts.includes(e)}
                         title={`${n} card${n !== 1 ? 's' : ''}`}
-                        onClick={() => setLibCost(libCost === e ? null : e)}
+                        onClick={() => toggleIn(setLibCosts, e)}
                       >
                         {e === R.curveMax ? `${e}+` : e}
                       </button>
@@ -2133,6 +2165,7 @@ export default function DeckBuilder({
                 </select>
               </label>
             )}
+            {(hasLegend || libStage === 'identity' || bonusStage) && renderLibSort()}
             <div className="seg ws-view-toggle" role="group" aria-label="Card pool view">
               <button className={libView === 'grid' ? 'active' : ''} aria-pressed={libView === 'grid'} onClick={() => setLibView('grid')}>Cards</button>
               <button className={libView === 'list' ? 'active' : ''} aria-pressed={libView === 'list'} onClick={() => setLibView('list')}>List</button>
@@ -2985,6 +3018,7 @@ export default function DeckBuilder({
                     </select>
                   </label>
                 )}
+                {(hasLegend || libStage === 'identity' || bonusStage) && renderLibSort()}
                 <span className="db-lib-total">
                   {libResults.length}
                   {libResults.length !== libPool.length && <span className="db-lib-total-of"> of {libPool.length}</span>}
@@ -2998,7 +3032,7 @@ export default function DeckBuilder({
                     <div className="db-lib-chips" role="group" aria-label={game.faction.label}>
                       <span className="db-lib-chips-label">{game.faction.label}</span>
                       {libDomainOpts.map(dm => {
-                        const on = libDomain === dm;
+                        const on = libDomains.includes(dm);
                         const color = dm === NEUTRAL ? 'var(--text-2)' : `var(--d-${factionKey(dm)})`;
                         return (
                           <button
@@ -3006,7 +3040,7 @@ export default function DeckBuilder({
                             className={`db-lib-chip db-lib-chip-domain${on ? ' active' : ''}`}
                             style={{ '--chip': color }}
                             aria-pressed={on}
-                            onClick={() => setLibDomain(on ? '' : dm)}
+                            onClick={() => toggleIn(setLibDomains, dm)}
                           >
                             <span className="db-rune-dot" style={{ background: color }} />{dm}
                           </button>
@@ -3020,9 +3054,9 @@ export default function DeckBuilder({
                       {libTypeOpts.map(t => (
                         <button
                           key={t}
-                          className={`db-lib-chip${libType === t ? ' active' : ''}`}
-                          aria-pressed={libType === t}
-                          onClick={() => setLibType(libType === t ? '' : t)}
+                          className={`db-lib-chip${libTypes.includes(t) ? ' active' : ''}`}
+                          aria-pressed={libTypes.includes(t)}
+                          onClick={() => toggleIn(setLibTypes, t)}
                         >
                           {t}
                         </button>
@@ -3035,11 +3069,11 @@ export default function DeckBuilder({
                       {libCostCounts.map((n, e) => (
                         <button
                           key={e}
-                          className={`db-lib-chip db-lib-chip-cost${libCost === e ? ' active' : ''}`}
-                          aria-pressed={libCost === e}
-                          disabled={!n}
+                          className={`db-lib-chip db-lib-chip-cost${libCosts.includes(e) ? ' active' : ''}`}
+                          aria-pressed={libCosts.includes(e)}
+                          disabled={!n && !libCosts.includes(e)}
                           title={`${n} card${n !== 1 ? 's' : ''}`}
-                          onClick={() => setLibCost(libCost === e ? null : e)}
+                          onClick={() => toggleIn(setLibCosts, e)}
                         >
                           {e === R.curveMax ? `${e}+` : e}
                         </button>

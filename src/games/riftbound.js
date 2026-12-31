@@ -95,6 +95,11 @@ function prepopulateRunes(domains) {
 }
 
 const typeOf = (c) => c.classification?.supertype === 'Champion' ? 'Champion' : c.classification?.type;
+// Every type filter a card answers to: a champion unit is both a Champion and a Unit.
+const typesOf = (c) => {
+  const t = typeOf(c), base = c.classification?.type;
+  return base && base !== t ? [t, base] : [t];
+};
 
 // The champion a legend belongs to — legends are named "Champion - Title"
 // (riotGallery builds that name). Its tags can't be used: Ziggs is tagged
@@ -147,6 +152,7 @@ const deck = {
   // except 'Champion' which is a supertype).
   libraryTypes: ['Legend', 'Champion', 'Unit', 'Spell', 'Gear', 'Rune', 'Battlefield'],
   typeOf,
+  typesOf,
   typeOrder: { Champion: 0, Unit: 1, Spell: 2, Gear: 3, Rune: 4, Battlefield: 5 },
   statTypes: [['Champions', 'Champion'], ['Units', 'Unit'], ['Spells', 'Spell'], ['Gear', 'Gear'], ['Battlefields', 'Battlefield']],
   curveMax: 7,

@@ -147,6 +147,39 @@ const DOMAINS = new Set(['Fury', 'Calm', 'Mind', 'Body', 'Chaos', 'Order']);
 // block, tagged Body) and a dozen with none. For older sets the gallery is the
 // better source — tcgcsv has its own handful of wrong domains there.
 const TCG_DOMAIN_SETS = new Set(['RAD']);
+// Same for card types: Radiance's gallery has ~22 cards under the wrong type
+// (An Offer You Can't Refuse, an [Action] spell, listed as Gear; Supernova as a
+// Unit; the [Deploy] gear as Units…) while tcgcsv's match the card text.
+const TCG_TYPE_SETS = new Set(['RAD']);
+const CARD_TYPES = new Set(['Unit', 'Spell', 'Gear', 'Legend', 'Battlefield', 'Rune']);
+
+// tcgcsv "Card Type": "Champion Unit" / "Signature Spell" / "Gear" /
+// "Gear;Token" → { type, supertype }; null if it isn't a known type.
+function tcgType(p) {
+  const words = (ext(p, 'Card Type') ?? '').split(';')[0].trim().split(/\s+/).filter(Boolean);
+  const type = words.pop();
+  return CARD_TYPES.has(type) ? { type, supertype: words[0] || null } : null;
+}
+
+/**
+ * Hand-checked corrections for cards that are wrong in the source data, keyed
+ * by riftbound_id (alt arts and signature versions are covered by their base
+ * id). Each value is merged into the card: { classification: {…}, attributes: {…} }.
+ */
+export const CARD_FIXES = {};
+
+export function applyCardFixes(cards, fixes = CARD_FIXES) {
+  if (!Object.keys(fixes).length) return cards;
+  return cards.map((c) => {
+    const fix = fixes[c.riftbound_id] ?? fixes[baseRid(c.riftbound_id ?? '')];
+    if (!fix) return c;
+    return {
+      ...c,
+      classification: { ...c.classification, ...fix.classification },
+      attributes: { ...c.attributes, ...fix.attributes },
+    };
+  });
+}
 
 // "Fury;Chaos" → ['Fury', 'Chaos']; null for "None" (battlefields) or missing.
 function tcgDomains(p) {
@@ -217,11 +250,9 @@ export async function enrichFromTcg(cards, tcgcsvBase) {
       const p = byKey.get(`${card.set.set_id}|${tcgNumber(card)}`);
       if (!p) return card;
       const next = { ...card, tcgplayer_id: String(p.productId) };
-      if (!card.classification.type) {
-        // "Champion Unit" / "Signature Spell" / "Gear"
-        const words = (ext(p, 'Card Type') ?? '').split(' ');
-        const type = words.pop() || null;
-        next.classification = { ...card.classification, type, supertype: card.classification.supertype ?? (words[0] || null) };
+      const t = tcgType(p);
+      if (t && (!card.classification.type || TCG_TYPE_SETS.has(card.set.set_id))) {
+        next.classification = { ...card.classification, type: t.type, supertype: card.classification.supertype ?? t.supertype };
       }
       const domain = tcgDomains(p);
       if (domain && (!card.classification.domain.length || TCG_DOMAIN_SETS.has(card.set.set_id))) {

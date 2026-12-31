@@ -23,3 +23,35 @@ test('sideways battlefield images are asked for upright; others are untouched', 
     assert.doesNotMatch(unit.media.image_url, /or=90/);
   } finally { globalThis.fetch = real; }
 });
+
+test('Radiance takes its card type from tcgcsv; other sets keep the gallery type', async () => {
+  const { enrichFromTcg, applyCardFixes } = await load('/src/games/riotGallery.js');
+  const card = (set, rid, type) => ({
+    riftbound_id: rid, set: { set_id: set }, text: {},
+    classification: { type, supertype: null, domain: ['Chaos'] }, attributes: {},
+  });
+  const product = (id, num, cardType) => ({ productId: id, extendedData: [
+    { name: 'Number', value: num }, { name: 'Card Type', value: cardType }] });
+  const products = {
+    1: [product(11, '101/167', 'Spell'), product(12, '120/167', 'Champion Unit'), product(13, '200/167', 'Gear;Token')],
+    2: [product(21, '078/221', 'Spell')],
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (url.endsWith('/groups')) return new Response(JSON.stringify({ results: [{ abbreviation: 'RAD', groupId: 1 }, { abbreviation: 'SFD', groupId: 2 }] }));
+    return new Response(JSON.stringify({ results: products[url.split('/').at(-2)] }));
+  };
+  try {
+    const [offer, resto, token, portal] = await enrichFromTcg([
+      card('RAD', 'rad-101-167', 'Gear'), card('RAD', 'rad-120-167', 'Gear'),
+      card('RAD', 'rad-200-167', null), card('SFD', 'sfd-078-221', 'Gear')], 'https://tcg.test');
+    assert.equal(offer.classification.type, 'Spell');
+    assert.deepEqual([resto.classification.type, resto.classification.supertype], ['Unit', 'Champion']);
+    assert.equal(token.classification.type, 'Gear'); // "Gear;Token" → Gear
+    assert.equal(portal.classification.type, 'Gear'); // not Radiance: the gallery wins
+  } finally { globalThis.fetch = real; }
+
+  const fixed = applyCardFixes([card('SFD', 'sfd-011a-221', 'Spell')],
+    { 'sfd-011-221': { attributes: { energy: 3 } } });
+  assert.equal(fixed[0].attributes.energy, 3); // alt art picks up its base card's fix
+});
