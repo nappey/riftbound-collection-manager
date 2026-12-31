@@ -10,7 +10,7 @@
 
   --ok: oklch(0.74 0.14 155);
   --warn: oklch(0.78 0.14 80);
-  --miss: oklch(0.62 0.14 25);
+  --miss: oklch(0.70 0.15 25);
 
   --d-body: oklch(0.74 0.15 62);    /* orange */
   --d-calm: oklch(0.72 0.14 155);   /* green */
@@ -26,6 +26,8 @@
   --r-epic: oklch(0.72 0.15 305);
   --r-showcase: oklch(0.78 0.14 340);
 
+  /* Text sizes in use: 11 badges, 12 supporting text, 13 controls and rows,
+     14 body, 16 section titles, 18-22 page titles. 10 only on card thumbnails. */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
@@ -38,7 +40,7 @@
   --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', monospace;
 
   --header-h: 56px;
-  --subnav-h: 60px;
+  --subnav-h: 52px;
 }
 
 /* ── Riftbound themes ── one per domain, plus Rift (the original violet). */
@@ -58,14 +60,16 @@
   --bg-2: oklch(0.215 calc(0.028 * var(--th-chroma)) var(--th-hue));
   --bg-3: oklch(0.248 calc(0.032 * var(--th-chroma)) var(--th-hue));
 
-  --border-0: oklch(0.275 calc(0.034 * var(--th-chroma)) var(--th-hue));
-  --border-1: oklch(0.330 calc(0.042 * var(--th-chroma)) var(--th-hue));
+  --border-0: oklch(0.285 calc(0.034 * var(--th-chroma)) var(--th-hue));
+  --border-1: oklch(0.370 calc(0.042 * var(--th-chroma)) var(--th-hue));
 
   --text-0: oklch(0.96 calc(0.010 * var(--th-chroma)) var(--th-hue));
-  --text-1: oklch(0.79 calc(0.016 * var(--th-chroma)) var(--th-hue));
-  --text-2: oklch(0.60 calc(0.022 * var(--th-chroma)) var(--th-hue));
-  --text-3: oklch(0.48 calc(0.026 * var(--th-chroma)) var(--th-hue));
+  --text-1: oklch(0.84 calc(0.016 * var(--th-chroma)) var(--th-hue));
+  /* text-2 and text-3 keep at least 4.5:1 on every surface up to bg-3 */
+  --text-2: oklch(0.73 calc(0.022 * var(--th-chroma)) var(--th-hue));
+  --text-3: oklch(0.645 calc(0.026 * var(--th-chroma)) var(--th-hue));
 
+  --accent-text: var(--accent);   /* accent-coloured words; a dark-accent theme lightens it */
   --accent-soft: color-mix(in oklch, var(--accent) 14%, transparent);
   --accent-line: color-mix(in oklch, var(--accent) 35%, transparent);
   --accent-glow: color-mix(in oklch, var(--accent) 30%, transparent);
@@ -107,7 +111,10 @@ input, select, textarea { font-family: inherit; }
 }
 
 /* ── Display options (utils/displayPrefs.js) ── */
-:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent-hi) !important; outline-offset: 2px; }
+/* A text box ring sits on its border; a focused page region needs none */
+:is(input, textarea, select):focus-visible { outline-offset: -1px; }
+[tabindex="-1"]:focus-visible, .price-box input:focus-visible { outline: none !important; }
 .db-wrap .db-mini-tile:focus-within:not(.dragging) .db-mini-controls { display: flex; }
 html[data-contrast="high"], html[data-contrast="high"] [data-theme] {
   --bg-0: oklch(0.09 calc(0.010 * var(--th-chroma)) var(--th-hue));

@@ -35,7 +35,7 @@ export default function SyncIndicator({ onClick }) {
   return (
     <button className={`sync-pill sync-pill--${state}`} onClick={onClick} title={title}>
       <span className="sync-dot" />
-      {label}
+      <span className="sync-pill-label">{label}</span>
     </button>
   );
 }

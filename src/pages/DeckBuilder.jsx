@@ -1,4 +1,6 @@
-import { memo, useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import CardImg from '../components/CardImg';
+import FilterMenu from '../components/FilterMenu';
+import { memo, useMemo, useState, useCallback, useDeferredValue, useEffect, useRef } from 'react';
 import { isAlwaysFoil } from '../utils/playset';
 import { ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
 import { exportDeckImage, exportSidingImage, exportBuildMapImage } from '../utils/deckImage';
@@ -152,6 +154,19 @@ const newDeckObj = () => ({
   notes: '', noteLog: [], log: [], matches: [], siding: [], builds: null,
 });
 
+const UndoIcon = ({ flip }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={flip ? { transform: 'scaleX(-1)' } : undefined}><path d="M8 5 4 9l4 4" /><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3" /></svg>
+);
+
+const BrushIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14.6 11.6 5.8-7.1a1.3 1.3 0 0 0-1.8-1.8l-7.1 5.8" /><path d="M9.5 9.8a6 6 0 0 1 4.7 4.7" /><path d="M8.2 13.6a3.4 3.4 0 0 0-3.4 3.4c0 1.6-1 2.6-2.3 3 3.6 1.6 9 .8 9-3.2a3.3 3.3 0 0 0-3.3-3.2Z" /></svg>
+);
+
+// Phones: the strip scrolls sideways, so bring the step you're on into view.
+const centerPart = (el) => {
+  if (el) el.parentElement.scrollLeft = el.offsetLeft - (el.parentElement.clientWidth - el.offsetWidth) / 2;
+};
+
 // One library grid tile. Props are primitives (plus the card and a stable
 // ref of handlers) so memo skips every tile whose state didn't change.
 const LibTile = memo(function LibTile({ card, isLegend, inDeck, atCap, inMain, draggable, title, chosen, count, kind, factions: factionStr, costLabel, landscape, zoned, cap, qMain, qSide, qBench, rMain, rSide, rBench, yMain, ySide, yBench, acts }) {
@@ -189,7 +204,7 @@ const LibTile = memo(function LibTile({ card, isLegend, inDeck, atCap, inMain, d
         title={title}
       >
         {card.media?.image_url
-          ? <img src={card.media.image_url} alt={card.name} loading="lazy" />
+          ? <CardImg src={card.media.image_url} alt={card.name} w={400} />
           : <span className="db-lib-ph">{card.name}</span>}
         {!atCap && !(zoned && hot) && <span className="db-lib-add">＋</span>}
         {factions.length > 0 && (
@@ -247,7 +262,7 @@ const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, 
         title={card.name}
       >
         {artUrl
-          ? <img src={artUrl} alt={card.name} loading="lazy" />
+          ? <CardImg src={artUrl} alt={card.name} w={200} />
           : <span className="db-lib-ph">{card.name}</span>}
         {foil && <span className="db-mini-foil" title="Foil" role="img" aria-label="Foil">F</span>}
         {chosen && <span className="db-mini-star">★</span>}
@@ -262,7 +277,7 @@ const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, 
             aria-label={`Choose art for ${card.name}`}
             onClick={e => acts.current.openArt(e, card.id)}
           >
-            🖌
+            <BrushIcon />
           </button>
         </div>
       )}
@@ -344,6 +359,7 @@ export default function DeckBuilder({
   // Tell the Decks page whether a deck is open (it hides its mode switch then).
   useEffect(() => { onEditingChange?.(activeId != null); }, [activeId, onEditingChange]);
   const [libFilter, setLibFilter] = useState('');   // library search text
+  const libQuery = useDeferredValue(libFilter);     // …as the card grid sees it, so typing never waits for the grid
   // Library chip filters — each a list, so several can be on at once (Unit +
   // Spell, 4/5/6 energy). A card shows when it matches any chip in a row.
   const [libTypes, setLibTypes] = useState([]);      // types ([] = all)
@@ -1247,7 +1263,7 @@ export default function DeckBuilder({
   const hasLegend = libStage === 'cards' || bfStage;
   const champStage = libStage === 'champion';
   const bonusStage = libStage === 'bonus';
-  // Library results (plain function; React Compiler memoizes — see computeAnalysis).
+  // Library results (recomputed each render; the tiles are memoized).
   // Two-step flow: step 1 shows only legends; step 2 shows the rest of the pool,
   // restricted to cards playable under the chosen identity (game.deck.libraryFilter).
   // Library order: by set (the game's release order), then energy, then
@@ -1316,12 +1332,12 @@ export default function DeckBuilder({
   const quickCard = quick ? findQuickCard(quick.name, allCards.filter(c => printings.get(c.id)?.base === c
     && !R.libraryExclude?.(c) && c.classification?.type !== 'Legend' && R.libraryFilter(c, identityCards))) : null;
 
-  // Library results (plain function; React Compiler memoizes — see computeAnalysis).
+  // Library results (recomputed each render; the tiles are memoized).
   // `pool` is everything the current step can offer (stage + legality + search);
   // `results` is the pool narrowed by the type / domain / cost chips. Keeping
   // both lets the toolbar say how many cards the chips are hiding.
   function computeLibResults() {
-    const q = (quickCard ? quick.name : libFilter).toLowerCase().trim();
+    const q = (quickCard ? quick.name : libQuery).toLowerCase().trim();
     const matchQ = (c) => !q
       || c.name.toLowerCase().includes(q)
       || (c.tags ?? []).some(t => t.toLowerCase().includes(q))
@@ -1441,7 +1457,7 @@ export default function DeckBuilder({
     return { cards, cost, unpriced };
   }
 
-  // ── analysis (plain function; React Compiler memoizes) ────────
+  // ── analysis (recomputed each render) ────────
   // `deck` defaults to the open deck; the Builds tab passes a build's list
   // dressed as a deck to export it without loading it.
   function computeAnalysis(deck = active) {
@@ -1770,7 +1786,7 @@ export default function DeckBuilder({
           aria-label={`Choose art for ${card.name}`}
           onClick={e => { e.stopPropagation(); setArtPicker(card.id); }}
         >
-          🖌
+          <BrushIcon />
         </button>
       </div>
     );
@@ -2022,7 +2038,7 @@ export default function DeckBuilder({
       >
         <span className="ws-cost" style={{ '--dc': color }}>{cost ?? '–'}</span>
         <button className="ws-lib-row-name" onClick={() => openInfo(card, libIds())} title="View details">
-          {card.media?.image_url && <img src={card.media.image_url} alt="" loading="lazy" />}
+          {card.media?.image_url && <CardImg src={card.media.image_url} alt="" w={120} />}
           <span>{card.name}</span>
         </button>
         <span className="ws-lib-row-type">{R.typeOf(card)}</span>
@@ -2035,15 +2051,40 @@ export default function DeckBuilder({
     );
   }
 
-  // Sort menu shared by both layouts (sits beside Group).
-  function renderLibSort() {
-    return (
-      <label className="db-lib-group">
-        <span>Sort</span>
-        <select value={libSort} onChange={e => chooseLibSort(e.target.value)}>
-          {Object.entries(SORTS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+  // How the library is laid out: everything you set once and leave alone.
+  function renderViewMenu() {
+    const pick = (label, value, onChange, options) => (
+      <label className="db-view-row">
+        <span>{label}</span>
+        <select value={value} onChange={e => onChange(e.target.value)}>
+          {Object.entries(options).map(([k, o]) => <option key={k} value={k}>{o.label}</option>)}
         </select>
       </label>
+    );
+    const size = (label, value, fallback, min, max, onChange, shown) => (
+      <div className="db-view-row">
+        <label>
+          <span>{label}</span>
+          <input type="range" min={min} max={max} step="1" value={value ?? fallback} onChange={e => onChange(+e.target.value)} />
+        </label>
+        <button onClick={() => onChange(null)} disabled={value == null} title="Back to the default size">{value ?? shown}</button>
+      </div>
+    );
+    const grouped = hasLegend || libStage === 'identity' || bonusStage;
+    return (
+      <FilterMenu label="View" className="db-view">
+        <div className="db-view-menu">
+          {grouped && pick('Group by', libGroup, chooseLibGroup, GROUPS)}
+          {grouped && pick('Sort by', libSort, chooseLibSort, SORTS)}
+          {!isMobile && size('Library per row', libCols, 5, 3, 14, setLibCols, 'Auto')}
+          {!isMobile && !ws && size('Deck per row', deckCols, 10, 4, 16, setDeckCols, 'Auto')}
+          <div className="db-layout-switch" role="group" aria-label="Builder style">
+            {DECK_LAYOUTS.map(l => (
+              <button key={l.id} className={layout === l.id ? 'active' : ''} aria-pressed={layout === l.id} title={l.blurb} onClick={() => chooseLayout(l.id)}>{l.name}</button>
+            ))}
+          </div>
+        </div>
+      </FilterMenu>
     );
   }
 
@@ -2057,7 +2098,7 @@ export default function DeckBuilder({
           className="db-lib-filter"
           type="search"
           aria-label="Search cards"
-          placeholder={champStage ? 'Search champions…' : bfStage ? 'Search battlefields…' : hasLegend ? (isMobile ? 'Search, or “3 gust side”' : 'Search, or type “3 gust side” to add') : 'Search legends or champions…'}
+          placeholder={champStage ? 'Search champions…' : bfStage ? 'Search battlefields…' : hasLegend ? 'Search, or “3 gust side”' : 'Search legends or champions…'}
           value={libFilter}
           onChange={e => setLibFilter(e.target.value)}
           onKeyDown={e => {
@@ -2169,15 +2210,7 @@ export default function DeckBuilder({
         <div className="ws-pool">
           <div className="ws-pool-toolbar">
             {renderLibSearch()}
-            {(hasLegend || libStage === 'identity' || bonusStage) && (
-              <label className="db-lib-group">
-                <span>Group</span>
-                <select value={libGroup} onChange={e => chooseLibGroup(e.target.value)}>
-                  {Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}
-                </select>
-              </label>
-            )}
-            {(hasLegend || libStage === 'identity' || bonusStage) && renderLibSort()}
+            {renderViewMenu()}
             <div className="seg ws-view-toggle" role="group" aria-label="Card pool view">
               <button className={libView === 'grid' ? 'active' : ''} aria-pressed={libView === 'grid'} onClick={() => setLibView('grid')}>Cards</button>
               <button className={libView === 'list' ? 'active' : ''} aria-pressed={libView === 'list'} onClick={() => setLibView('list')}>List</button>
@@ -2210,8 +2243,8 @@ export default function DeckBuilder({
       coreMain: coreNode && !coreLoaded ? lists.get(coreNode.id)?.main : {},
     });
     return (
-      <section className="db-cuts" aria-label="Cards to cut">
-        <h3>{over} card{over === 1 ? '' : 's'} over — {picks.length ? 'try cutting' : 'nothing stands out'}</h3>
+      <details className="db-cuts">
+        <summary>{over} card{over === 1 ? '' : 's'} over the limit <span>{picks.length ? 'See what to cut' : 'Nothing stands out'}</span></summary>
         {picks.length === 0 && <p>Tag cards <b>flex</b> or <b>bad</b>, or add more builds, to get suggestions here.</p>}
         <ul>
           {picks.map(({ card, qty, reasons }) => (
@@ -2225,7 +2258,7 @@ export default function DeckBuilder({
             </li>
           ))}
         </ul>
-      </section>
+      </details>
     );
   }
 
@@ -2276,9 +2309,68 @@ export default function DeckBuilder({
     );
   }
 
+  // One legend or champion as a banner of its own art. Click it for the card;
+  // the corner buttons change it, pick another printing or take it off.
+  function renderHero(card, { label, onChange, onRemove, removeLabel }) {
+    const [name, title] = card.name.replace(/ \([^)]*\)$/, '').split(/ - (.*)/);
+    const domains = R.identityFactions(card);
+    const art = artOf(card).media?.image_url;
+    return (
+      <div key={card.id} className="db-hero">
+        <button className="db-hero-main" onClick={() => onOpenModal?.(artOf(card))} aria-label={`${label}: ${card.name}. View card`}>
+          {art && <CardImg src={art} w={560} draggable={false} />}
+          <span className="db-hero-text">
+            <small>{label}</small>
+            <b>{name}</b>
+            {title && <span>{title}</span>}
+          </span>
+          <span className="db-hero-domains">
+            {domains.map(dm => <i key={dm} title={dm} style={{ background: `var(--d-${factionKey(dm)})` }} />)}
+          </span>
+        </button>
+        <div className="db-hero-acts">
+          {onChange && <button className="db-hero-btn" onClick={onChange}>Change</button>}
+          {renderArtPicker(card, 'hero')}
+          <button className="db-hero-btn sq" onClick={onRemove} title={removeLabel} aria-label={removeLabel}>✕</button>
+        </div>
+      </div>
+    );
+  }
+  const renderHeroEmpty = (label, text, onClick, disabled) => (
+    <button className="db-hero empty" onClick={onClick} disabled={disabled}>
+      {label && <small>{label}</small>}
+      <b>{text}</b>
+    </button>
+  );
+
+  // Legend and chosen champion, then any bonus legends.
+  function renderIdentity() {
+    return (
+      <section className="db-heroes" aria-label={R.hasChampion ? 'Legend and champion' : R.identity.label}>
+        {identityCards.map(c => renderHero(c, {
+          label: R.identity.label, onChange: multi ? null : () => jumpTo('legend'),
+          onRemove: () => removeIdentity(c.id), removeLabel: `Remove ${c.name}`,
+        }))}
+        {!identityComplete && renderHeroEmpty(
+          R.identity.label, multi ? `${R.identity.max - identityCards.length} more to pick` : 'Choose a legend', () => jumpTo('legend'))}
+        {R.hasChampion && (champion
+          ? renderHero(champion, {
+            label: 'Champion', onChange: () => jumpTo('champion'),
+            onRemove: () => chooseChampion(''), removeLabel: 'Clear chosen champion (the card stays in your deck)',
+          })
+          : renderHeroEmpty('Champion', identityComplete ? 'Choose a champion' : 'Pick a legend first', () => jumpTo('champion'), !identityComplete))}
+        {bonusActive && (
+          <div className="db-heroes-bonus" role="group" aria-label={BL.label}>
+            <h3>{BL.label} <span>{bonusCards.length}/{BL.count}</span></h3>
+            {bonusCards.map(c => renderHero(c, { label: BL.label, onRemove: () => toggleBonusLegend(c), removeLabel: `Remove ${c.name}` }))}
+            {bonusCards.length < BL.count && renderHeroEmpty('', `Pick ${BL.count - bonusCards.length} more`, () => jumpTo('bonus'))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   function renderWorkspaceDeck() {
-    const legend = identityCards[0] ?? null;
-    const legendArt = legend && artOf(legend);
     // Main deck grouped by type, in the game's type order, with plural labels.
     const typeLabel = Object.fromEntries(R.statTypes.map(([label, k]) => [k, label]));
     const byType = new Map();
@@ -2290,16 +2382,6 @@ export default function DeckBuilder({
     const typeGroups = [...byType.entries()]
       .sort((a, b) => (R.typeOrder?.[a[0]] ?? 50) - (R.typeOrder?.[b[0]] ?? 50))
       .map(([t, rows]) => ({ t, label: typeLabel[t] ?? t, rows, n: rows.reduce((k, r) => k + r.qty, 0) }));
-    const mainMeter = meters.find(m => m.key === 'main');
-    const others = meters.filter(m => m.key !== 'main');
-    // Plain-language "what's left", from the counted zones and failing checks.
-    const issues = [];
-    const left = R.main.min - analysis.mainCount;
-    if (left > 0 && !coreLoaded) issues.push(`${left} more card${left === 1 ? '' : 's'} to reach ${R.main.min}`);
-    if (analysis.mainCount > R.main.max) issues.push(`${analysis.mainCount - R.main.max} over the ${R.main.max}-card limit`);
-    if (R.hasBattlefields && !coreLoaded && analysis.battlefieldCount < R.battlefieldTarget) issues.push(`${R.battlefieldTarget - analysis.battlefieldCount} battlefield${R.battlefieldTarget - analysis.battlefieldCount === 1 ? '' : 's'} to choose`);
-    if (R.hasRunes && !coreLoaded && analysis.runeCount !== R.runeTarget) issues.push(`runes at ${analysis.runeCount}/${R.runeTarget}`);
-    for (const row of checkChips) if (!row.ok) issues.push(row.label.charAt(0).toLowerCase() + row.label.slice(1));
     const zoneSection = (zone, title, count, rows, empty, extra) => (
       <section className={`ws-zone${dropClass(zone)}`} {...dropProps(zone)} data-zone-id={zone === 'sideboard' ? 'sb' : zone} data-drop-label={title} aria-label={title}>
         <h3 className="ws-zone-head"><span>{title}</span><span className="ws-zone-n">{count}</span></h3>
@@ -2309,47 +2391,17 @@ export default function DeckBuilder({
     );
     return (
       <>
-        <div className="ws-deck-head">
-          <button className="ws-legend-thumb" onClick={() => legend && onOpenModal?.(legendArt)} disabled={!legend} title={legend ? 'View legend' : 'No legend yet'}>
-            {legendArt?.media?.image_url ? <img src={legendArt.media.image_url} alt="" /> : <span>?</span>}
-          </button>
-          <div className="ws-deck-id">
-            <div className="ws-deck-name">{active.name}</div>
-            <div className="ws-deck-sub">
-              {legend ? identityCards.map(c => c.name).join(' · ') : 'No legend yet'}
-              {champion ? <> · {champion.name}</> : null}
-            </div>
-            <div className="ws-deck-links">
-              <button onClick={() => { setView('build'); goStep('identity'); }}>{multi ? 'Legends' : 'Legend'}</button>
-              {R.hasChampion && <button onClick={() => { setView('build'); goStep('champion'); }}>Champion</button>}
-              {R.hasBattlefields && <button onClick={() => { setView('build'); goStep('battlefields'); }}>Battlefields</button>}
-            </div>
-          </div>
-        </div>
+        {renderIdentity()}
 
-        {mainMeter && (
-          <div className="ws-progress">
-            <div className="ws-progress-top"><span>Main deck</span><span><b>{mainMeter.n}</b> / {mainMeter.target}</span></div>
-            <div className={`ws-progress-track ${mainMeter.state}`}><span style={{ width: `${mainMeter.pct}%` }} /></div>
-            <div className="ws-progress-others">
-              {others.map(m => <span key={m.key} className={m.state}>{m.label} {m.n}/{m.target}</span>)}
-            </div>
-          </div>
-        )}
-        {issues.length > 0
-          ? <div className="ws-issues" role="status"><b>{coreLoaded ? 'Fix:' : 'To finish:'}</b> {issues.join(' · ')}</div>
-          : coreLoaded
-            ? <div className="ws-issues core" role="status">Core package — deck size and requirements aren't checked.</div>
-            : <div className="ws-issues ok" role="status">Deck is complete and legal.</div>}
+        {coreLoaded && <div className="ws-issues core" role="status">Core package: deck size and requirements aren't checked.</div>}
 
         {renderCuts()}
 
+        {renderPanelBar()}
         <div className="seg ws-deck-tabs" role="tablist" aria-label="Deck view">
           <button role="tab" aria-selected={deckView === 'list'} className={deckView === 'list' ? 'active' : ''} onClick={() => { setDeckView('list'); setSel(null); }}>List</button>
           <button role="tab" aria-selected={deckView === 'visual'} className={deckView === 'visual' ? 'active' : ''} onClick={() => { setDeckView('visual'); setSel(null); }}>Visual</button>
         </div>
-        {renderSelectToggle()}
-
         {deckView === 'visual' ? renderClassicZones() : (
           <>
             {zoneSection('main', 'Main deck', `${analysis.mainCount} / ${R.main.min === R.main.max ? R.main.max : `${R.main.min}–${R.main.max}`}`,
@@ -2374,18 +2426,16 @@ export default function DeckBuilder({
               analysis.benchRows.map(r => renderDeckRow(r, 'bench')), 'Park cards you\'re considering here.')}
           </>
         )}
-        {renderExportBlock()}
       </>
     );
   }
-
 
   function renderSelectToggle() {
     if (!analysis.mainCount && !analysis.sideboardCount && !sumQty(active.bench)) return null;
     return (
       <button className={`btn db-select-toggle${sel ? ' active' : ''}`} aria-pressed={!!sel} onClick={() => { setSel(sel ? null : {}); setPicked(null); }}
         title="Move, tag or remove several cards at once (or Ctrl-click a card)">
-        {sel ? 'Done selecting' : 'Select cards'}
+        {sel ? 'Done' : 'Select'}
       </button>
     );
   }
@@ -2406,7 +2456,7 @@ export default function DeckBuilder({
               <span className="db-rune-thumb">
                 <button className="db-rune-img" onClick={() => onOpenModal?.(runeArt)} title={`${rune.name} — ${printingLabel(runeArt)}`}>
                   {runeArt.media?.image_url
-                    ? <img src={runeArt.media.image_url} alt={rune.name} loading="lazy" />
+                    ? <CardImg src={runeArt.media.image_url} alt={rune.name} w={120} />
                     : <span className="db-rune-dot" style={{ background: `var(--d-${dm.toLowerCase()})` }} />}
                 </button>
                 {renderArtPicker(rune, 'rune')}
@@ -2435,7 +2485,6 @@ export default function DeckBuilder({
   function renderClassicZones() {
     return (
       <>
-      {!ws && renderSelectToggle()}
       {/* Deck list, grouped by zone — each section collapsible, each a drop target */}
       <div className={`db-line-group${dropClass('main')}`} {...dropProps('main')} data-drop-label="Main deck">
         {zoneHead('main', 'Main Deck',
@@ -2507,23 +2556,29 @@ export default function DeckBuilder({
     );
   }
 
-  function renderExportBlock() {
+  // Top of the deck panel: pick several cards, copy the list, make an image.
+  function renderPanelBar() {
     return (
-      <div className="db-panel-export">
-        <button className="btn primary" onClick={copyDecklist}>{copied ? '✓ Copied' : 'Copy decklist'}</button>
-        <button className="btn" onClick={exportImage} disabled={imgBusy}>{imgBusy ? 'Generating…' : 'Export image'}</button>
-        <label className="db-export-style">
-          <span>Image style</span>
-          <select value={imgStyle} onChange={e => chooseImgStyle(e.target.value)}>
-            <option value="showcase">Showcase</option>
-            <option value="vivid">Vivid (glow &amp; foil)</option>
-            <option value="material">Material</option>
-          </select>
-        </label>
-        <label className="db-export-opt" title="Also draw the bench on the exported image">
-          <input type="checkbox" checked={imgBench} onChange={e => setImgBench(e.target.checked)} />
-          <span>Include bench</span>
-        </label>
+      <div className="db-panel-bar">
+        {renderSelectToggle()}
+        <button className="btn" onClick={copyDecklist}>{copied ? '✓ Copied' : 'Copy list'}</button>
+        <FilterMenu label={imgBusy ? 'Making image…' : 'Image'}>
+          <div className="db-view-menu">
+            <label className="db-view-row">
+              <span>Style</span>
+              <select value={imgStyle} onChange={e => chooseImgStyle(e.target.value)}>
+                <option value="showcase">Showcase</option>
+                <option value="vivid">Vivid (glow &amp; foil)</option>
+                <option value="material">Material</option>
+              </select>
+            </label>
+            <label className="db-view-row">
+              <span>Include bench</span>
+              <input type="checkbox" checked={imgBench} onChange={e => setImgBench(e.target.checked)} />
+            </label>
+            <button className="btn primary" onClick={exportImage} disabled={imgBusy}>{imgBusy ? 'Making image…' : 'Save deck image'}</button>
+          </div>
+        </FilterMenu>
       </div>
     );
   }
@@ -2581,7 +2636,7 @@ export default function DeckBuilder({
       <div key={plan.id} className="db-siding-plan">
         <div className="db-siding-head">
           <button className="db-match-thumb" onClick={() => opp && onOpenModal?.(opp)} title={opp?.name}>
-            {opp?.media?.image_url ? <img src={opp.media.image_url} alt="" loading="lazy" /> : null}
+            {opp?.media?.image_url ? <CardImg src={opp.media.image_url} alt="" w={120} /> : null}
           </button>
           <span className="db-siding-opp">vs {opp?.name ?? 'Unknown legend'}</span>
           {active.builds?.activeId && (
@@ -2642,7 +2697,7 @@ export default function DeckBuilder({
     return (
       <div className="db-gallery">
         <div className="db-gallery-head">
-          <h2 className="db-gallery-title">Your Decks</h2>
+          <h1 className="db-gallery-title">My Decks</h1>
           <div className="db-gallery-actions">
             <button
               className={`btn db-io-toggle${importOpen ? ' active' : ''}`}
@@ -2716,7 +2771,7 @@ export default function DeckBuilder({
         )}
 
         {decks.length === 0 ? (
-          <div className="db-gallery-empty">No decks yet — click <b>+ New deck</b> to build one.</div>
+          <div className="db-gallery-empty">No decks yet. Press <b>+ New deck</b> to build one.</div>
         ) : (
           <div className="db-gallery-grid">
             {galleryDecks.map(({ d, nd, r, need }) => {
@@ -2746,7 +2801,7 @@ export default function DeckBuilder({
                 >
                   <span className="db-gallery-art">
                     {legendArt?.media?.image_url
-                      ? <img src={legendArt.media.image_url} alt={legend.name} loading="lazy" />
+                      ? <CardImg src={legendArt.media.image_url} alt={legend.name} w={640} />
                       : <span className="db-gallery-ph">No legend yet</span>}
                     <span className={`db-gallery-status ${status[0]}`}>{status[1]}</span>
                     {factions.length > 0 && (
@@ -2793,10 +2848,13 @@ export default function DeckBuilder({
   // Health bar: every requirement on one line, each a shortcut to fixing it.
   function jumpTo(key) {
     setView('build');
-    const step = { main: 'cards', battlefields: 'battlefields', legend: 'identity', champion: 'champion' }[key];
+    const step = { main: 'cards', battlefields: 'battlefields', legend: 'identity', champion: 'champion', bonus: 'bonus' }[key];
     if (step) {
       goStep(step);
       setMobilePane(key === 'main' && analysis.mainCount > R.main.max ? 'deck' : 'cards');
+      // Start the new list at its top if the old one was scrolled.
+      const lib = document.querySelector('.db-library');
+      if (lib && lib.getBoundingClientRect().top < 0) lib.scrollIntoView({ block: 'start' });
       return;
     }
     setMobilePane('deck');
@@ -2804,10 +2862,27 @@ export default function DeckBuilder({
     setTimeout(() => document.querySelector(`.db-deck-panel [data-zone-id="${key}"]`)
       ?.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' }), 60);
   }
-  const health = [
-    ...checkChips.filter(r => !r.ok || r.warn).map(r => ({ key: r.key, label: r.label, state: r.over || r.warn ? 'over' : 'todo' })),
-    ...meters.map(m => ({ key: m.key, label: m.label, n: `${m.n}/${m.target}`, state: m.key === 'sb' && m.state !== 'over' ? 'info' : m.state })),
+  // The deck's parts in the order you build them, each with how far along it is.
+  // One strip is the progress check, the step list and the way between them.
+  const PART_OF = { identity: 'legend', cards: 'main' }; // step id → checklist / meter key
+  const meterOf = (key) => meters.find(m => m.key === key);
+  const parts = [
+    ...steps.map((st, i) => {
+      const key = PART_OF[st.id] ?? st.id;
+      const m = meterOf(key);
+      return {
+        key, label: st.label, n: m ? `${m.n}/${m.target}` : st.sub, step: st.id,
+        state: m ? m.state : st.done ? 'ok' : coreLoaded ? 'core' : 'todo',
+        disabled: i > 0 && !identityComplete,
+      };
+    }),
+    ...meters.filter(m => m.key === 'runes' || m.key === 'sb').map(m => ({
+      key: m.key, label: m.label, n: `${m.n}/${m.target}`, state: m.key === 'sb' && m.state !== 'over' ? 'info' : m.state,
+    })),
   ];
+  // Anything else that breaks a rule (too many Signature cards…).
+  const partKeys = new Set(parts.map(p => p.key));
+  const problems = checkChips.filter(r => !partKeys.has(r.key) && (!r.ok || r.warn));
   const goTo = (v, pane) => { setView(v); if (pane) setMobilePane(pane); setPicked(null); setSel(null); document.querySelector('.db-wrap')?.scrollIntoView({ block: 'start' }); };
   const navNow = view === 'build' ? mobilePane : view;
   // Every list that can be compared: what's loaded, builds, their saved
@@ -2832,6 +2907,7 @@ export default function DeckBuilder({
     }
     return out;
   };
+  const toggleShare = () => mutate(active.id, d => ({ ...d, shared: !d.shared, sharedAt: d.shared ? d.sharedAt : Date.now() }));
   const practicePlans = visibleSiding.filter(p => sumQty(p.out) + sumQty(p.in) > 0);
   const sideItems = active.builds ? [
     { label: 'Copy build tree link', hint: 'Every build', onSelect: shareTree },
@@ -2852,7 +2928,7 @@ export default function DeckBuilder({
       {/* ── Builder ── */}
       <div className="db-editor">
         <div className="db-editor-head">
-          {/* Row 1: back · name (+ loaded build) · deck actions */}
+          {/* back · name (+ loaded build) · views · deck actions */}
           <div className="db-titlebar">
             <button className="db-back" onClick={() => { setActiveId(null); resetLibFilters(); }} title="Back to your decks" aria-label="Back to your decks">
               <span aria-hidden="true">‹</span><span className="db-back-label">Decks</span>
@@ -2876,38 +2952,44 @@ export default function DeckBuilder({
                 </label>
               )}
             </div>
+            <div className="db-tabs" role="tablist" aria-label="Deck view">
+              {[
+                ['build', 'Build', null],
+                ['builds', 'Builds', active.builds ? active.builds.nodes.filter(n => n.kind !== 'note').length : null],
+                ['stats', 'Card Stats', null],
+                ['matchups', 'Matchups', active.matches?.length || null],
+                ['details', 'Details', null],
+              ].map(([id, label, n]) => (
+                <button key={id} role="tab" aria-selected={view === id} className={`db-tab${view === id ? ' active' : ''}`} onClick={() => { setView(id); setSel(null); }}>
+                  {label}{n != null && <span className="db-tab-n">{n}</span>}
+                </button>
+              ))}
+            </div>
             <div className="db-head-actions">
               {activeEvent && (
                 <button className="db-event-pill" onClick={() => { setView('details'); }} title={`${activeEvent.name} is running — matches you log count as rounds`}>
                   <span className="db-event-dot" aria-hidden="true" />{activeEvent.name} · R{eventRecord(activeEvent.id).n + 1}
                 </button>
               )}
-              <span className="db-undo-group">
-                <button className="db-icon-btn" onClick={undoDeck} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-                <button className="db-icon-btn" onClick={redoDeck} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
-              </span>
-              {R.openOnline && (
-                <button className="btn ghost db-online-btn" onClick={() => openOnline(active, active.name)} title={`View this deck on ${R.openOnline.site} — opens your browser`}>
-                  {R.openOnline.label} <span aria-hidden="true">↗</span>
-                </button>
+              {canShare && active.shared && (
+                <button className="db-share on" onClick={toggleShare} title="Your friends can see and copy this deck. Click to stop sharing.">Shared</button>
               )}
-              {R.playtest && (
+              <span className="db-undo-group">
+                <button className="db-icon-btn" onClick={undoDeck} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><UndoIcon /></button>
+                <button className="db-icon-btn" onClick={redoDeck} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo"><UndoIcon flip /></button>
+              </span>
+              {R.playtest && !isMobile && (
                 <button className="btn ghost" onClick={() => setPlaytest({ list: active, name: active.name })} title="Draw sample hands and see the odds">Playtest</button>
               )}
-              {canShare && (
-                <button
-                  className={`btn ghost db-share${active.shared ? ' on' : ''}`}
-                  aria-pressed={!!active.shared}
-                  onClick={() => mutate(active.id, d => ({ ...d, shared: !d.shared, sharedAt: d.shared ? d.sharedAt : Date.now() }))}
-                  title={active.shared ? 'Your friends can see and copy this deck. Click to stop sharing.' : 'Let your friends see and copy this deck'}
-                >
-                  {active.shared ? '✓ Shared' : 'Share'}
-                </button>
-              )}
-              <button className="btn" onClick={() => setTracker(true)} title="Score, turns and a clock for a live game">Match</button>
+              {!isMobile && <button className="btn" onClick={() => setTracker(true)} title="Score, turns and a clock for a live game">Match</button>}
               <OverflowMenu
                 label="More deck actions"
                 items={[
+                  isMobile && { label: 'Match', hint: 'Score and clock', onSelect: () => setTracker(true) },
+                  isMobile && R.playtest && { label: 'Playtest', hint: 'Sample hands', onSelect: () => setPlaytest({ list: active, name: active.name }) },
+                  isMobile && 'divider',
+                  canShare && { label: active.shared ? 'Stop sharing with friends' : 'Share with friends', onSelect: toggleShare },
+                  R.openOnline && { label: R.openOnline.label, hint: 'Browser', onSelect: () => openOnline(active, active.name) },
                   loadedNode?.kind === 'build' && { label: `Tag "${loadedNode.name}" as core`, hint: 'Main branch', onSelect: () => mutate(active.id, d => ({ ...d, builds: promoteToCore(d.builds, d.builds.activeId) })) },
                   { label: 'Copy share link', hint: 'Web builder', onSelect: () => shareList(active, active.name, active.notes) },
                   ...sideItems,
@@ -2922,61 +3004,23 @@ export default function DeckBuilder({
               />
             </div>
           </div>
-          {/* Row 2: view tabs · builder style */}
-          <div className="db-tabbar">
-            <div className="db-tabs" role="tablist" aria-label="Deck view">
-              {[
-                ['build', 'Build', null],
-                ['builds', 'Builds', active.builds ? active.builds.nodes.filter(n => n.kind !== 'note').length : null],
-                ['stats', 'Card Stats', null],
-                ['matchups', 'Matchups', active.matches?.length || null],
-                ['details', 'Details', null],
-              ].map(([id, label, n]) => (
-                <button key={id} role="tab" aria-selected={view === id} className={`db-tab${view === id ? ' active' : ''}`} onClick={() => { setView(id); setSel(null); }}>
-                  {label}{n != null && <span className="db-tab-n">{n}</span>}
-                </button>
-              ))}
-            </div>
-            {view === 'build' && !isMobile && (
-              <div className="db-size" role="group" aria-label="Cards per row">
-                <span className="db-size-k">Per row</span>
-                <label title="Cards per row in the card library — double-click to reset">
-                  <span>Library</span>
-                  <input type="range" min="3" max="14" step="1" value={libCols ?? 8}
-                    onChange={e => setLibCols(+e.target.value)} onDoubleClick={() => setLibCols(null)} aria-label="Library cards per row" />
-                  <b>{libCols ?? 'Auto'}</b>
-                </label>
-                {!ws && (
-                  <label title="Cards per row in the deck — double-click to reset">
-                    <span>Deck</span>
-                    <input type="range" min="4" max="16" step="1" value={deckCols ?? 10}
-                      onChange={e => setDeckCols(+e.target.value)} onDoubleClick={() => setDeckCols(null)} aria-label="Deck cards per row" />
-                    <b>{deckCols ?? 10}</b>
-                  </label>
-                )}
-              </div>
-            )}
-            {view === 'build' && (
-              <div className="db-layout-switch" role="group" aria-label="Builder style">
-                {DECK_LAYOUTS.map(l => (
-                  <button key={l.id} className={layout === l.id ? 'active' : ''} aria-pressed={layout === l.id} title={l.blurb} onClick={() => chooseLayout(l.id)}>{l.name}</button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
-          {/* What the deck still needs, always in view while building */}
+          {/* The deck's parts, always in view while building */}
           {view === 'build' && (
-            <nav className="db-health" aria-label="Deck health">
+            <nav className="db-health" aria-label="Deck progress">
               {coreLoaded && <span className="db-health-core">Core</span>}
-              {health.map(h => (
-                <button key={h.key} className={h.state} onClick={() => jumpTo(h.key)} title={h.state === 'todo' ? 'Not finished — go to it' : h.state === 'over' ? 'Needs fixing — go to it' : 'Go to it'}>
-                  <span>{h.label}</span>{h.n && <b>{h.n}</b>}
-                  <i aria-hidden="true">{h.state === 'ok' ? '✓' : h.state === 'over' ? '✕' : h.state === 'todo' ? '!' : ''}</i>
-                  <span className="cs-sr">{{ ok: 'done', over: 'needs fixing', todo: 'not finished' }[h.state] ?? ''}</span>
+              {parts.map(pt => (
+                <button
+                  key={pt.key} ref={pt.step === libStage ? centerPart : undefined} className={`db-part ${pt.state}`} disabled={pt.disabled} onClick={() => jumpTo(pt.key)}
+                  aria-current={pt.step === libStage && (!isMobile || mobilePane === 'cards') ? 'step' : undefined}
+                >
+                  <i aria-hidden="true">{pt.state === 'ok' ? '✓' : pt.state === 'over' ? '!' : ''}</i>
+                  <span>{pt.label}</span>{pt.n && <b>{pt.n}</b>}
+                  <span className="cs-sr">{{ ok: 'done', over: 'needs fixing', todo: 'not finished' }[pt.state] ?? ''}</span>
                 </button>
               ))}
+              {problems.map(r => <span key={r.key} className="db-part over"><i aria-hidden="true">!</i>{r.label}</span>)}
             </nav>
           )}
 
@@ -2986,127 +3030,64 @@ export default function DeckBuilder({
               {drag && drag.from !== 'library' && (
                 <div className="db-remove-drop" aria-hidden="true"><span>🗑 Drop here to remove</span></div>
               )}
-              {/* Step bar — every step can be revisited once the identity is set */}
-              <div className="db-stepbar">
-              <ol className="db-steps">
-                {steps.map((st, i) => (
-                  <li key={st.id}>
-                    <button
-                      className={`db-step${st.id === libStage ? ' current' : ''}${st.done ? ' done' : ''}`}
-                      disabled={i > 0 && !identityComplete}
-                      onClick={() => goStep(st.id)}
-                    >
-                      <span className="db-step-n">{st.done ? '✓' : i + 1}</span>
-                      <span className="db-step-label">{st.label}</span>
-                      {st.sub && <span className="db-step-sub">{st.sub}</span>}
+              {/* What to do in this step, and the way on once it's done */}
+              {(libStage !== 'cards' || (steps[stepIndex]?.done && nextStep)) && (
+                <div className="db-lib-step">
+                  <span>
+                    {bonusStage ? `Choose ${BL.count} legends in addition to your starting legend. Any domain, no two with the same name.`
+                      : champStage ? `Choose your chosen champion: ${/^[aeiou]/i.test(championNames[0] ?? '') ? 'an' : 'a'} ${championNames.join(' / ') || 'matching'} champion unit. It goes in your main deck.`
+                      : bfStage ? R.stepCopy.battlefields
+                      : hasLegend ? 'Your main deck is full.'
+                      : <>{R.stepCopy.pickIdentity}{multi ? ` (${activeIdentityIds.length}/${R.identity.max} chosen)` : ''}</>}
+                  </span>
+                  {identityComplete && nextStep && (
+                    <button className={`btn db-step-next${steps[stepIndex]?.done ? ' primary' : ''}`} onClick={() => goStep(nextStep.id)}>
+                      {champStage && !active.championId ? 'Skip' : `Next: ${nextStep.label}`}
                     </button>
-                  </li>
-                ))}
-              </ol>
-              {identityComplete && nextStep && (
-                <button className={`btn db-step-next${steps[stepIndex]?.done ? ' primary' : ' ghost'}`} onClick={() => goStep(nextStep.id)}>
-                  {champStage && !active.championId ? 'Skip' : 'Next'}: {nextStep.label} →
-                </button>
+                  )}
+                </div>
               )}
-              </div>
-              <div className="db-lib-step">
-                {bonusStage ? (
-                  <>Choose {BL.count} legends in addition to your starting legend — any domain, no two with the same name.</>
-                ) : champStage ? (
-                  <>Choose your chosen champion — {/^[aeiou]/i.test(championNames[0] ?? '') ? 'an' : 'a'} {championNames.join(' / ') || 'matching'} champion unit. It goes in your main deck.</>
-                ) : bfStage ? (
-                  <>{R.stepCopy.battlefields}</>
-                ) : hasLegend ? (
-                  <>
-                    {R.stepCopy.addCards}
-                    <span className="db-legend-domains">
-                      {identityCards.flatMap(c => R.identityFactions(c)).map((dm, i) => (
-                        <span key={`${dm}-${i}`} className="db-domain-pill" style={{ color: `var(--d-${factionKey(dm)})` }}>{dm}</span>
-                      ))}
-                    </span>
-                  </>
-                ) : (
-                  <>{R.stepCopy.pickIdentity}{multi ? ` (${activeIdentityIds.length}/${R.identity.max} chosen)` : ''}</>
-                )}
-              </div>
               {ws ? renderWorkspaceLibrary() : (<>
               <div className="db-lib-toolbar">
                 {renderLibSearch()}
-                {(hasLegend || libStage === 'identity' || bonusStage) && (
-                  <label className="db-lib-group">
-                    <span>Group</span>
-                    <select value={libGroup} onChange={e => chooseLibGroup(e.target.value)}>
-                      {Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}
-                    </select>
-                  </label>
+                {(hasLegend || libStage === 'identity' || bonusStage) && !bfStage && (
+                  <div className="filter-menus" role="group" aria-label="Filters">
+                    {libDomainOpts.length > 1 && (
+                      <FilterMenu label={game.faction.label} dotted values={libDomains} options={libDomainOpts} onToggle={v => toggleIn(setLibDomains, v)} onClear={() => setLibDomains([])} />
+                    )}
+                    {hasLegend && libTypeOpts.length > 1 && (
+                      <FilterMenu label="Type" values={libTypes} options={libTypeOpts} onToggle={v => toggleIn(setLibTypes, v)} onClear={() => setLibTypes([])} />
+                    )}
+                    {hasLegend && (
+                      <FilterMenu
+                        label={R.costLabel} values={[...libCosts].sort((a, b) => a - b).map(e => `${e}${e === R.curveMax ? '+' : ''} ${R.costLabel.toLowerCase()}`)}
+                      >
+                        <div className="ws-cost-chips db-cost-menu">
+                          {libCostCounts.map((n, e) => (
+                            <button
+                              key={e}
+                              className={`db-lib-chip db-lib-chip-cost${libCosts.includes(e) ? ' active' : ''}`}
+                              aria-pressed={libCosts.includes(e)}
+                              disabled={!n && !libCosts.includes(e)}
+                              title={`${n} card${n !== 1 ? 's' : ''}`}
+                              onClick={() => toggleIn(setLibCosts, e)}
+                            >
+                              {e === R.curveMax ? `${e}+` : e}
+                            </button>
+                          ))}
+                        </div>
+                      </FilterMenu>
+                    )}
+                  </div>
                 )}
-                {(hasLegend || libStage === 'identity' || bonusStage) && renderLibSort()}
-                <span className="db-lib-total">
+                {renderViewMenu()}
+                <span className="db-lib-total" role="status">
                   {libResults.length}
                   {libResults.length !== libPool.length && <span className="db-lib-total-of"> of {libPool.length}</span>}
                   {' '}{champStage ? (libPool.length === 1 ? 'champion' : 'champions') : bfStage ? 'battlefields' : hasLegend ? 'cards' : 'legends'}
+                  {libChipsOn && <button className="btn-link" onClick={clearLibChips}>Clear</button>}
                 </span>
               </div>
-
-              {(hasLegend || libStage === 'identity' || bonusStage) && !bfStage && libPool.length > 0 && (
-                <div className="db-lib-filters">
-                  {libDomainOpts.length > 1 && (
-                    <div className="db-lib-chips" role="group" aria-label={game.faction.label}>
-                      <span className="db-lib-chips-label">{game.faction.label}</span>
-                      {libDomainOpts.map(dm => {
-                        const on = libDomains.includes(dm);
-                        const color = dm === NEUTRAL ? 'var(--text-2)' : `var(--d-${factionKey(dm)})`;
-                        return (
-                          <button
-                            key={dm}
-                            className={`db-lib-chip db-lib-chip-domain${on ? ' active' : ''}`}
-                            style={{ '--chip': color }}
-                            aria-pressed={on}
-                            onClick={() => toggleIn(setLibDomains, dm)}
-                          >
-                            <span className="db-rune-dot" style={{ background: color }} />{dm}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {hasLegend && libTypeOpts.length > 1 && (
-                    <div className="db-lib-chips" role="group" aria-label="Type">
-                      <span className="db-lib-chips-label">Type</span>
-                      {libTypeOpts.map(t => (
-                        <button
-                          key={t}
-                          className={`db-lib-chip${libTypes.includes(t) ? ' active' : ''}`}
-                          aria-pressed={libTypes.includes(t)}
-                          onClick={() => toggleIn(setLibTypes, t)}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {hasLegend && (
-                    <div className="db-lib-chips db-lib-costs" role="group" aria-label={R.costLabel}>
-                      <span className="db-lib-chips-label">{R.costLabel}</span>
-                      {libCostCounts.map((n, e) => (
-                        <button
-                          key={e}
-                          className={`db-lib-chip db-lib-chip-cost${libCosts.includes(e) ? ' active' : ''}`}
-                          aria-pressed={libCosts.includes(e)}
-                          disabled={!n && !libCosts.includes(e)}
-                          title={`${n} card${n !== 1 ? 's' : ''}`}
-                          onClick={() => toggleIn(setLibCosts, e)}
-                        >
-                          {e === R.curveMax ? `${e}+` : e}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="db-lib-chips db-lib-chips-end">
-                    {libChipsOn && <button className="db-lib-chip clear" onClick={clearLibChips}>✕ Clear filters</button>}
-                  </div>
-                </div>
-              )}
 
               {libResults.length
                 ? <div className={`db-lib-grid${bfStage ? ' bf' : ''}`} onKeyDown={onLibKey} {...libSwipe}>{renderGrouped(libResults, renderLibTile)}</div>
@@ -3405,7 +3386,7 @@ export default function DeckBuilder({
                       return (
                         <div key={m.id} className="db-match-row">
                           <button className="db-match-thumb" onClick={() => opp && onOpenModal?.(opp)} title={opp?.name}>
-                            {opp?.media?.image_url ? <img src={opp.media.image_url} alt="" loading="lazy" /> : null}
+                            {opp?.media?.image_url ? <CardImg src={opp.media.image_url} alt="" w={120} /> : null}
                           </button>
                           <span className="db-match-opp">
                             {opp?.name ?? 'Unknown legend'}
@@ -3451,7 +3432,7 @@ export default function DeckBuilder({
                         {sidingCopied ? '✓ Copied' : 'Copy siding guide'}
                       </button>
                       <button className="btn" onClick={exportSidingGuideImage} disabled={sidingImgBusy}>
-                        {sidingImgBusy ? 'Exporting…' : '🖼 Export image'}
+                        {sidingImgBusy ? 'Exporting…' : 'Export image'}
                       </button>
                       <select className="db-siding-style" value={sidingStyle} onChange={e => chooseSidingStyle(e.target.value)} aria-label="Siding image style" title="Image style">
                         <option value="showcase">Showcase</option>
@@ -3580,125 +3561,15 @@ export default function DeckBuilder({
       {active && (
         <aside className={`db-deck-panel${ws ? ' ws-deck' : ''}`} {...deckSwipe}>
           {ws ? renderWorkspaceDeck() : (<>
-          {/* Everything but the counted zones, which are in the health bar */}
-          {(coreLoaded || checkChips.length > 0) && <div className="db-status">
-            {coreLoaded && (
-              <div className="db-core-note" role="status">
-                <b>Core package</b> — the main branch of this deck. It's a partial list, so deck size and requirements aren't checked.
-              </div>
-            )}
-            {checkChips.length > 0 && (
-              <ul className="db-checklist">
-                {checkChips.map(row => (
-                  <li
-                    key={row.key}
-                    className={row.warn ? 'warn' : row.ok ? 'ok' : `bad${row.over ? ' violation' : ''}`}
-                  >
-                    <span className="db-check-icon">{row.warn ? '!' : row.ok ? '✓' : row.over ? '✕' : ''}</span>{row.label}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>}
-
-          {renderCuts()}
-
-          {/* Identity: Legend(s) + (Riftbound) Chosen Champion */}
-          <div
-            className={`db-panel-identity${identityCards[0] ? ' has-art' : ''}`}
-            style={identityCards[0] && artOf(identityCards[0]).media?.image_url ? { '--hero': `url("${artOf(identityCards[0]).media.image_url}")` } : undefined}
-          >
-            <div className="db-identity-slot">
-              <div className="db-identity-label">{R.identity.label}{multi ? ` ${identityCards.length}/${R.identity.max}` : ''}</div>
-              {identityCards.length ? (
-                <div className="db-identity-list">
-                  {identityCards.map(idCard => (
-                    <div key={idCard.id} className="db-mini-card">
-                      <button className="db-mini-img" onClick={() => onOpenModal?.(idCard)} title="View details">
-                        {artOf(idCard).media?.image_url
-                          ? <img src={artOf(idCard).media.image_url} alt={idCard.name} loading="lazy" />
-                          : <span className="db-line-ph">{idCard.name.slice(0, 2)}</span>}
-                      </button>
-                      {renderArtPicker(idCard, 'slot')}
-                      <div className="db-mini-info">
-                        <span className="db-mini-name">{idCard.name}</span>
-                        <span className="db-legend-domains">
-                          {R.identityFactions(idCard).map(dm => (
-                            <span key={dm} className="db-domain-pill" style={{ color: `var(--d-${factionKey(dm)})` }}>{dm}</span>
-                          ))}
-                        </span>
-                        <button className="btn ghost danger db-mini-remove" onClick={() => removeIdentity(idCard.id)}>Remove</button>
-                      </div>
-                    </div>
-                  ))}
-                  {multi && !identityComplete && (
-                    <div className="db-identity-empty">{R.identity.max - identityCards.length} more to pick.</div>
-                  )}
-                </div>
-              ) : (
-                <div className="db-identity-empty">{R.stepCopy.identityEmpty}</div>
-              )}
+          {coreLoaded && (
+            <div className="db-core-note" role="status">
+              <b>Core package</b> is the main branch of this deck. It's a partial list, so deck size and requirements aren't checked.
             </div>
-
-            {bonusActive && <div className="db-identity-slot">
-              <div className="db-identity-label">{BL.label} {bonusCards.length}/{BL.count}</div>
-              <div className="db-identity-list">
-                {bonusCards.map(idCard => (
-                  <div key={idCard.id} className="db-mini-card">
-                    <button className="db-mini-img" onClick={() => onOpenModal?.(idCard)} title="View details">
-                      {artOf(idCard).media?.image_url
-                        ? <img src={artOf(idCard).media.image_url} alt={idCard.name} loading="lazy" />
-                        : <span className="db-line-ph">{idCard.name.slice(0, 2)}</span>}
-                    </button>
-                    {renderArtPicker(idCard, 'slot')}
-                    <div className="db-mini-info">
-                      <span className="db-mini-name">{idCard.name}</span>
-                      <span className="db-legend-domains">
-                        {R.identityFactions(idCard).map(dm => (
-                          <span key={dm} className="db-domain-pill" style={{ color: `var(--d-${factionKey(dm)})` }}>{dm}</span>
-                        ))}
-                      </span>
-                      <button className="btn ghost danger db-mini-remove" onClick={() => toggleBonusLegend(idCard)}>Remove</button>
-                    </div>
-                  </div>
-                ))}
-                {bonusCards.length < BL.count && (
-                  <div className="db-identity-empty">
-                    {BL.count - bonusCards.length} more to pick.{' '}
-                    <button className="btn ghost" onClick={() => { setLibPickBonus(true); setLibFilter(''); setView('build'); }}>Choose legends</button>
-                  </div>
-                )}
-              </div>
-            </div>}
-
-            {R.hasChampion && <div className="db-identity-slot">
-              <div className="db-identity-label">Chosen Champion</div>
-              {championOptions.length === 0 ? (
-                <div className="db-identity-empty">Add a <b>Champion</b> to your main deck, then pick it here.</div>
-              ) : (
-                <>
-                  <select className="db-champ-select" value={champion?.id ?? ''} onChange={e => chooseChampion(e.target.value)}>
-                    <option value="">— Select chosen champion —</option>
-                    {championOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                  {champion && (
-                    <div className="db-mini-card">
-                      <button className="db-mini-img" onClick={() => onOpenModal?.(champion)} title="View details">
-                        {artOf(champion).media?.image_url
-                          ? <img src={artOf(champion).media.image_url} alt={champion.name} loading="lazy" />
-                          : <span className="db-line-ph">{champion.name.slice(0, 2)}</span>}
-                      </button>
-                      {renderArtPicker(champion, 'slot')}
-                      <div className="db-mini-info"><span className="db-mini-name">{champion.name}</span></div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>}
-          </div>
-
+          )}
+          {renderIdentity()}
+          {renderPanelBar()}
+          {renderCuts()}
           {renderClassicZones()}
-          {renderExportBlock()}
           </>)}
         </aside>
       )}

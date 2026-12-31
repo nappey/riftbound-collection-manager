@@ -51,15 +51,14 @@ export default function SetPicker({ entries, currentId, onSelect }) {
       <button
         className={`sp-trigger k-${current?.kind ?? 'set'}${open ? ' open' : ''}`}
         onClick={() => setOpen((o) => !o)}
+        aria-label={`Set: ${current?.label ?? 'none'}. Choose another`}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
         <span className="sp-trigger-main">
-          <span className="sp-trigger-label">Set</span>
           <span className="sp-trigger-name">{current?.label ?? 'Select a set'}</span>
         </span>
-        <span className="sp-trigger-meta">{current?.pct ?? 0}% · {current?.owned ?? 0}/{current?.total ?? 0}</span>
-        <span className={`sp-chevron${open ? ' open' : ''}`} aria-hidden="true">▾</span>
+        <svg className={`sp-chevron${open ? ' open' : ''}`} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
 
       {open && (

@@ -23,7 +23,7 @@ export default function TeamGate({ title = 'Team' }) {
         <h1>{title}</h1>
         {!sync?.user ? (
           <>
-            <p>Sign in with Discord to see the team's collections, shared decks and trades.</p>
+            <p>Sign in with Discord to see the team's collections and shared decks.</p>
             <ul className="fr-hero-points">
               <li>See who on the team owns the cards your deck still needs</li>
               <li>Share decks and copy each other's lists</li>

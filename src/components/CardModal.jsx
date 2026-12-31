@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../games/GameContext';
 import { isStandInArt, printingLabel } from '../utils/printings';
+import { useModalFocus } from '../hooks/useModalFocus';
 import PriceTrend from './PriceTrend';
+import CardOwners from './CardOwners';
 import './modals.css';
 
-export default function CardModal({ card, price, pricesLoading, onClose, onStartDeck, friendOwners = [], onUploadArt, onRemoveArt, onPrev, onNext, position, children }) {
+// The window only exists while a card is open, so its keys and focus handling do too.
+export default function CardModal(props) {
+  return props.card ? <CardWindow {...props} /> : null;
+}
+
+function CardWindow({ card, price, pricesLoading, onClose, onStartDeck, owners, onUploadArt, onRemoveArt, onPrev, onNext, position, children }) {
   const game = useGame();
   const fileRef = useRef(null);
+  const ref = useRef(null);
+  useModalFocus(ref);
   const [artBusy, setArtBusy] = useState(false);
   const [artError, setArtError] = useState('');
   const RARITY_CLASS = game.rarityClass;
   const { Component: CardText, split } = game.text;
   useEffect(() => {
-    if (!card) return;
     function onKey(e) {
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowLeft') onPrev?.();
@@ -21,8 +29,6 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [card, onClose, onPrev, onNext]);
-
-  if (!card) return null;
 
   // Cards with no image — rune printings and promos TCGplayer has no photo of
   // — or with art you added take your own artwork.
@@ -51,7 +57,7 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="card-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="card-modal" role="dialog" aria-modal="true" aria-label={card.name} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
 
         {/* Left — image */}
@@ -90,6 +96,8 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
           </div>
 
           {children && <div className="modal-actions">{children}</div>}
+
+          {owners && <CardOwners {...owners} />}
 
           {isLegend && onStartDeck && (
             <button className="btn primary modal-start-deck" onClick={() => onStartDeck(card)}>
@@ -147,17 +155,6 @@ export default function CardModal({ card, price, pricesLoading, onClose, onStart
           )}
 
           {flavour && <p className="modal-flavour">"{flavour}"</p>}
-
-          {friendOwners.length > 0 && (
-            <div className="modal-friends">
-              <span className="modal-friends-label">Friends who own this</span>
-              {friendOwners.map((f) => (
-                <span key={f.id} className="modal-tag-pill">
-                  {f.name} ×{f.normal + f.foil}{f.foil ? ` (${f.foil} foil)` : ''}
-                </span>
-              ))}
-            </div>
-          )}
 
           {card.media?.artist && (
             <div className="modal-footer-info">

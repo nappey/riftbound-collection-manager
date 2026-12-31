@@ -1,3 +1,4 @@
+import CardImg from './CardImg';
 import { useMemo, useState } from 'react';
 import { adjustNodeCard, nodeList, playRates } from '../utils/deckBuilds';
 import './cardStats.css';
@@ -106,7 +107,7 @@ export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf
                   <tr key={r.id} className={r.flag ?? ''}>
                     <th scope="row" className="cs-name">
                       <button onClick={() => onOpenCard(r.card, shown.map(x => x.id))} title={`${r.card.name} — card info`}>
-                        {img ? <img src={img} alt="" loading="lazy" /> : <span className="cs-ph" />}
+                        {img ? <CardImg src={img} alt="" w={120} /> : <span className="cs-ph" />}
                         <span className="cs-title">
                           <b>{r.card.name}</b>
                           <small>{[costOf(r.card), typeOf(r.card)].filter(x => x != null).join(' · ')}</small>

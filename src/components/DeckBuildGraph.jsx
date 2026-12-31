@@ -1,3 +1,4 @@
+import CardImg from './CardImg';
 import { useMemo, useRef, useState } from 'react';
 import DraftInput from './DraftInput';
 import OverflowMenu from './OverflowMenu';
@@ -418,7 +419,7 @@ export default function DeckBuildGraph({
     const img = artOf(card).media?.image_url;
     return (
       <span key={key} className="bg-thumb" title={card.name}>
-        {img ? <img src={img} alt="" loading="lazy" draggable={false} /> : <i>{card.name.slice(0, 2)}</i>}
+        {img ? <CardImg src={img} alt="" w={120} draggable={false} /> : <i>{card.name.slice(0, 2)}</i>}
         {qty > 1 && <b>{qty}</b>}
       </span>
     );

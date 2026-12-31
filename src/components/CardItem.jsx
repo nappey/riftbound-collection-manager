@@ -1,3 +1,4 @@
+import CardImg from './CardImg';
 import { useEffect, useRef, useState } from 'react';
 import { isAlwaysFoil, isSingleton, isBattlefield, playsetTarget } from '../utils/playset';
 import { isPromo, isStandInArt, printingLabel } from '../utils/printings';
@@ -22,12 +23,12 @@ const Close = () => (
 
 function fmt(n) { return '$' + (Number(n) || 0).toFixed(2); }
 
-function Stepper({ count, onDec, onInc, variant = '' }) {
+function Stepper({ count, onDec, onInc, variant = '', name }) {
   return (
     <div className={`stepper${variant ? ` ${variant}` : ''}`}>
-      <button onClick={onDec} disabled={count === 0} aria-label="decrease"><Minus /></button>
+      <button onClick={onDec} disabled={count === 0} aria-label={`Remove one ${variant || 'normal'} copy of ${name}`}><Minus /></button>
       <span className="val">{count}</span>
-      <button onClick={onInc} aria-label="increase"><Plus /></button>
+      <button onClick={onInc} aria-label={`Add one ${variant || 'normal'} copy of ${name}`}><Plus /></button>
     </div>
   );
 }
@@ -69,15 +70,15 @@ export function CopyControls({ card, count, foilCount, onAdjust, onAdjustFoil })
   return (
     <div className="card-row counter-row">
       {(!alwaysFoil || count > 0) && (
-        <Stepper count={count} onDec={() => onAdjust(card.id, -1)} onInc={() => onAdjust(card.id, 1)} />
+        <Stepper name={card.name} count={count} onDec={() => onAdjust(card.id, -1)} onInc={() => onAdjust(card.id, 1)} />
       )}
-      <Stepper count={foilCount} onDec={() => onAdjustFoil(card.id, -1)} onInc={() => onAdjustFoil(card.id, 1)} variant="foil" />
+      <Stepper name={card.name} count={foilCount} onDec={() => onAdjustFoil(card.id, -1)} onInc={() => onAdjustFoil(card.id, 1)} variant="foil" />
     </div>
   );
 }
 
 export default function CardItem({
-  card, count, foilCount, price, promos = [], isAlt = false,
+  card, count, foilCount, price, promos = [], isAlt = false, showSet = true,
   pricesLoading, onAdjust, onAdjustFoil, onOpenModal,
   lookingFor = {}, upForTrade = {}, onToggleLF, onToggleUFT, onConsign
 }) {
@@ -103,7 +104,8 @@ export default function CardItem({
   const singleton = isSingleton(card);
   const battlefield = isBattlefield(card);
   const target = playsetTarget(card);
-  const label = printingLabel(card);
+  // Inside one set its name goes without saying; the variant (Alternate Art…) doesn't.
+  const label = showSet ? printingLabel(card) : printingLabel(card).split(' · ').slice(1).join(' · ');
 
   const effectiveCount = alwaysFoil ? foilCount : count + foilCount;
   // A complete foil playset on a card that also has a non-foil printing —
@@ -127,6 +129,7 @@ export default function CardItem({
     statusText = 'Missing';
   }
 
+  const filled = Math.min(3, Math.ceil((effectiveCount / target) * Math.min(3, target))); // of the three pips
   const imgSrc = card.media?.image_url ?? null;
   const normalPrice = price?.normal?.market;
   const foilPriceVal = price?.foil?.market;
@@ -143,11 +146,11 @@ export default function CardItem({
         {/* Full card art (portrait) */}
         <button className={`card-art${isStandInArt(card) ? ' stand-in' : ''}`} onClick={() => onOpenModal?.(card)} title="View details">
           {imgSrc
-            ? <img
+            ? <CardImg
                 className="card-img"
                 src={imgSrc}
+                w={440}
                 alt={card.name}
-                loading="lazy"
                 onError={(e) => {
                   // Signed CDN URLs expire; fall back to the TCGplayer scan once.
                   const fb = card.media?.fallback_image_url;
@@ -196,17 +199,16 @@ export default function CardItem({
       </div>
 
       <div className="card-body">
-        <div className="card-title" title={card.name}>{card.name}</div>
-        <div className="card-printing">
-          <span className="card-printing-name" title={label}>{label}</span>
-          {promos.length > 0 && (
-            <span className={`card-promos${promosOwned ? ' owned' : ''}`} title={`You own ${promosOwned} of ${promos.length} promo printings`}>
-              {promosOwned}/{promos.length} {promos.length === 1 ? 'promo' : 'promos'}
-            </span>
-          )}
+        <div className="card-head">
+          <div className="card-title" title={card.name}>{card.name}</div>
+          <button
+            className="card-add" onClick={() => setPinned((p) => !p)} aria-expanded={open}
+            aria-label={pinned ? `Close copies of ${card.name}` : `Change copies of ${card.name}`}
+            title={pinned ? 'Close' : 'Change copies'}
+          >{pinned ? <Close /> : <Plus />}</button>
         </div>
         <div className="card-meta">
-          <span className="num">#{card.collector_label ?? card.collector_number}</span>
+          <span className="num" title={label || undefined}>#{card.collector_label ?? card.collector_number}{label && ` · ${label}`}</span>
           {!pricesLoading && (
             <>
               {alwaysFoil
@@ -222,17 +224,19 @@ export default function CardItem({
 
         <div className="card-foot">
           <span className={`status-chip tone-${status}`}>
-            <span className="status-pip"></span>
-            <span className="status-text">{statusText}</span>
+            <span className="pips" aria-hidden="true">
+              {Array.from({ length: Math.min(3, target) }, (_, i) => <i key={i} className={i < (singleton ? (status === 'playset' ? 1 : 0) : filled) ? 'on' : ''} />)}
+            </span>
+            {statusText}
           </span>
           {!alwaysFoil && !singleton && foilCount > 0 && <span className="card-foils">{foilCount} foil</span>}
+          {promos.length > 0 && (
+            <span className={`card-promos${promosOwned ? ' owned' : ''}`} title={`You own ${promosOwned} of ${promos.length} promo printings`}>
+              {promosOwned}/{promos.length} promo{promos.length === 1 ? '' : 's'}
+            </span>
+          )}
           {lookingFor[card.id] && <span className="card-flag lf" title="Looking for">LF</span>}
           {upForTrade[card.id] && <span className="card-flag uft" title="Up for trade">UFT</span>}
-          <button
-            className="card-add" onClick={() => setPinned((p) => !p)} aria-expanded={open}
-            aria-label={pinned ? `Close copies of ${card.name}` : `Change copies of ${card.name}`}
-            title={pinned ? 'Close' : 'Change copies'}
-          >{pinned ? <Close /> : <Plus />}</button>
         </div>
       </div>
     </article>

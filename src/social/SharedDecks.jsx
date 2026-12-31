@@ -10,24 +10,21 @@ import '../components/modals.css';
 import './social.css';
 
 // Team → Decks: every deck a teammate chose to share, with how much of
-// it you already own. Open one to read the list, copy it into your own decks,
-// or ask its owner for the cards you're missing.
+// it you already own. Open one to read the list or copy it into your own decks.
 
 const sum = (m) => Object.values(m ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
 const legendOf = (d) => d.legendIds?.[0] ?? d.legendId ?? null;
 
 function deckStats(deck, cardById, collection, foilCollection) {
   let have = 0, need = 0;
-  const missing = {};
   for (const [id, qty] of Object.entries(deck.main ?? {})) {
     const card = cardById.get(id);
     if (!card || qty <= 0) continue;
     need += qty;
     const own = Math.min(qty, ownedTotal(card, collection, foilCollection));
     have += own;
-    if (own < qty) missing[id] = qty - own;
   }
-  return { have, need, missing };
+  return { have, need };
 }
 
 const TYPE_ORDER = ['Champion', 'Unit', 'Spell', 'Gear', 'Battlefield'];
@@ -46,14 +43,13 @@ function groupByType(map, cardById) {
     .map(([type, rows]) => [type, rows.sort((a, b) => (a.card.attributes?.energy ?? 0) - (b.card.attributes?.energy ?? 0) || a.card.name.localeCompare(b.card.name))]);
 }
 
-function DeckViewer({ entry, cardById, collection, foilCollection, onClose, onCopy, onAsk, onOpenModal }) {
+function DeckViewer({ entry, cardById, collection, foilCollection, onClose, onCopy, onOpenModal }) {
   const ref = useRef(null);
   useModalFocus(ref);
   const { deck, owner } = entry;
   const stats = deckStats(deck, cardById, collection, foilCollection);
   const legend = cardById.get(legendOf(deck));
   const sections = [['Main deck', deck.main], ['Sideboard', deck.sideboard], ['Bench', deck.bench]].filter(([, m]) => sum(m) > 0);
-  const missingCount = sum(stats.missing);
   return (
     <div className="pt-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="pt-dialog sd-dialog" role="dialog" aria-modal="true" aria-label={deck.name} tabIndex={-1} ref={ref}
@@ -94,9 +90,6 @@ function DeckViewer({ entry, cardById, collection, foilCollection, onClose, onCo
           ))}
         </div>
         <div className="settings-actions tc-actions">
-          {missingCount > 0 && (
-            <button className="btn" onClick={() => onAsk(entry, stats.missing)}>Ask {owner.name} for missing cards</button>
-          )}
           <button className="btn primary" onClick={() => onCopy(entry)}>Copy to my decks</button>
         </div>
       </div>
@@ -104,7 +97,7 @@ function DeckViewer({ entry, cardById, collection, foilCollection, onClose, onCo
   );
 }
 
-export default function SharedDecks({ allCards, collection, foilCollection, onOpenModal, onCopyDeck, onCompose }) {
+export default function SharedDecks({ allCards, collection, foilCollection, onOpenModal, onCopyDeck }) {
   const sync = useSync();
   const game = useGame();
   const [now, setNow] = useState(() => Date.now());
@@ -122,19 +115,6 @@ export default function SharedDecks({ allCards, collection, foilCollection, onOp
   [sync.friends, game.id]);
   const owners = [...new Map(entries.map((e) => [e.owner.id, e.owner])).values()];
   const shown = ownerFilter === 'all' ? entries : entries.filter((e) => e.owner.id === ownerFilter);
-
-  // Prefill a trade with the missing cards the owner actually has.
-  const ask = (entry, missing) => {
-    const g = entry.owner.games?.[game.id] ?? {};
-    const wants = {};
-    for (const [id, n] of Object.entries(missing)) {
-      const card = cardById.get(id);
-      const theirs = card ? ownedTotal(card, g.collection ?? {}, g.foil ?? {}) : 0;
-      if (theirs > 0) wants[id] = Math.min(n, theirs);
-    }
-    setOpen(null);
-    onCompose({ to: entry.owner.id, wants });
-  };
 
   if (!sync.member) return <TeamGate title="Shared decks" />;
 
@@ -199,7 +179,6 @@ export default function SharedDecks({ allCards, collection, foilCollection, onOp
           foilCollection={foilCollection}
           onClose={() => setOpen(null)}
           onCopy={(e) => { setOpen(null); onCopyDeck(e); }}
-          onAsk={ask}
           onOpenModal={onOpenModal}
         />
       )}

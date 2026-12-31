@@ -71,27 +71,28 @@ export default function Export({ allCards, collection, foilCollection, prices, p
     <div className="export-wrap">
       {/* Options panel */}
       <aside className="export-options">
-        <h2>Export</h2>
-        <p style={{fontSize: 12.5, color: 'var(--text-2)', margin: 0}}>Share or back up your collection.</p>
+        <h1>Export</h1>
+        <p className="settings-note">Share or back up your collection.</p>
 
         <div className="export-section">
           <span className="export-section-title">Format</span>
-          <div className="yn" style={{width: '100%'}}>
-            <button className={`yes${format === 'discord' ? ' active' : ''}`} onClick={() => setFormat('discord')} style={{flex: 1}}>Discord</button>
-            <button className={`yes${format === 'markdown' ? ' active' : ''}`} onClick={() => setFormat('markdown')} style={{flex: 1}}>Markdown</button>
+          <div className="seg export-format">
+            <button className={format === 'discord' ? 'active' : ''} aria-pressed={format === 'discord'} onClick={() => setFormat('discord')}>Discord</button>
+            <button className={format === 'markdown' ? 'active' : ''} aria-pressed={format === 'markdown'} onClick={() => setFormat('markdown')}>Markdown</button>
           </div>
         </div>
 
         <div className="export-section">
-          <span className="export-section-title">Sets</span>
-          <div style={{display: 'flex', gap: 6, marginBottom: 6}}>
-            <button className="btn ghost" style={{fontSize: 11, height: 24, padding: '0 8px'}} onClick={() => setSelectedSets([...availableSets])}>All</button>
-            <button className="btn ghost" style={{fontSize: 11, height: 24, padding: '0 8px'}} onClick={() => setSelectedSets([])}>None</button>
+          <div className="export-section-head">
+            <span className="export-section-title">Sets</span>
+            <button className="btn-link" onClick={() => setSelectedSets([...availableSets])}>Select all</button>
+            <button className="btn-link" onClick={() => setSelectedSets([])}>Clear</button>
           </div>
           <div className="chip-list">
             {availableSets.map(sid => (
               <button
                 key={sid}
+                aria-pressed={selectedSets.includes(sid)}
                 className={`chip${selectedSets.includes(sid) ? ' active' : ''}`}
                 onClick={() => toggleSet(sid)}
               >{SET_LABELS[sid] ?? sid}</button>
@@ -117,7 +118,7 @@ export default function Export({ allCards, collection, foilCollection, prices, p
 
         <div className="export-section">
           <span className="export-section-title">Collection CSV</span>
-          <p style={{fontSize: 11.5, color: 'var(--text-3)', margin: 0}}>For backups or other collection tools.</p>
+          <p className="settings-note small">For backups or other collection tools.</p>
           <div className="export-csv-actions">
             <ExportButton allCards={allCards} collection={collection} foilCollection={foilCollection} />
             {onImport && <ImportButton allCards={allCards} onImport={onImport} />}
@@ -129,17 +130,17 @@ export default function Export({ allCards, collection, foilCollection, prices, p
       <div className="export-preview-col">
         <div className="export-toolbar">
           <span className="char-count" style={{color: overLimit ? 'var(--miss)' : 'var(--text-3)'}}>
-            {charCount.toLocaleString()} chars{format === 'discord' && ` / ${DISCORD_LIMIT}`}
+            {charCount.toLocaleString()} characters{format === 'discord' && ` / ${DISCORD_LIMIT}`}
           </span>
-          {overLimit && <span style={{fontSize: 11, color: 'var(--warn)'}}>⚠ Over Discord limit</span>}
+          {overLimit && <span className="export-over">Too long for one Discord message. Pick fewer sets, or download it.</span>}
           <div style={{marginLeft: 'auto', display: 'flex', gap: 8}}>
-            <button className={`btn${copied ? ' primary' : ''}`} onClick={copyToClipboard}>
-              {copied ? '✓ Copied!' : 'Copy'}
+            <button className="btn primary" onClick={copyToClipboard}>
+              {copied ? '✓ Copied' : 'Copy'}
             </button>
             <button className="btn" onClick={download}>Download</button>
           </div>
         </div>
-        <textarea className="export-preview" value={output} readOnly spellCheck={false} />
+        <textarea className="export-preview" value={output} readOnly aria-label="Export preview" spellCheck={false} />
       </div>
     </div>
   );

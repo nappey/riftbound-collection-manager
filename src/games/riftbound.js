@@ -181,7 +181,6 @@ const deck = {
     addCards: "Add units, spells and gear — showing your legend's domains:",
     mainStep: 'Main Deck',
     battlefields: `Choose ${BATTLEFIELD_TARGET} battlefields — one of each.`,
-    identityEmpty: 'Click a Legend in the library — its domains set up your rune deck.',
     mainEmpty: 'Empty — add cards from the library. Set a chosen champion from a champion in your deck.',
   },
   validate: ({ deck: d, analysis, champion, bonusCards }) => [

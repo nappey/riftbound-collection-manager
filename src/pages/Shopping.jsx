@@ -1,6 +1,8 @@
+import CardImg from '../components/CardImg';
 import { useMemo, useState, useCallback } from 'react';
 import { useGame } from '../games/GameContext';
 import { isPlaysetEligible, cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
+import BellIcon from '../components/BellIcon';
 import { askNotifyPermission } from '../hooks/usePriceAlerts';
 
 export default function Shopping({
@@ -121,7 +123,7 @@ export default function Shopping({
 
       {alertHits.length > 0 && (
         <div className="shop-alert-banner" role="status">
-          <span className="shop-alert-bell" aria-hidden="true">🔔</span>
+          <BellIcon size={16} />
           <span>
             <b>{alertHits.length} card{alertHits.length === 1 ? ' is' : 's are'} at or under your target price:</b>{' '}
             {alertHits.slice(0, 4).map((h, i) => (
@@ -156,10 +158,10 @@ export default function Shopping({
       {groups.length === 0 ? (
         <div className="status-placeholder">
           {scope === 'alerts'
-            ? 'No price alerts yet — press 🔔 on any card in the list to get told when it drops to your price.'
+            ? 'No price alerts yet. Press the bell on any card in the list to be told when it drops to your price.'
             : scope === 'progress'
-            ? 'No partial playsets — start collecting some cards and they’ll show up here.'
-            : '🎉 Every playset is complete. Nothing to buy!'}
+            ? 'No partial playsets yet. Start collecting some cards and they’ll show up here.'
+            : 'Every playset is complete. Nothing to buy!'}
         </div>
       ) : (
         <div className="shop-groups">
@@ -176,7 +178,7 @@ export default function Shopping({
                 <div key={card.id} className={`shop-row${hitIds.has(card.id) ? ' alert-hit' : ''}`}>
                   <span className="shop-need">{need}×</span>
                   <button className="shop-thumb" onClick={() => onOpenModal?.(card)} title="View details">
-                    {card.media?.image_url ? <img src={card.media.image_url} alt={card.name} loading="lazy" /> : null}
+                    {card.media?.image_url ? <CardImg src={card.media.image_url} alt={card.name} w={120} /> : null}
                   </button>
                   <div className="shop-name-col">
                     <span className="shop-name">{card.name}</span>
@@ -200,14 +202,16 @@ export default function Shopping({
                     <button
                       className={`tag-btn shop-alert-btn${alerts[card.id] ? ' active' : ''}${hitIds.has(card.id) ? ' hit' : ''}`}
                       onClick={() => setEditAlert({ id: card.id, value: alerts[card.id]?.target ?? (price != null ? (Math.floor(price * 90) / 100).toFixed(2) : '') })}
-                      title={alerts[card.id] ? `Alert at ${fmt$(alerts[card.id].target)} or less — click to change` : 'Set a price alert'}
+                      title={alerts[card.id] ? `Alert at ${fmt$(alerts[card.id].target)} or less. Click to change` : 'Set a price alert'}
                       aria-label={alerts[card.id] ? `Price alert at ${fmt$(alerts[card.id].target)}` : `Set a price alert for ${card.name}`}
-                    >🔔{alerts[card.id] ? ` ≤${fmt$(alerts[card.id].target)}` : ''}</button>
+                    ><BellIcon />{alerts[card.id] ? ` ≤${fmt$(alerts[card.id].target)}` : ''}</button>
                   ))}
                   <button
                     className={`tag-btn lf-tag${lookingFor[card.id] ? ' active lf' : ''}`}
                     onClick={() => onToggleLF?.(card.id)}
-                    title="Add to Looking For list"
+                    title="Looking for"
+                    aria-label={`Looking for ${card.name}`}
+                    aria-pressed={!!lookingFor[card.id]}
                   >LF</button>
                 </div>
               ))}

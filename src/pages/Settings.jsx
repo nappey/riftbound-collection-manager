@@ -173,8 +173,8 @@ function BackupSection() {
   return (
     <>
       <p className="settings-note">
-        Save everything — every game's collection, decks and builds, trade lists, Merchant, notes, price alerts and
-        goals — to one file, or restore from one. Restoring replaces what's on this computer.
+        Save everything to one file: your collection, decks and builds, trade lists, Merchant, notes, price alerts
+        and goals. Restoring from a file replaces what's on this device.
       </p>
       <div className="settings-actions">
         <button className="btn primary" onClick={download}>Download backup</button>
@@ -348,7 +348,7 @@ function CardLibrarySection({ cardCount, onReload }) {
           {busy === 'reload' ? working : 'Reload card library'}
         </button>
         <button className="btn ghost danger" onClick={() => run('clear')} disabled={!!busy}
-          title="Delete the saved card lists for every game, then reload">
+          title="Delete the saved card lists and reload it">
           {busy === 'clear' ? working : 'Clear cache & reload'}
         </button>
       </div>
@@ -393,15 +393,29 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
 
   return (
     <div className="settings-page">
+      <h1>Settings</h1>
+
       <section className="settings-card">
-        <h2>Appearance</h2>
-        <AppearanceSection />
-        <p className="settings-note small">
-          Theme art is from Riftbound cards and League of Legends splash art by Riot Games, used under Riot's Legal Jibber Jabber policy.
-          Card Manager isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
-          anyone officially involved in producing or managing Riot Games properties. Riot Games and all
-          associated properties are trademarks or registered trademarks of Riot Games, Inc.
+        <h2>Backup &amp; restore</h2>
+        <BackupSection />
+        <h3>Collection CSV</h3>
+        <p className="settings-note">
+          Import or export your collection as a CSV (Piltover Archive format). Importing sets the counts for every card in the file.
         </p>
+        <div className="settings-actions">
+          <ExportButton allCards={allCards} collection={collection} foilCollection={foilCollection} />
+          <ImportButton allCards={allCards} onImport={onImport} />
+        </div>
+      </section>
+
+      <section className="settings-card">
+        <h2>Sync between devices</h2>
+        <SyncSection />
+      </section>
+
+      <section className="settings-card">
+        <h2>Theme</h2>
+        <AppearanceSection />
       </section>
 
       <section className="settings-card">
@@ -415,16 +429,6 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
       </section>
 
       <section className="settings-card">
-        <h2>Backup &amp; restore</h2>
-        <BackupSection />
-      </section>
-
-      <section className="settings-card">
-        <h2>Sync between devices</h2>
-        <SyncSection />
-      </section>
-
-      <section className="settings-card">
         <h2>Discord</h2>
         <DiscordSection />
       </section>
@@ -432,17 +436,6 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
       <section className="settings-card">
         <h2>Card library</h2>
         <CardLibrarySection cardCount={allCards.length} onReload={onReloadCards} />
-      </section>
-
-      <section className="settings-card">
-        <h2>Collection CSV</h2>
-        <p className="settings-note">
-          Import or export this game's collection as a CSV (Piltover Archive format). Importing sets the counts for every card in the file.
-        </p>
-        <div className="settings-actions">
-          <ImportButton allCards={allCards} onImport={onImport} />
-          <ExportButton allCards={allCards} collection={collection} foilCollection={foilCollection} />
-        </div>
       </section>
 
       {/* The website updates itself on reload; only the desktop app has releases. */}
@@ -456,6 +449,13 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
           <CheckForUpdatesButton />
         </div>
       </section>}
+
+      <p className="settings-legal">
+        Theme art is from Riftbound cards and League of Legends splash art by Riot Games, used under Riot's Legal Jibber Jabber policy.
+        Card Manager isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
+        anyone officially involved in producing or managing Riot Games properties. Riot Games and all
+        associated properties are trademarks or registered trademarks of Riot Games, Inc.
+      </p>
     </div>
   );
 }

@@ -78,7 +78,7 @@ export function sharedCopy(snap) {
 }
 
 // ── Cleaning other people's data ───────────────────────────────
-// Teammates' shared copies and trade requests are written by other browsers,
+// Teammates' shared copies are written by other browsers,
 // so only the expected shapes are kept: maps of card id → small whole number
 // (or → true for the trade lists), decks with known fields, bounded text.
 
@@ -126,8 +126,6 @@ export function cleanShared(snap) {
     owner: { name: text(snap?.owner?.name, 60) }, games,
   };
 }
-/** Trade quantities: whole numbers 1–99 only (schema.sql enforces the same). */
-export const cleanTradeCards = (m) => cleanCounts(m, 99);
 
 // ── Sync api (same shape as the Electron bridge) ───────────────
 
@@ -186,7 +184,7 @@ export const cloudApi = supabase && {
     if (full.error) throw full.error;
     if (shared.error) throw shared.error;
     cache = { userId: user.id, savedAt: snap.savedAt, text };
-    // The team sees this name on trades and in the member list.
+    // The team sees this name in the member list and on cards.
     const name = snap.owner?.name?.trim();
     if (name && name !== lastName) {
       const res = await supabase.from('profiles').update({ display_name: name.slice(0, 60) }).eq('id', user.id);
@@ -293,47 +291,4 @@ export async function listMembers() {
   const { data, error } = await supabase.from('profiles').select('id, display_name').eq('member', true).neq('id', user.id);
   if (error) throw error;
   return data.map((r) => ({ id: r.id, name: r.display_name || 'Unnamed' })).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-// ── Trade requests ─────────────────────────────────────────────
-
-/**
- * → [{ id, from, to, incoming, gameId, wants, offers, message, status, createdAt, updatedAt }]
- * `wants` is what the sender asks for, `offers` what the sender gives.
- */
-export async function listTrades() {
-  const user = await currentUser();
-  if (!user) return [];
-  const { data, error } = await supabase.from('trade_requests')
-    .select('id, from_user, to_user, game_id, wants, offers, message, status, created_at, updated_at')
-    .order('updated_at', { ascending: false })
-    .limit(200);
-  if (error) throw error;
-  return data.map((t) => ({
-    id: t.id, from: t.from_user, to: t.to_user, incoming: t.to_user === user.id,
-    gameId: t.game_id, wants: cleanTradeCards(t.wants), offers: cleanTradeCards(t.offers), message: text(t.message, 500),
-    status: t.status, createdAt: Date.parse(t.created_at), updatedAt: Date.parse(t.updated_at),
-  }));
-}
-
-export async function sendTrade({ to, gameId, wants = {}, offers = {}, message = '' }) {
-  const user = await currentUser();
-  if (!user) throw new Error('Signed out');
-  const clean = (m) => Object.fromEntries(Object.entries(m).filter(([, q]) => q > 0).map(([id, q]) => [id, Math.min(99, Math.round(q))]));
-  const { error } = await supabase.from('trade_requests').insert({
-    from_user: user.id, to_user: to, game_id: gameId, wants: clean(wants), offers: clean(offers), message: message.slice(0, 500),
-  });
-  if (error) throw error;
-}
-
-/** → the new status, or 'not_allowed' / 'not_found' */
-export async function setTradeStatus(id, status) {
-  const { data, error } = await supabase.rpc('set_trade_status', { trade: id, new_status: status });
-  if (error) throw error;
-  return data;
-}
-
-export async function clearTrade(id) {
-  const { error } = await supabase.from('trade_requests').delete().eq('id', id);
-  if (error) throw error;
 }

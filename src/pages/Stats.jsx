@@ -102,7 +102,7 @@ export default function Stats({ allCards, collection, foilCollection, prices, pr
 
   return (
     <div className="stats-wrap">
-      <h1 className="stats-title">Market summary</h1>
+      <h1 className="stats-title">Stats</h1>
       <MarketSummary
         allCards={allCards}
         collection={collection}

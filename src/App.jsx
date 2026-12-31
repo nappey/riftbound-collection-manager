@@ -1,3 +1,4 @@
+import CardImg from './components/CardImg';
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import SetSection from './components/SetSection';
 import RuneBox from './components/RuneBox';
@@ -5,8 +6,8 @@ import PromoBox from './components/PromoBox';
 import PrintingsList from './components/PrintingsList';
 import { indexPrintings, printingLabel, printingsOf, promosByCard } from './utils/printings';
 import FilterBar from './components/FilterBar';
-import ImportButton from './components/ImportButton';
-import ExportButton from './components/ExportButton';
+import SortControl from './components/SortControl';
+import Rail from './components/Rail';
 import CardModal from './components/CardModal';
 import UpdateToast from './components/UpdateToast';
 import SetPicker from './components/SetPicker';
@@ -21,11 +22,8 @@ import Settings from './pages/Settings';
 import Friends from './pages/Friends';
 import FriendsHome from './social/FriendsHome';
 import SharedDecks from './social/SharedDecks';
-import Trades from './social/Trades';
-import TradeComposer from './social/TradeComposer';
 import AuthGate from './social/AuthGate';
 import { cloudApi } from './sync/cloud';
-import SyncIndicator from './components/SyncIndicator';
 import ThemeBackdrop from './components/ThemeBackdrop';
 import SlidingTabs from './components/SlidingTabs';
 import { useIsMobile } from './hooks/useIsMobile';
@@ -43,6 +41,7 @@ import { completePrices, fmt$, inPriceRange, priceRangeLabel, shownPrice } from 
 import { remapKeys, remapDecks, remapMerchant } from './utils/remapIds';
 import { loadCustomArt, saveCustomArt, deleteCustomArt, imageFileToDataUrl, applyCustomArt } from './utils/customArt';
 import { uniqueById } from './utils/dedupeCards';
+import { cardOwners } from './utils/cardOwners';
 import logoUrl from './assets/logo.png';
 import { IS_SITE, loadSiteCards, loadSitePrices } from './web/siteData';
 import './App.css';
@@ -141,19 +140,6 @@ function groupBySet(cards, game) {
   return Object.fromEntries(ids.map(id => [id, grouped[id]]));
 }
 
-// Pick a representative card to act as a set's "cover" art — prefer a Legend,
-// then a Champion, else the lowest collector number. Alt-art printings are
-// skipped so the cover shows the standard look. (No API exposes set logos, so
-// a signature card from the set stands in as its visual identity.)
-function pickSetArt(cards) {
-  const withImg = cards.filter(c => c.media?.image_url && !c.metadata?.alternate_art);
-  const pool = withImg.length ? withImg : cards.filter(c => c.media?.image_url);
-  if (!pool.length) return null;
-  return pool.find(c => c.classification?.type === 'Legend')
-      ?? pool.find(c => c.classification?.supertype === 'Champion')
-      ?? [...pool].sort((a, b) => (a.collector_number ?? 9999) - (b.collector_number ?? 9999))[0];
-}
-
 function totalCollectionValue(cards, collection, foilCollection, prices) {
   return cards.reduce((sum, card) => {
     const p = prices[card.tcgplayer_id] ?? {};
@@ -173,12 +159,6 @@ const SearchIcon = () => (
   </svg>
 );
 
-const GearIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-  </svg>
-);
 
 const FilterIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -197,23 +177,25 @@ const NAV_ICONS = {
   trade: navIcon(<><path d="M4 8h13l-3-3" /><path d="M20 16H7l3 3" /></>),
   decks: navIcon(<><rect x="4" y="6" width="11" height="15" rx="2" transform="rotate(-8 9.5 13.5)" /><rect x="9" y="3" width="11" height="15" rx="2" /></>),
   friends: navIcon(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 4.6a3.2 3.2 0 0 1 0 6.8" /><path d="M18 14.2a6 6 0 0 1 3 5.8" /></>),
-  export: navIcon(<><path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></>),
+  settings: navIcon(<><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>),
 };
 
-// Top-level tabs group related pages; each page keeps its own id in `tab`.
-// Groups with several pages show a sub-tab switcher above the content.
-// On the website the Discord server's members get a Team section; the desktop
-// app keeps its sync-folder Friends page under Trade.
+// Pages, grouped. The desktop sidebar lists them all; phones show the groups in
+// a bottom bar, with the open group's pages as tabs above the content.
+// On the website the Discord server's members get a Team section (who has a card
+// is in the card's own window); the desktop app keeps its sync-folder Friends
+// page under Trade.
 const CLOUD = !!cloudApi;
 const NAV = [
-  { id: 'collection', label: 'Collection', pages: [['collection', 'Cards'], ['entry', 'Set Entry'], ['stats', 'Stats'], ['shopping', 'Shopping List']] },
+  { id: 'collection', label: 'Collection', pages: [['collection', 'Cards'], ['entry', 'Set Entry'], ['shopping', 'Shopping'], ['stats', 'Stats'], ['export', 'Export']] },
+  { id: 'decks', label: 'Decks', pages: [['decks', 'My Decks'], ['deckcheck', 'Deck Check']] },
   CLOUD
     ? { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['merchant', 'Merchant']] }
     : { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['friends', 'Friends'], ['merchant', 'Merchant']] },
-  ...(CLOUD ? [{ id: 'friends', label: 'Team', pages: [['friends-home', 'Home'], ['friends', 'Collections'], ['friends-decks', 'Decks'], ['friends-trades', 'Trades']] }] : []),
-  { id: 'decks', label: 'Decks', pages: [['decks', 'Decks']] },
-  { id: 'export', label: 'Export', pages: [['export', 'Export']] },
+  ...(CLOUD ? [{ id: 'friends', label: 'Team', pages: [['friends-home', 'Members'], ['friends-decks', 'Shared Decks']] }] : []),
 ];
+const SETTINGS_NAV = { id: 'settings', label: 'Settings', pages: [['settings', 'Settings']] };
+const RAIL_KEY = 'card-manager-rail'; // sidebar width, per device
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const navGroupOf = (page) => NAV.find(g => g.pages.some(([id]) => id === page)) ?? null;
 const GridIcon = () => (
@@ -228,7 +210,7 @@ const RowsIcon = () => (
   </svg>
 );
 
-function ListRow({ card, count, foilCount, price, pricesLoading, onAdjust, onAdjustFoil, onConsign }) {
+function ListRow({ card, count, foilCount, price, pricesLoading, onAdjust, onAdjustFoil, onConsign, onOpenModal }) {
   const imgSrc = card.media?.image_url ?? null;
   const domain = (card.classification?.domain?.[0] ?? '').toLowerCase();
   const normalPrice = price?.normal?.market;
@@ -239,27 +221,27 @@ function ListRow({ card, count, foilCount, price, pricesLoading, onAdjust, onAdj
     <div className={`list-row s-${status}`}>
       <span className="list-num">#{card.collector_label ?? card.collector_number}</span>
       <div className="list-thumb">
-        {imgSrc ? <img src={imgSrc} alt={card.name} loading="lazy" /> : null}
+        {imgSrc ? <CardImg src={imgSrc} alt="" w={120} onClick={() => onOpenModal(card)} /> : null}
       </div>
-      <div className="list-name">
+      <button className="list-name" onClick={() => onOpenModal(card)} title="View details">
         {card.name}
         <span className="list-id">{printingLabel(card)}</span>
-      </div>
+      </button>
       <div className="list-meta">
         <span>{card.classification?.type}</span>
-        <span style={{color: `var(--d-${domain})`}}>{domain}</span>
+        <span style={{color: `var(--d-${domain})`, textTransform: 'capitalize'}}>{domain}</span>
       </div>
       <span className="list-price">{pricesLoading ? '…' : normalPrice ? `$${normalPrice.toFixed(2)}` : '—'}</span>
-      <div style={{display: 'flex', gap: 6, alignItems: 'center'}}>
+      <div className="list-counts">
         <div className="stepper">
-          <button onClick={() => onAdjust(card.id, -1)} disabled={count === 0}>−</button>
+          <button onClick={() => onAdjust(card.id, -1)} disabled={count === 0} aria-label={`Remove one normal copy of ${card.name}`}>−</button>
           <span className="val">{count}</span>
-          <button onClick={() => onAdjust(card.id, 1)}>+</button>
+          <button onClick={() => onAdjust(card.id, 1)} aria-label={`Add one normal copy of ${card.name}`}>+</button>
         </div>
         <div className="stepper foil">
-          <button onClick={() => onAdjustFoil(card.id, -1)} disabled={foilCount === 0}>−</button>
+          <button onClick={() => onAdjustFoil(card.id, -1)} disabled={foilCount === 0} aria-label={`Remove one foil copy of ${card.name}`}>−</button>
           <span className="val">{foilCount}</span>
-          <button onClick={() => onAdjustFoil(card.id, 1)}>+</button>
+          <button onClick={() => onAdjustFoil(card.id, 1)} aria-label={`Add one foil copy of ${card.name}`}>+</button>
         </div>
         <MerchantBtn count={count} foilCount={foilCount} onConsign={(foil) => onConsign?.(card.id, foil)} />
       </div>
@@ -370,14 +352,7 @@ function GameApp({ game }) {
   // Signal to the deck builder to open a deck (and optionally load a build).
   const [openDeckReq, setOpenDeckReq] = useState(null);
   const consumeOpenDeck = useCallback(() => setOpenDeckReq(null), []);
-  // Friends: who to show on Collections, and the trade request being written.
   const social = useSocial();
-  const [friendFocus, setFriendFocus] = useState(null);
-  const [compose, setCompose] = useState(null);
-  const goFriends = useCallback((page, friendId) => {
-    if (friendId) setFriendFocus(friendId);
-    setTab(page);
-  }, [setTab]);
 
   // Ctrl+K / ⌘K: jump to a page, deck, build or card.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -395,6 +370,21 @@ function GameApp({ game }) {
   const [view, setView] = useState('grid');
   // Phones: filters live in a bottom sheet, stats in a strip above the cards.
   const isMobile = useIsMobile();
+  const [railCollapsed, setRailCollapsed] = useState(() => {
+    try { const v = localStorage.getItem(RAIL_KEY); if (v) return v === 'collapsed'; } catch { /* storage blocked */ }
+    return window.innerWidth < 1000;
+  });
+  const [deckOpen, setDeckOpen] = useState(false); // a deck is open in the builder
+  // The deck editor needs the width, so the sidebar starts narrow there.
+  const [railOpenInDeck, setRailOpenInDeck] = useState(false);
+  const editingDeck = tab === 'decks' && deckOpen;
+  const railNarrow = editingDeck ? !railOpenInDeck : railCollapsed;
+  const toggleRail = () => {
+    if (editingDeck) { setRailOpenInDeck((o) => !o); return; }
+    const next = !railCollapsed;
+    setRailCollapsed(next);
+    try { localStorage.setItem(RAIL_KEY, next ? 'collapsed' : 'open'); } catch { /* storage blocked */ }
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(() => !cached?.cards);
   const [error, setError] = useState(null);
@@ -466,20 +456,29 @@ function GameApp({ game }) {
 
   // Mirror edits to the sync file (no-op when sync is off). Skips the mount,
   // which is just the saved data being read back.
-  const { scheduleSave, setCsvWriter, friends } = useSync();
-  // Friends (sync-folder neighbours) who own the card open in the modal.
-  const friendOwnersOf = useCallback((card) => friends.flatMap((f) => {
-    const g = f.games?.[game.id];
-    // Friends on older versions may still use legacy card ids.
-    const normal = remapKeys(g?.collection ?? {}, idMap)[card.id] ?? 0;
-    const foil = remapKeys(g?.foil ?? {}, idMap)[card.id] ?? 0;
-    return normal + foil > 0 ? [{ id: f.id, name: f.name, normal, foil }] : [];
+  const { scheduleSave, setCsvWriter, friends, available: syncOn, status: syncStatus, pendingChoice } = useSync();
+  // Promos fold into the tile of the card they reprint.
+  const promoMap = useMemo(() => promosByCard(allCards, game.promoFoldSets), [allCards, game]);
+
+  // Every printing of the card open in the window, regular ones first.
+  const printingIndex = useMemo(() => indexPrintings(allCards), [allCards]);
+
+  // Who else has a card (teammates, or friends sharing the sync folder), for
+  // its window. Their data may still be saved under legacy card ids.
+  const people = useMemo(() => friends.map((f) => {
+    const g = f.games?.[game.id] ?? {};
+    const re = (v) => remapKeys(v ?? {}, idMap);
+    return { id: f.id, name: f.name, collection: re(g.collection), foil: re(g.foil), lf: re(g.lf), uft: re(g.uft) };
   }), [friends, game.id, idMap]);
-  const modalFriendOwners = useMemo(() => (modalCard ? friendOwnersOf(modalCard) : []), [modalCard, friendOwnersOf]);
+  const ownersOf = useCallback(
+    (card) => (people.length ? cardOwners(people, printingsOf(card, printingIndex, promoMap)) : null),
+    [people, printingIndex, promoMap],
+  );
+  const modalOwners = useMemo(() => (modalCard ? ownersOf(modalCard) : null), [modalCard, ownersOf]);
   // The deck builder opens its own card window, with buttons to add the card.
   const deckCardProps = (card) => ({
     price: prices[card.tcgplayer_id] ?? null, pricesLoading,
-    friendOwners: friendOwnersOf(card), onUploadArt: uploadArt, onRemoveArt: removeArt,
+    owners: ownersOf(card), onUploadArt: uploadArt, onRemoveArt: removeArt,
   });
 
   // Hook-managed keys (opponent notes, price alerts, set goals) save themselves
@@ -607,12 +606,6 @@ function GameApp({ game }) {
     [allCards, game]
   );
 
-  // Promos fold into the tile of the card they reprint.
-  const promoMap = useMemo(() => promosByCard(allCards, game.promoFoldSets), [allCards, game]);
-
-  // Every printing of the card open in the window, regular ones first.
-  const printingIndex = useMemo(() => indexPrintings(allCards), [allCards]);
-
   // The price filter waits for prices; until then it would hide everything.
   const priceOk = useCallback(
     (c) => pricesLoading || inPriceRange(shownPrice(c, prices), filters.priceMin, filters.priceMax),
@@ -717,14 +710,10 @@ function GameApp({ game }) {
     ...(game.features.promoBox ? [{ id: 'promos', label: 'Promos', kind: 'promos', ...statOf('promos') }] : []),
   ];
 
-  // Active filter chips
-  const activeChips = [];
-  if (filters.type) activeChips.push({ k: 'type', label: filters.type, clear: () => setFilters(f => ({...f, type: ''})) });
-  if (filters.rarity) activeChips.push({ k: 'rarity', label: filters.rarity, clear: () => setFilters(f => ({...f, rarity: ''})) });
-  if (filters.domain) activeChips.push({ k: 'domain', label: filters.domain, clear: () => setFilters(f => ({...f, domain: ''})) });
-  if (filters.status !== 'all') activeChips.push({ k: 'status', label: filters.status, clear: () => setFilters(f => ({...f, status: 'all'})) });
-  const priceLabel = priceRangeLabel(filters.priceMin, filters.priceMax);
-  if (priceLabel) activeChips.push({ k: 'price', label: priceLabel, clear: () => setFilters(f => ({...f, priceMin: '', priceMax: ''})) });
+  const activeFilters = [
+    filters.search.trim(), filters.type, filters.rarity, filters.domain,
+    filters.status !== 'all', priceRangeLabel(filters.priceMin, filters.priceMax),
+  ].filter(Boolean).length;
 
   // Set progress stats for the active set
   let setProgressStats = null;
@@ -747,8 +736,6 @@ function GameApp({ game }) {
     }, 0) : null;
     setProgressStats = {
       name: isAllSets ? 'All sets' : cardsBySet[currentSetId]?.label ?? currentSetId,
-      logo: isAllSets ? null : game.features.setLogos[currentSetId] ?? null,
-      art: pickSetArt(allSetCards),
       playsets, partial, missing,
       total: allSetCards.length,
       value: setValue,
@@ -772,7 +759,6 @@ function GameApp({ game }) {
         <div className="stat stat--complete">
           <span className="stat-label">Complete</span>
           <span className="stat-value">{globalStats.pct}%</span>
-          <span className="stat-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, globalStats.pct)}%` }} /></span>
         </div>
       </div>
   );
@@ -780,102 +766,55 @@ function GameApp({ game }) {
   const filterBar = (
     <FilterBar
       filters={filters}
-      sort={sort}
       onChange={setFilters}
-      onSortChange={setSort}
+      menus={!isMobile}
+      priceLabel={priceRangeLabel(filters.priceMin, filters.priceMax) ?? ''}
       pricesLoading={pricesLoading}
       allCards={allCards.filter(c => c.classification?.type !== 'Rune' && !game.promoFoldSets.has(c.set?.set_id))}
     />
   );
 
+  const badges = {
+    friends: friends.length || null,
+    shopping: priceAlerts.hits.length || null,
+  };
+  // Phones: the open group's pages as tabs, out of the way while editing a deck.
+  const pageTabs = isMobile && activeGroup && activeGroup.pages.length > 1 && !editingDeck && (
+    <SlidingTabs
+      className="sub-tabs"
+      ariaLabel={`${activeGroup.label} pages`}
+      active={tab}
+      onSelect={setTab}
+      items={activeGroup.pages.map(([id, label]) => ({ id, label, badge: badges[id] ?? null }))}
+    />
+  );
+  const syncProblem = syncOn && (syncStatus === 'error' || pendingChoice);
+  const shownCount = (currentSetId === 'runes' ? shownRunes : currentSetId === 'promos' ? shownPromos : currentCards ?? []).length;
+
   return (
-    <div className="app">
-      {/* ── Header ── */}
-      <header className="app-header">
-        <div className="brand">
-          <img className="brand-mark" src={logoUrl} alt="" />
-          <div className="brand-name">
-            Card Manager <span className="muted">/ {game.label}</span>
-          </div>
-        </div>
-
-        <div className="global-search">
-          <span className="search-icon"><SearchIcon /></span>
-          <input
-            type="search"
-            placeholder="Search cards…"
-            value={filters.search}
-            onChange={(e) => setFilters(f => ({ ...f, search: e.target.value }))}
-          />
-          <button
-            className="global-search-kbd"
-            onClick={() => setPaletteOpen(true)}
-            title="Jump to a page, deck, build or card"
-            aria-label="Open jump-to menu (Ctrl K)"
-          >
-            <kbd>{IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd>
-          </button>
-        </div>
-
-        <div className="header-right">
-          <SyncIndicator onClick={() => setTab('settings')} />
-          <button
-            className={`btn ghost btn-sq${tab === 'settings' ? ' active' : ''}`}
-            onClick={() => setTab('settings')}
-            title="Settings"
-            aria-label="Settings"
-          >
-            <GearIcon />
-          </button>
-          <div className="header-csv">
-            <ExportButton allCards={allCards} collection={collection} foilCollection={foilCollection} />
-            <ImportButton allCards={allCards} onImport={handleImport} />
-          </div>
-        </div>
-      </header>
-
-      {/* ── Subnav ── */}
-      <div className="subnav">
-        <SlidingTabs
-          className="nav-dock"
-          ariaLabel="Sections"
-          active={activeGroup?.id}
-          onSelect={(id) => { const g = NAV.find(n => n.id === id); setTab(lastPage[id] ?? g.pages[0][0]); }}
-          items={NAV.map(g => ({
-            id: g.id,
-            label: g.label,
-            icon: NAV_ICONS[g.id],
-            badge: g.id === 'collection' && tab === 'collection' ? totalVisible
-              : g.id === 'friends' && social?.attention > 0 ? social.attention : null,
-          }))}
+    <div className={`app shell${railNarrow ? ' rail-narrow' : ''}`}>
+      <a className="skip-link" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById('content')?.focus(); }}>Skip to content</a>
+      {!isMobile && (
+        <Rail
+          groups={NAV} active={tab} badges={badges} collapsed={railNarrow} onToggle={toggleRail}
+          onSelect={setTab} onSearch={() => setPaletteOpen(true)} logo={logoUrl} isMac={IS_MAC}
         />
-        {!isMobile && statsRow}
-      </div>
+      )}
+      {isMobile && (
+        <div className="subnav">
+          <SlidingTabs
+            className="nav-dock"
+            ariaLabel="Sections"
+            active={activeGroup?.id ?? 'settings'}
+            onSelect={(id) => { const g = NAV.find(n => n.id === id); setTab(g ? lastPage[id] ?? g.pages[0][0] : id); }}
+            items={[...NAV, SETTINGS_NAV].map(g => ({ id: g.id, label: g.label, icon: NAV_ICONS[g.id], badge: g.id === 'settings' && syncProblem ? '!' : null }))}
+          />
+        </div>
+      )}
 
-      {/* ── Main ── */}
-      <div className={`main${tab !== 'collection' || isMobile ? ' no-sidebar' : ''}`}>
-        {/* Sidebar — only in collection tab (a bottom sheet on phones) */}
-        {tab === 'collection' && !isMobile && filterBar}
-
-        {/* Content */}
-        <div className="content">
-          {activeGroup && activeGroup.pages.length > 1 && (
-            <div className="page-subnav">
-              <SlidingTabs
-                className="sub-tabs"
-                ariaLabel={`${activeGroup.label} pages`}
-                active={tab}
-                onSelect={setTab}
-                items={activeGroup.pages.map(([id, label]) => ({
-                  id,
-                  label,
-                  badge: id === 'friends' && friends.length > 0 ? friends.length
-                    : id === 'friends-trades' && social?.incomingTrades.length > 0 ? social.incomingTrades.length
-                    : id === 'shopping' && priceAlerts.hits.length > 0 ? priceAlerts.hits.length : null,
-                }))}
-              />
-            </div>
-          )}
+      <div className={`main${tab === 'collection' ? ' veil' : ''}`}>
+        <main className="content" id="content" tabIndex={-1}>
+          {pageTabs && <div className="page-subnav">{pageTabs}</div>}
           <div key={tab} className="page-enter">
             {tab === 'entry' ? (
               <SetEntry
@@ -886,8 +825,10 @@ function GameApp({ game }) {
                 onAdjustFoil={adjustFoil}
                 promosByCard={promoMap}
               />
-            ) : tab === 'decks' ? (
+            ) : tab === 'decks' || tab === 'deckcheck' ? (
               <Decks
+                mode={tab === 'deckcheck' ? 'check' : 'builder'}
+                onEditingChange={setDeckOpen}
                 allCards={allCards}
                 collection={collection}
                 foilCollection={foilCollection}
@@ -966,17 +907,14 @@ function GameApp({ game }) {
                 prices={prices}
                 pricesLoading={pricesLoading}
                 onOpenModal={setModalCard}
-                onOpenSettings={() => setTab(CLOUD ? 'friends-home' : 'settings')}
-                focusId={friendFocus}
-                onPropose={social?.enabled ? setCompose : null}
+                onOpenSettings={() => setTab('settings')}
               />
             ) : tab === 'friends-home' ? (
               <FriendsHome
                 allCards={allCards}
                 lookingFor={lookingFor}
                 onOpenModal={setModalCard}
-                onNavigate={goFriends}
-                onCompose={setCompose}
+                onNavigate={setTab}
               />
             ) : tab === 'friends-decks' ? (
               <SharedDecks
@@ -984,19 +922,7 @@ function GameApp({ game }) {
                 collection={collection}
                 foilCollection={foilCollection}
                 onOpenModal={setModalCard}
-                onCompose={setCompose}
                 onCopyDeck={copyFriendDeck}
-              />
-            ) : tab === 'friends-trades' ? (
-              <Trades
-                allCards={allCards}
-                collection={collection}
-                foilCollection={foilCollection}
-                prices={prices}
-                onAdjust={adjust}
-                onAdjustFoil={adjustFoil}
-                onOpenModal={setModalCard}
-                onCompose={setCompose}
               />
             ) : tab === 'settings' ? (
               <Settings
@@ -1019,8 +945,6 @@ function GameApp({ game }) {
               />
             ) : (
               <>
-                {isMobile && <div className="mobile-stats">{statsRow}</div>}
-
                 {/* Radiance notice — riftcodex hasn't ingested the set yet, so it
                     can't appear as a real tab; this self-removes once it has. */}
                 {game.id === 'riftbound' && !setIds.includes('RAD') && game.features.setLogos.RAD && (
@@ -1032,74 +956,69 @@ function GameApp({ game }) {
                   </div>
                 )}
 
-                {/* Set picker and progress: one row that stays put while the cards scroll */}
-                <div className="set-bar">
-                  <SetPicker
-                    entries={setPickerEntries}
-                    currentId={currentSetId}
-                    onSelect={(id) => { setActiveSetId(id); document.querySelector('.content')?.scrollTo({ top: 0 }); }}
-                  />
+                <header className="set-head">
+                  <h1 className="sr-only">Cards</h1>
+                  <div className="set-head-row">
+                    <SetPicker
+                      entries={setPickerEntries}
+                      currentId={currentSetId}
+                      onSelect={(id) => { setActiveSetId(id); document.querySelector('.content')?.scrollTo({ top: 0 }); }}
+                    />
+                    {statsRow}
+                  </div>
                   {setProgressStats && (
                     <div className="set-progress">
-                      {setProgressStats.logo ? (
-                        <img className="set-logo" src={setProgressStats.logo} alt={setProgressStats.name} />
-                      ) : setProgressStats.art ? (
-                        <button
-                          className="set-cover"
-                          onClick={() => setModalCard(setProgressStats.art)}
-                          title={`${setProgressStats.name} — ${setProgressStats.art.name}`}
-                        >
-                          <img src={setProgressStats.art.media.image_url} alt="" loading="lazy" />
-                        </button>
-                      ) : null}
-                      <div className="set-progress-main">
-                        <div className="progress-legend">
-                          <span className="legend-item"><span className="legend-swatch own" />{setProgressStats.playsets} playsets</span>
-                          <span className="legend-item"><span className="legend-swatch partial" />{setProgressStats.partial} in progress</span>
-                          <span className="legend-item"><span className="legend-swatch" />{setProgressStats.missing} missing</span>
-                          {setProgressStats.value != null && <span className="set-progress-value">{fmt$(setProgressStats.value)}</span>}
-                        </div>
-                        <div className="set-progress-bar">
-                          <span className="seg-own" style={{width: setProgressStats.pct + '%'}}></span>
-                          <span className="seg-partial" style={{width: setProgressStats.partialPct + '%'}}></span>
-                        </div>
+                      <div className="set-progress-bar" aria-hidden="true">
+                        <span className="seg-own" style={{width: setProgressStats.pct + '%'}}></span>
+                        <span className="seg-partial" style={{width: setProgressStats.partialPct + '%'}}></span>
+                      </div>
+                      <div className="progress-legend">
+                        <span className="legend-item"><span className="legend-swatch own" />{setProgressStats.playsets} of {setProgressStats.total} playsets</span>
+                        <span className="legend-item"><span className="legend-swatch partial" />{setProgressStats.partial} in progress</span>
+                        <span className="legend-item"><span className="legend-swatch" />{setProgressStats.missing} missing</span>
+                        {setProgressStats.value != null && <span className="set-progress-value">{isAllSets ? '' : 'Set value '}{fmt$(setProgressStats.value)}</span>}
                       </div>
                     </div>
                   )}
-                </div>
+                </header>
 
-                {/* Content toolbar */}
+                {/* Search, filters, sort and view stay put while the cards scroll */}
                 <div className="content-toolbar">
-                  {isMobile && (
-                    <button className="btn mobile-filter-btn" onClick={() => setFiltersOpen(true)}>
-                      <FilterIcon /> Filters{activeChips.length > 0 && <span className="mobile-filter-count">{activeChips.length}</span>}
-                    </button>
-                  )}
-                  <div className="active-filters">
-                    {activeChips.length > 0 ? activeChips.map(ch => (
-                      <span key={ch.k} className="active-filter-pill">
-                        {ch.label}
-                        <button className="x-btn" onClick={ch.clear}>×</button>
-                      </span>
-                    )) : (
-                      <span style={{fontSize: 12, color: 'var(--text-3)'}}>No filters applied</span>
-                    )}
+                  <div className="tool-search">
+                    <SearchIcon />
+                    <input
+                      type="search" placeholder="Search cards…" aria-label="Search your collection"
+                      value={filters.search} onChange={(e) => setFilters(f => ({ ...f, search: e.target.value }))}
+                    />
                   </div>
-                  <div className="view-toggle">
-                    <button className={view === 'grid' ? 'active' : ''} title="Grid view" onClick={() => setView('grid')}><GridIcon /></button>
-                    <button className={view === 'list' ? 'active' : ''} title="List view" onClick={() => setView('list')}><RowsIcon /></button>
+                  {isMobile ? (
+                    <button className="fm-btn mobile-filter-btn" onClick={() => setFiltersOpen(true)}>
+                      <FilterIcon /> Filters{activeFilters > 0 && <span className="mobile-filter-count">{activeFilters}</span>}
+                    </button>
+                  ) : filterBar}
+                  <div className="tool-end">
+                    <div className="result-line">
+                      <span role="status">{shownCount} card{shownCount === 1 ? '' : 's'}</span>
+                      {activeFilters > 0 && <button className="btn-link" onClick={() => setFilters(DEFAULT_FILTERS)}>Clear {activeFilters === 1 ? 'filter' : 'all filters'}</button>}
+                    </div>
+                    <SortControl sort={sort} onChange={setSort} />
+                    <div className="view-toggle" role="group" aria-label="View">
+                      <button className={view === 'grid' ? 'active' : ''} aria-pressed={view === 'grid'} aria-label="Grid view" title="Grid view" onClick={() => setView('grid')}><GridIcon /></button>
+                      <button className={view === 'list' ? 'active' : ''} aria-pressed={view === 'list'} aria-label="List view" title="List view" onClick={() => setView('list')}><RowsIcon /></button>
+                    </div>
                   </div>
                 </div>
 
                 {/* Cards */}
-                {(currentSetId === 'runes' ? shownRunes : currentSetId === 'promos' ? shownPromos : currentCards ?? []).length === 0 ? (
+                {shownCount === 0 ? (
                   <div className="status-placeholder">
                     <p>No cards {currentSetId && !isAllSets ? 'in this set ' : ''}match your filters.</p>
                     {!isAllSets && totalVisible > 0 && (
-                      <button className="btn" onClick={() => setActiveSetId(ALL_SETS)}>
+                      <button className="btn primary" onClick={() => setActiveSetId(ALL_SETS)}>
                         Show {totalVisible} from all sets
                       </button>
                     )}
+                    {activeFilters > 0 && <button className="btn" onClick={() => setFilters(DEFAULT_FILTERS)}>Clear filters</button>}
                   </div>
                 ) : currentSetId === 'runes' ? (
                   <RuneBox
@@ -1144,7 +1063,7 @@ function GameApp({ game }) {
                         <span>Name</span>
                         <span>Type · {game.faction.label}</span>
                         <span>Price</span>
-                        <span>Qty</span>
+                        <span>Copies</span>
                       </div>
                       {currentCards.map(card => (
                         <ListRow
@@ -1157,12 +1076,14 @@ function GameApp({ game }) {
                           onAdjust={adjust}
                           onAdjustFoil={adjustFoil}
                           onConsign={consign}
+                          onOpenModal={setModalCard}
                         />
                       ))}
                     </div>
                   ) : (
                     <SetSection
                       key={currentSetId}
+                      showSet={isAllSets}
                       setName={isAllSets ? 'All sets' : cardsBySet[currentSetId].label}
                       promo={!isAllSets && cardsBySet[currentSetId].promo}
                       cards={currentCards}
@@ -1185,7 +1106,7 @@ function GameApp({ game }) {
               </>
             )}
           </div>
-        </div>
+        </main>
       </div>
 
       {/* Phones: filters in a bottom sheet */}
@@ -1211,27 +1132,13 @@ function GameApp({ game }) {
         />
       )}
 
-      {compose && social?.members.length > 0 && (
-        <TradeComposer
-          friends={social.members}
-          friendData={friends}
-          allCards={allCards}
-          gameId={game.id}
-          collection={collection}
-          foilCollection={foilCollection}
-          initial={compose}
-          onClose={() => setCompose(null)}
-          onSent={() => { social.refresh(); setTab('friends-trades'); }}
-        />
-      )}
-
       <CardModal
         card={modalCard}
         price={modalCard ? prices[modalCard.tcgplayer_id] ?? null : null}
         pricesLoading={pricesLoading}
         onClose={() => setModalCard(null)}
         onStartDeck={startDeckWithLegend}
-        friendOwners={modalFriendOwners}
+        owners={modalOwners}
         onUploadArt={uploadArt}
         onRemoveArt={removeArt}
       >

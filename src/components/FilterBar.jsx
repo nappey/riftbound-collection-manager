@@ -1,19 +1,12 @@
 import { useMemo } from 'react';
 import { useGame } from '../games/GameContext';
+import FilterMenu from './FilterMenu';
 
 const STATUSES = [
   { value: 'owned', label: 'Owned' },
   { value: 'missing', label: 'Missing' },
-  { value: 'playset', label: 'Playset ✓' },
+  { value: 'playset', label: 'Playset' },
   { value: 'incomplete', label: 'Incomplete' },
-];
-const sortsFor = (costLabel) => [
-  { value: 'collector_number', label: 'Collector #' },
-  { value: 'name', label: 'Name' },
-  { value: 'rarity', label: 'Rarity' },
-  { value: 'energy', label: costLabel },
-  { value: 'price', label: 'Price' },
-  { value: 'count', label: 'Owned count' },
 ];
 const PRICE_RANGES = [
   { label: 'Under $1', min: '', max: '0.99' },
@@ -42,11 +35,11 @@ function PriceFilter({ min, max, loading, onChange }) {
         {any && <button className="filter-clear-link" onClick={() => onChange('', '')}>Clear</button>}
       </div>
       <div className="chip-list">
-        <button className={`chip${!any ? ' active' : ''}`} onClick={() => onChange('', '')}>All</button>
+        <button aria-pressed={!any} className={`chip${!any ? ' active' : ''}`} onClick={() => onChange('', '')}>All</button>
         {PRICE_RANGES.map((r) => {
           const on = any && min === r.min && max === r.max;
           return (
-            <button key={r.label} className={`chip${on ? ' active' : ''}`} onClick={() => (on ? onChange('', '') : onChange(r.min, r.max))}>{r.label}</button>
+            <button key={r.label} aria-pressed={on} className={`chip${on ? ' active' : ''}`} onClick={() => (on ? onChange('', '') : onChange(r.min, r.max))}>{r.label}</button>
           );
         })}
       </div>
@@ -62,14 +55,14 @@ function PriceFilter({ min, max, loading, onChange }) {
 
 function FilterGroup({ label, options, value, allLabel = 'All', onChange, counts = {}, dotted = [] }) {
   return (
-    <div className="filter-group">
+    <div className="filter-group" role="group" aria-label={label}>
       <div className="filter-group-head">
         <span className="filter-label">{label}</span>
         {value && <button className="filter-clear-link" onClick={() => onChange('')}>Clear</button>}
       </div>
       <div className="chip-list">
         <button
-          className={`chip${!value ? ' active' : ''}`}
+          aria-pressed={!value} className={`chip${!value ? ' active' : ''}`}
           onClick={() => onChange('')}
         >{allLabel}</button>
         {options.map((opt) => {
@@ -79,7 +72,7 @@ function FilterGroup({ label, options, value, allLabel = 'All', onChange, counts
           return (
             <button
               key={v}
-              className={`chip${value === v ? ' active' : ''}`}
+              aria-pressed={value === v} className={`chip${value === v ? ' active' : ''}`}
               onClick={() => onChange(value === v ? '' : v)}
             >
               {v !== 'all' && dotted.includes(v) && (
@@ -95,7 +88,9 @@ function FilterGroup({ label, options, value, allLabel = 'All', onChange, counts
   );
 }
 
-export default function FilterBar({ filters, sort, onChange, onSortChange, allCards = [], pricesLoading = false }) {
+// `menus`: one compact button per filter (desktop toolbar). Otherwise every
+// choice is laid out (the phone's filter sheet).
+export default function FilterBar({ filters, onChange, allCards = [], pricesLoading = false, menus = false, priceLabel = '' }) {
   const game = useGame();
   const factions = game.faction.neutral
     ? [...game.faction.values, game.faction.neutral].sort()
@@ -117,8 +112,33 @@ export default function FilterBar({ filters, sort, onChange, onSortChange, allCa
     return { t, r, d };
   }, [allCards]);
 
+  if (menus) {
+    const status = filters.status === 'all' ? '' : filters.status;
+    return (
+      <div className="filter-menus" role="group" aria-label="Filters">
+        <FilterMenu label="Status" value={status} valueLabel={STATUSES.find((s) => s.value === status)?.label} options={STATUSES} onChange={(v) => set('status', v || 'all')} />
+        <FilterMenu label="Type" value={filters.type} valueLabel={filters.type} options={game.types} counts={counts.t} onChange={(v) => set('type', v)} />
+        <FilterMenu label="Rarity" value={filters.rarity} valueLabel={filters.rarity} options={game.rarities} counts={counts.r} onChange={(v) => set('rarity', v)} />
+        <FilterMenu label={game.faction.label} value={filters.domain} valueLabel={filters.domain} options={factions} counts={counts.d} dotted onChange={(v) => set('domain', v)} />
+        <FilterMenu label="Price" value={priceLabel} valueLabel={priceLabel}>
+          <PriceFilter
+            min={filters.priceMin} max={filters.priceMax} loading={pricesLoading}
+            onChange={(priceMin, priceMax) => onChange({ ...filters, priceMin, priceMax })}
+          />
+        </FilterMenu>
+      </div>
+    );
+  }
+
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="Filters">
+      <FilterGroup
+        label="Status"
+        options={STATUSES}
+        value={filters.status === 'all' ? '' : filters.status}
+        allLabel="All"
+        onChange={(v) => set('status', v || 'all')}
+      />
       <FilterGroup
         label="Type"
         options={game.types}
@@ -141,37 +161,12 @@ export default function FilterBar({ filters, sort, onChange, onSortChange, allCa
         counts={counts.d}
         dotted={factions}
       />
-      <FilterGroup
-        label="Status"
-        options={STATUSES}
-        value={filters.status === 'all' ? '' : filters.status}
-        allLabel="All"
-        onChange={(v) => set('status', v || 'all')}
-      />
       <PriceFilter
         min={filters.priceMin}
         max={filters.priceMax}
         loading={pricesLoading}
         onChange={(priceMin, priceMax) => onChange({ ...filters, priceMin, priceMax })}
       />
-      <div className="sidebar-sort">
-        <span className="sidebar-sort-label">Sort</span>
-        <div className="sidebar-sort-controls">
-          <select
-            className="select-mini"
-            value={sort.field}
-            onChange={(e) => onSortChange({ field: e.target.value, dir: e.target.value === 'price' ? 'desc' : sort.dir })}
-          >
-            {sortsFor(game.costLabel).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
-          <button
-            className="sort-dir-btn"
-            onClick={() => onSortChange({ ...sort, dir: sort.dir === 'asc' ? 'desc' : 'asc' })}
-          >
-            {sort.dir === 'asc' ? '↑' : '↓'}
-          </button>
-        </div>
-      </div>
     </aside>
   );
 }

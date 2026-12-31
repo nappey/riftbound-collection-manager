@@ -1,3 +1,4 @@
+import CardImg from '../components/CardImg';
 import { useMemo, useState, useCallback } from 'react';
 import { useGame } from '../games/GameContext';
 import { isAlwaysFoil } from '../utils/playset';
@@ -38,7 +39,7 @@ function MerchantRow({
   return (
     <div className="tm-row">
       <button className="tm-thumb" onClick={() => onOpenModal?.(card)} title="View details">
-        {card.media?.image_url ? <img src={card.media.image_url} alt={card.name} loading="lazy" /> : null}
+        {card.media?.image_url ? <CardImg src={card.media.image_url} alt={card.name} w={120} /> : null}
         {entry.foil && <span className="tm-foil-tag">FOIL</span>}
       </button>
 
@@ -89,12 +90,12 @@ function MerchantRow({
         {soldCount ? (
           <span className="tm-sold-val" title="Undo the most recent sale">
             {soldCount} · {fmt$(soldValue)}
-            <button className="tm-undo" onClick={() => onUnsell(entry)} title="Undo last sale">↩</button>
+            <button className="tm-undo" onClick={() => onUnsell(entry)} title="Undo last sale" aria-label="Undo last sale">↩</button>
           </span>
         ) : <span className="tm-sold-none">—</span>}
       </div>
 
-      <button className="tm-remove" onClick={() => onRemove(entry)} title="Remove & return all available copies">×</button>
+      <button className="tm-remove" onClick={() => onRemove(entry)} title="Remove & return all available copies" aria-label={`Remove ${card.name} and return its copies`}>×</button>
     </div>
   );
 }
@@ -235,12 +236,14 @@ export default function TravelingMerchant({
         <input
           className="tm-vendor"
           placeholder="Vendor name (optional)"
+          aria-label="Vendor name"
           value={vendorName}
           onChange={e => setVendorName(e.target.value)}
         />
         <div className="tm-search">
           <input
             placeholder="Search a card you own to consign…"
+            aria-label="Search a card you own to consign"
             value={query}
             onChange={e => setQuery(e.target.value)}
           />
@@ -253,7 +256,7 @@ export default function TravelingMerchant({
                 return (
                   <div key={c.id} className="tm-result">
                     <div className="tm-result-thumb">
-                      {c.media?.image_url ? <img src={c.media.image_url} alt="" loading="lazy" /> : null}
+                      {c.media?.image_url ? <CardImg src={c.media.image_url} alt="" w={120} /> : null}
                     </div>
                     <span className="tm-result-name">{c.name}</span>
                     <span className="tm-result-set">{printingLabel(c)}</span>
@@ -296,7 +299,7 @@ export default function TravelingMerchant({
             {copied ? '✓ Copied' : 'Copy list'}
           </button>
           <button className="btn primary" onClick={exportImage} disabled={imgBusy || !totals.availCount}>
-            {imgBusy ? 'Exporting…' : '🖼 Export image'}
+            {imgBusy ? 'Exporting…' : 'Export image'}
           </button>
         </div>
       </div>

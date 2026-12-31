@@ -30,7 +30,7 @@ export default function CloudSync() {
       <>
         <p className="settings-note">
           Sign in to keep your collection, decks, trade lists and Merchant the same on every device, and to
-          see the team's collections, shared decks and trades. Only members of the Discord server get in. Until
+          see the team's collections and shared decks. Only members of the Discord server get in. Until
           then, everything is saved in this browser only.
         </p>
         {signInError && <div className="settings-error">{signInError}</div>}

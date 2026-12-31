@@ -1,3 +1,4 @@
+import CardImg from '../components/CardImg';
 import { useMemo, useState, useCallback } from 'react';
 import { useGame } from '../games/GameContext';
 import { cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
@@ -38,12 +39,12 @@ function ListColumn({
     <div className="trade-col">
       <div className="trade-col-head" style={{ borderColor: accent }}>
         <div>
-          <h2 style={{ color: accent }}>{title}</h2>
+          <h2>{title}</h2>
           <span className="trade-col-sub">{cards.length} card{cards.length !== 1 ? 's' : ''}</span>
         </div>
         <div className="trade-col-actions">
           {!pricesLoading && total > 0 && <span className="trade-col-value">{fmt$(total)}</span>}
-          <button className="btn ghost" disabled={!cards.length} onClick={copyList}>
+          <button className="btn" disabled={!cards.length} onClick={copyList}>
             {copied ? '✓ Copied' : 'Copy'}
           </button>
         </div>
@@ -61,7 +62,7 @@ function ListColumn({
               <div key={card.id} className="trade-row">
                 <button className="trade-thumb" onClick={() => onOpenModal?.(card)} title="View details">
                   {card.media?.image_url
-                    ? <img src={card.media.image_url} alt={card.name} loading="lazy" />
+                    ? <CardImg src={card.media.image_url} alt={card.name} w={120} />
                     : null}
                 </button>
                 <div className="trade-info">
@@ -77,7 +78,7 @@ function ListColumn({
                 <span className="trade-price">
                   {pricesLoading ? '…' : price != null ? fmt$(price) : '—'}
                 </span>
-                <button className="trade-remove" onClick={() => onRemove(card.id)} title="Remove from list">×</button>
+                <button className="trade-remove" onClick={() => onRemove(card.id)} title="Remove from list" aria-label={`Remove ${card.name} from ${title}`}>×</button>
               </div>
             );
           })}
@@ -104,8 +105,7 @@ export default function TradeBinder({
     <div className="trade-wrap">
       <div className="trade-intro">
         <h1>Trade Binder</h1>
-        <p>Cards you've flagged across your collection. Mark cards with the <b>LF</b> and <b>UFT</b> tags
-          on any card to populate these lists, then copy them to share with trade partners.</p>
+        <p>Mark any card <b>LF</b> (looking for) or <b>UFT</b> (up for trade) and it shows up here, ready to copy and share.</p>
       </div>
       <div className="trade-cols">
         <ListColumn

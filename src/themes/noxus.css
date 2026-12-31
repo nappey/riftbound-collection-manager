@@ -35,12 +35,13 @@
   --border-1: #5a3a3f;
   --text-0: #f1e6e3;
   --text-1: #c9b8b4;
-  --text-2: #988783;
-  --text-3: #6e605d;
+  --text-2: #ab9b97;
+  --text-3: #998a86;
 
   --accent-soft: color-mix(in srgb, var(--nx-crimson) 15%, transparent);
   --accent-line: color-mix(in srgb, var(--nx-crimson) 55%, transparent);
   --accent-glow: color-mix(in srgb, var(--nx-crimson) 35%, transparent);
+  --accent-text: #f0707d;   /* crimson is too dark to read as text */
   --accent-hi: #e8495a;
   --accent-2-hi: #e0bd6a;
 
@@ -139,16 +140,22 @@ html[data-theme="noxus"] body {
 }
 
 /* the card grid gets a dark veil so the war doesn't compete */
-[data-theme="noxus"] .main:not(.no-sidebar) { background: color-mix(in srgb, var(--bg-0) 84%, transparent); }
+[data-theme="noxus"] .main.veil { background: color-mix(in srgb, var(--bg-0) 84%, transparent); }
 
 /* ── Imperial capitals (Cinzel) ── */
 [data-theme="noxus"] .brand-name { font-family: var(--nx-display); font-weight: 700; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-0); }
 [data-theme="noxus"] .brand-name .muted { color: var(--nx-crimson); }
-[data-theme="noxus"] .content :is(h1, .settings-card > h2, .trade-col-head h2, .export-options > h2) {
+[data-theme="noxus"] .content :is(h1, .settings-card > h2, .trade-col-head h2) {
   font-family: var(--nx-display); font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--nx-gold);
 }
 [data-theme="noxus"] .content h1 { font-size: 26px; }
-[data-theme="noxus"] .content :is(.settings-card > h2, .trade-col-head h2, .export-options > h2) { font-size: 16px; }
+[data-theme="noxus"] .content :is(.settings-card > h2, .trade-col-head h2) { font-size: 16px; }
+
+/* ── Navigation column: the open page is a crimson plate ── */
+[data-theme="noxus"] .rail { background: linear-gradient(180deg, #120c0d, var(--bg-0)); border-right: 2px solid var(--nx-crimson); }
+[data-theme="noxus"] .rail-item { border-radius: 2px; }
+[data-theme="noxus"] .rail-item[aria-current] { background: var(--nx-blood); }
+[data-theme="noxus"] .rail-item[aria-current] .tab-icon { color: var(--nx-gold); }
 
 /* ── Header ── */
 [data-theme="noxus"] .app-header {
@@ -167,7 +174,7 @@ html[data-theme="noxus"] body {
 [data-theme="noxus"] .seg { border-radius: 2px; }
 
 /* ── Dock: angular iron plates; a crimson parallelogram strikes between tabs ── */
-[data-theme="noxus"] :is(.nav-dock, .stats-row) {
+[data-theme="noxus"] .nav-dock {
   border-radius: 2px; border: 1px solid var(--border-1); border-top: 2px solid var(--nx-crimson);
   background: color-mix(in srgb, var(--bg-1) 88%, transparent);
   box-shadow: 0 12px 30px oklch(0 0 0 / 0.6), inset 0 1px 0 color-mix(in srgb, var(--nx-gold) 25%, transparent);
@@ -195,9 +202,7 @@ html[data-theme="noxus"] body {
 }
 [data-theme="noxus"] .sub-tabs .sliding-tabs-glider[data-ready] { transition: transform 0.3s cubic-bezier(0.7, 0, 0.2, 1), width 0.3s cubic-bezier(0.7, 0, 0.2, 1); }
 [data-theme="noxus"] .sub-tabs .sliding-tab[data-active="true"] { color: #fff; }
-[data-theme="noxus"] .stat + .stat { border-left-color: var(--border-1); }
 [data-theme="noxus"] .stat--complete .stat-value { color: var(--nx-gold); }
-[data-theme="noxus"] .stat-meter > span { background: var(--nx-crimson); box-shadow: 0 0 6px var(--nx-crimson); }
 
 /* ── Page entrance: a short, decisive strike ── */
 [data-theme="noxus"] .page-enter { animation: n-strike 0.28s cubic-bezier(0.7, 0, 0.2, 1); }
@@ -220,3 +225,4 @@ html[data-theme="noxus"] body {
   .n-pano-slide:first-child { opacity: 0.3; }
   .n-slide:first-child { opacity: 1; }
 }
+[data-theme="noxus"] .rail .brand-name { font-size: 12px; letter-spacing: 0; }

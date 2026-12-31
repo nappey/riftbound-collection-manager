@@ -126,8 +126,8 @@ function ConfigScreen({ allCards, view, onViewChange, onStart }) {
   return (
     <div className="se-config">
       <div className="se-config-head">
-        <h2>Set Entry Wizard</h2>
-        <p>Step through cards one set &amp; {factionLabel.toLowerCase()} at a time. Keyboard-first.</p>
+        <h1>Set Entry</h1>
+        <p>Step through cards one set &amp; {factionLabel.toLowerCase()} at a time, by keyboard or by tapping.</p>
       </div>
       <div className="se-config-form">
         <div className="se-config-field">
@@ -147,10 +147,9 @@ function ConfigScreen({ allCards, view, onViewChange, onStart }) {
             ))}
           </div>
         </div>
-        <div className="se-config-field">
+        {selectedSet && <div className="se-config-field">
           <label>
             {factionLabel}
-            {!selectedSet && <span className="se-config-dim">(choose a set first)</span>}
           </label>
           <div className="chip-list">
             {domains.map(d => (
@@ -163,19 +162,18 @@ function ConfigScreen({ allCards, view, onViewChange, onStart }) {
                 {domainLabel(d)}
               </button>
             ))}
-            {!selectedSet && <span style={{fontSize: 12, color: 'var(--text-3)', padding: '4px 8px'}}>—</span>}
           </div>
-        </div>
+        </div>}
         <div className="se-config-summary">
-          <span style={{color: 'var(--text-2)', fontSize: 13}}>
-            {cardCount > 0 ? `${cardCount} cards in this slice` : `Select a set and ${factionLabel.toLowerCase()}`}
+          <span>
+            {cardCount > 0 ? `${cardCount} cards to go through` : selectedSet ? `Choose a ${factionLabel.toLowerCase()}` : 'Choose a set to start'}
           </span>
           <div className="seg se-view-toggle" title="Step through one card at a time, or tap cards in a grid">
             <button className={view === 'step' ? 'active' : ''} onClick={() => onViewChange('step')}>Step</button>
             <button className={view === 'grid' ? 'active' : ''} onClick={() => onViewChange('grid')}>Grid</button>
           </div>
           <button
-            className="btn-primary"
+            className="btn primary"
             onClick={handleStart}
             disabled={!selectedSet || !selectedDomain}
           >
@@ -465,8 +463,8 @@ function CardEntryScreen({
           <div style={{display: 'flex', gap: 8}}>
             <button className="btn" onClick={prev} disabled={index === 0}><ArrowLeft /> Back</button>
             {index < cards.length - 1
-              ? <button className="btn-primary" onClick={next}>Next <ArrowRight /></button>
-              : <button className="btn-primary" onClick={onDone} style={{background: 'var(--ok)'}}>
+              ? <button className="btn primary" onClick={next}>Next <ArrowRight /></button>
+              : <button className="btn primary" onClick={onDone} style={{background: 'var(--ok)'}}>
                   <Check /> Done
                 </button>
             }
@@ -572,7 +570,7 @@ function GridEntryScreen({ cards, setLabel, domain, collection, foilCollection, 
       </div>
 
       <div className="se-grid-foot">
-        <button className="btn-primary" onClick={onDone} style={{background: 'var(--ok)'}}>
+        <button className="btn primary" onClick={onDone} style={{background: 'var(--ok)'}}>
           <Check /> Done
         </button>
       </div>

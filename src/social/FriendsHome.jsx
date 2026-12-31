@@ -8,8 +8,8 @@ import { friendActivity, markSeen } from './activity';
 import TeamGate from './TeamGate';
 import './social.css';
 
-// Team → Home: trades to answer, what changed since last time, and everyone
-// at a glance. Website only (signed in with Discord, member of the server).
+// Team → Home: cards you want that someone can spare, what changed since last
+// time, and everyone at a glance. Clicking a card shows who has it. Website only (signed in with Discord, member of the server).
 
 const initials = (name) => (name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
@@ -40,7 +40,7 @@ function CardChips({ ids, cardById, onOpenModal, counts }) {
   );
 }
 
-export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavigate, onCompose }) {
+export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavigate }) {
   const sync = useSync();
   const social = useSocial();
   const game = useGame();
@@ -72,7 +72,7 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
 
   // Cards on your looking-for list that teammates have spares of.
   const matches = useMemo(() => {
-    let cards = 0;
+    const ids = [];
     const byFriend = new Map();
     for (const id of Object.keys(lookingFor).filter((k) => lookingFor[k])) {
       const card = cardById.get(id);
@@ -83,14 +83,14 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
         const spare = ownedTotal(card, g.collection ?? {}, g.foil ?? {}) - cardTarget(card);
         if (spare > 0 || g.uft?.[id]) { any = true; byFriend.set(f.id, (byFriend.get(f.id) ?? 0) + 1); }
       }
-      if (any) cards++;
+      if (any) ids.push(id);
     }
-    return { cards, byFriend };
+    return { ids, byFriend };
   }, [lookingFor, friends, cardById, game.id]);
 
   if (!sync.member) return <TeamGate title="Team" />;
 
-  const { members, incomingTrades } = social;
+  const { members } = social;
   // Everyone in the server who has signed in; their data once they've synced.
   const dataOf = new Map(friends.map((f) => [f.id, f]));
   const sharedDeckCount = friends.reduce((n, f) => n + (f.games?.[game.id]?.decks?.length ?? 0), 0);
@@ -105,34 +105,14 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
             {sharedDeckCount > 0 && <> · {sharedDeckCount} shared deck{sharedDeckCount === 1 ? '' : 's'}</>}
           </p>
         </div>
-        {members.length > 0 && <button className="btn primary" onClick={() => onCompose({})}>New trade</button>}
       </div>
 
       <div className="fr-grid">
         <div className="fr-main">
-          {incomingTrades.length > 0 && (
-            <section className="fr-card fr-attention" aria-label="Needs your answer">
-              <h2>Needs your answer</h2>
-              {incomingTrades.map((t) => (
-                <div key={t.id} className="fr-row">
-                  <Avatar name={social.nameOf(t.from)} />
-                  <span className="fr-row-text">
-                    <b>{social.nameOf(t.from)}</b> sent a trade request
-                    <span className="muted"> · {timeAgo(t.createdAt, now)}</span>
-                  </span>
-                  <button className="btn" onClick={() => onNavigate('friends-trades')}>Review</button>
-                </div>
-              ))}
-            </section>
-          )}
-
-          {matches.cards > 0 && (
-            <section className="fr-card fr-callout">
-              <div>
-                <b>{matches.cards} card{matches.cards === 1 ? '' : 's'}</b> on your looking-for list
-                {matches.cards === 1 ? ' is' : ' are'} available from teammates.
-              </div>
-              <button className="btn" onClick={() => onNavigate('friends')}>See trade matches</button>
+          {matches.ids.length > 0 && (
+            <section className="fr-card">
+              <h2>Cards you want that teammates can spare</h2>
+              <CardChips ids={matches.ids} cardById={cardById} onOpenModal={onOpenModal} />
             </section>
           )}
 
@@ -211,10 +191,6 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
                             : 'Hasn\'t synced yet'}
                         </span>
                         {m > 0 && <span className="fr-match">Has {m} card{m === 1 ? '' : 's'} you want</span>}
-                      </div>
-                      <div className="fr-person-actions">
-                        {f.savedAt && <button className="btn ghost" onClick={() => onNavigate('friends', f.id)}>Collection</button>}
-                        <button className="btn ghost" onClick={() => onCompose({ to: f.id })}>Trade</button>
                       </div>
                     </li>
                   );
