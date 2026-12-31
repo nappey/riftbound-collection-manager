@@ -19,12 +19,19 @@ import Stats from './pages/Stats';
 import TravelingMerchant from './pages/TravelingMerchant';
 import Settings from './pages/Settings';
 import Friends from './pages/Friends';
+import FriendsHome from './social/FriendsHome';
+import SharedDecks from './social/SharedDecks';
+import Trades from './social/Trades';
+import TradeComposer from './social/TradeComposer';
+import AuthGate from './social/AuthGate';
+import { cloudApi } from './sync/cloud';
 import SyncIndicator from './components/SyncIndicator';
 import ThemeBackdrop from './components/ThemeBackdrop';
 import SlidingTabs from './components/SlidingTabs';
 import { useIsMobile } from './hooks/useIsMobile';
 import { SyncProvider, useSync } from './sync/SyncContext';
 import { DiscordProvider, useDiscord } from './discord/DiscordContext';
+import { SocialProvider, useSocial } from './social/SocialContext';
 import { DEFAULT_GAME, getGame } from './games';
 import { GameContext } from './games/GameContext';
 import { storageKeys, DATA_CHANGED_EVENT } from './games/storage';
@@ -37,6 +44,7 @@ import { remapKeys, remapDecks, remapMerchant } from './utils/remapIds';
 import { loadCustomArt, saveCustomArt, deleteCustomArt, imageFileToDataUrl, applyCustomArt } from './utils/customArt';
 import { uniqueById } from './utils/dedupeCards';
 import logoUrl from './assets/logo.png';
+import { IS_SITE, loadSiteCards, loadSitePrices } from './web/siteData';
 import './App.css';
 import './pages.css';
 
@@ -48,6 +56,13 @@ const tcgcsvBaseFor = (category) => IS_ELECTRON
   : `/tcgcsv/tcgplayer/${category}`;
 // Riot's card gallery — Riftbound's main card source (promos come from riftcodex).
 const RIOT_BASE = IS_ELECTRON ? 'https://playriftbound.com' : '/riot';
+
+// Cards and prices: live sources in the desktop app and local dev; the daily
+// snapshot published next to the page on the website (see web/siteData.js).
+const loadCardsFor = (game, tcgcsvBase, onProgress) => (IS_SITE
+  ? loadSiteCards(onProgress)
+  : game.api.loadCards({ isElectron: IS_ELECTRON, tcgcsvBase, riotBase: RIOT_BASE }, onProgress));
+const loadPricesFor = (game, tcgcsvBase) => (IS_SITE ? loadSitePrices() : game.prices.load(tcgcsvBase));
 
 function applyFilters(cards, filters, collection) {
   const search = filters.search.toLowerCase().trim();
@@ -181,14 +196,21 @@ const NAV_ICONS = {
   collection: navIcon(<><rect x="7" y="3" width="12" height="16" rx="2" /><path d="M4 7v12a2 2 0 0 0 2 2h9" /></>),
   trade: navIcon(<><path d="M4 8h13l-3-3" /><path d="M20 16H7l3 3" /></>),
   decks: navIcon(<><rect x="4" y="6" width="11" height="15" rx="2" transform="rotate(-8 9.5 13.5)" /><rect x="9" y="3" width="11" height="15" rx="2" /></>),
+  friends: navIcon(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 4.6a3.2 3.2 0 0 1 0 6.8" /><path d="M18 14.2a6 6 0 0 1 3 5.8" /></>),
   export: navIcon(<><path d="M12 15V3" /><path d="m7 8 5-5 5 5" /><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></>),
 };
 
 // Top-level tabs group related pages; each page keeps its own id in `tab`.
 // Groups with several pages show a sub-tab switcher above the content.
+// On the website the Discord server's members get a Team section; the desktop
+// app keeps its sync-folder Friends page under Trade.
+const CLOUD = !!cloudApi;
 const NAV = [
   { id: 'collection', label: 'Collection', pages: [['collection', 'Cards'], ['entry', 'Set Entry'], ['stats', 'Stats'], ['shopping', 'Shopping List']] },
-  { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['friends', 'Friends'], ['merchant', 'Merchant']] },
+  CLOUD
+    ? { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['merchant', 'Merchant']] }
+    : { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['friends', 'Friends'], ['merchant', 'Merchant']] },
+  ...(CLOUD ? [{ id: 'friends', label: 'Team', pages: [['friends-home', 'Home'], ['friends', 'Collections'], ['friends-decks', 'Decks'], ['friends-trades', 'Trades']] }] : []),
   { id: 'decks', label: 'Decks', pages: [['decks', 'Decks']] },
   { id: 'export', label: 'Export', pages: [['export', 'Export']] },
 ];
@@ -250,12 +272,17 @@ const game = getGame(DEFAULT_GAME);
 export default function App() {
   return (
     <SyncProvider>
+      <SocialProvider>
       <DiscordProvider>
         <ThemeBackdrop />
         <GameContext.Provider value={game}>
-          <SyncedGameApp game={game} />
+          {/* Website: sign in with Discord (server members only) before the app. */}
+          <AuthGate>
+            <SyncedGameApp game={game} />
+          </AuthGate>
         </GameContext.Provider>
       </DiscordProvider>
+      </SocialProvider>
     </SyncProvider>
   );
 }
@@ -343,6 +370,14 @@ function GameApp({ game }) {
   // Signal to the deck builder to open a deck (and optionally load a build).
   const [openDeckReq, setOpenDeckReq] = useState(null);
   const consumeOpenDeck = useCallback(() => setOpenDeckReq(null), []);
+  // Friends: who to show on Collections, and the trade request being written.
+  const social = useSocial();
+  const [friendFocus, setFriendFocus] = useState(null);
+  const [compose, setCompose] = useState(null);
+  const goFriends = useCallback((page, friendId) => {
+    if (friendId) setFriendFocus(friendId);
+    setTab(page);
+  }, [setTab]);
 
   // Ctrl+K / ⌘K: jump to a page, deck, build or card.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -380,8 +415,7 @@ function GameApp({ game }) {
         setAllCards(stored);
         setLoading(false);
       });
-      game.api.loadCards({ isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE },
-        (done, total) => setProgress({ done, total }))
+      loadCardsFor(game, TCGCSV_BASE, (done, total) => setProgress({ done, total }))
         .then((cards) => {
           fresh = true;
           setCached(game.id, { cards });
@@ -397,7 +431,7 @@ function GameApp({ game }) {
         });
     }
     if (!have?.prices) {
-      game.prices.load(TCGCSV_BASE)
+      loadPricesFor(game, TCGCSV_BASE)
         .then((raw) => { const map = completePrices(raw); setCached(game.id, { prices: map }); setPrices(map); setPricesLoading(false); })
         .catch(() => setPricesLoading(false));
     }
@@ -408,15 +442,13 @@ function GameApp({ game }) {
   // the app usable. `clearCache` first drops every game's saved card list.
   const reloadCards = useCallback(async ({ clearCache = false, onProgress } = {}) => {
     if (clearCache) await clearAllCached();
-    const cards = await game.api.loadCards(
-      { isElectron: IS_ELECTRON, tcgcsvBase: TCGCSV_BASE, riotBase: RIOT_BASE },
-      onProgress);
+    const cards = await loadCardsFor(game, TCGCSV_BASE, onProgress);
     setCached(game.id, { cards });
     storeCards(game.id, cards);
     if (game.id === 'riftbound') setRiftboundCards(cards);
     setAllCards(cards);
     setPricesLoading(true);
-    game.prices.load(TCGCSV_BASE)
+    loadPricesFor(game, TCGCSV_BASE)
       .then((raw) => { const map = completePrices(raw); setCached(game.id, { prices: map }); setPrices(map); })
       .catch(() => { /* keep the old prices */ })
       .finally(() => setPricesLoading(false));
@@ -511,6 +543,19 @@ function GameApp({ game }) {
       if (val <= 0) { delete next[cardId]; } else { next[cardId] = val; }
       return next;
     });
+  }
+
+  // A teammate's shared deck → a new deck of your own, opened in the builder.
+  function copyFriendDeck({ deck, owner }) {
+    const id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const { shared: _s, sharedAt: _sa, ...rest } = deck; // eslint-disable-line no-unused-vars
+    const copy = {
+      ...rest, id, name: `${deck.name || 'Untitled deck'} (from ${owner.name})`, updatedAt: Date.now(),
+      log: [{ ts: Date.now(), cat: 'import', text: `Copied from ${owner.name}'s shared deck` }],
+    };
+    setDecks((prev) => [copy, ...prev]);
+    setOpenDeckReq({ deckId: id });
+    setTab('decks');
   }
 
   function toggleLF(cardId) {
@@ -800,7 +845,8 @@ function GameApp({ game }) {
             id: g.id,
             label: g.label,
             icon: NAV_ICONS[g.id],
-            badge: g.id === 'collection' && tab === 'collection' ? totalVisible : null,
+            badge: g.id === 'collection' && tab === 'collection' ? totalVisible
+              : g.id === 'friends' && social?.attention > 0 ? social.attention : null,
           }))}
         />
         {!isMobile && statsRow}
@@ -824,6 +870,7 @@ function GameApp({ game }) {
                   id,
                   label,
                   badge: id === 'friends' && friends.length > 0 ? friends.length
+                    : id === 'friends-trades' && social?.incomingTrades.length > 0 ? social.incomingTrades.length
                     : id === 'shopping' && priceAlerts.hits.length > 0 ? priceAlerts.hits.length : null,
                 }))}
               />
@@ -854,6 +901,8 @@ function GameApp({ game }) {
                 openDeck={openDeckReq}
                 onOpenDeckConsumed={consumeOpenDeck}
                 cardModalProps={deckCardProps}
+                friends={friends}
+                canShare={!!social?.enabled}
               />
             ) : tab === 'shopping' ? (
               <Shopping
@@ -917,7 +966,37 @@ function GameApp({ game }) {
                 prices={prices}
                 pricesLoading={pricesLoading}
                 onOpenModal={setModalCard}
-                onOpenSettings={() => setTab('settings')}
+                onOpenSettings={() => setTab(CLOUD ? 'friends-home' : 'settings')}
+                focusId={friendFocus}
+                onPropose={social?.enabled ? setCompose : null}
+              />
+            ) : tab === 'friends-home' ? (
+              <FriendsHome
+                allCards={allCards}
+                lookingFor={lookingFor}
+                onOpenModal={setModalCard}
+                onNavigate={goFriends}
+                onCompose={setCompose}
+              />
+            ) : tab === 'friends-decks' ? (
+              <SharedDecks
+                allCards={allCards}
+                collection={collection}
+                foilCollection={foilCollection}
+                onOpenModal={setModalCard}
+                onCompose={setCompose}
+                onCopyDeck={copyFriendDeck}
+              />
+            ) : tab === 'friends-trades' ? (
+              <Trades
+                allCards={allCards}
+                collection={collection}
+                foilCollection={foilCollection}
+                prices={prices}
+                onAdjust={adjust}
+                onAdjustFoil={adjustFoil}
+                onOpenModal={setModalCard}
+                onCompose={setCompose}
               />
             ) : tab === 'settings' ? (
               <Settings
@@ -1129,6 +1208,20 @@ function GameApp({ game }) {
           cards={allCards}
           onCard={setModalCard}
           onClose={() => setPaletteOpen(false)}
+        />
+      )}
+
+      {compose && social?.members.length > 0 && (
+        <TradeComposer
+          friends={social.members}
+          friendData={friends}
+          allCards={allCards}
+          gameId={game.id}
+          collection={collection}
+          foilCollection={foilCollection}
+          initial={compose}
+          onClose={() => setCompose(null)}
+          onSent={() => { social.refresh(); setTab('friends-trades'); }}
         />
       )}
 

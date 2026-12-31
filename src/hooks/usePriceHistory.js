@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { validHistory } from '../utils/priceHistory';
+import { IS_SITE, SITE_HISTORY_URL } from '../web/siteData';
 
 // Dev and tests can point at another copy of the file.
 const OVERRIDE = import.meta.env.VITE_PRICE_HISTORY_URL;
@@ -20,7 +21,8 @@ function load(url) {
 
 /** The game's price history file, or null while loading / if there isn't one. */
 export function usePriceHistory(game) {
-  const url = game.prices?.historyUrl ? OVERRIDE ?? game.prices.historyUrl : null;
+  // The website reads the copy published next to it.
+  const url = game.prices?.historyUrl ? OVERRIDE ?? (IS_SITE ? SITE_HISTORY_URL : game.prices.historyUrl) : null;
   const [state, setState] = useState({ url: null, history: null });
   useEffect(() => {
     if (!url) return undefined;

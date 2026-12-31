@@ -929,3 +929,7 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
   .db-wrap.selecting .db-toast { bottom: calc(var(--mbar-h, 0px) + var(--dbnav-h, 0px) + 160px); }
   .db-bottomnav:has(.om-menu) { z-index: 131; } /* above the "Added … / Undo" message */
 }
+
+/* Deck builder: share toggle + friends who own short cards */
+.db-share.on { color: var(--ok); border-color: currentColor; }
+.db-friend-owners { font-size: 11px; color: var(--text-3); }

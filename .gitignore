@@ -39,6 +39,7 @@ app-stderr.txt
 
 # GitHub Pages deck builder build output
 dist-web/
+dist-site/
 
 # Assembled GitHub Pages site (CI)
 _site/

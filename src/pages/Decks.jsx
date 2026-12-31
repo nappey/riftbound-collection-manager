@@ -8,6 +8,8 @@ export default function Decks({
   allCards, collection, foilCollection, prices, pricesLoading,
   decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed,
   sharedDeck, onSharedDeckConsumed, cardModalProps,
+  // Signed-in website: friends' collections for the Missing list, and the Share toggle.
+  friends, canShare = false,
   // false on the GitHub Pages build: no collection, so no Deck Check tab and
   // no ownership markers in the builder.
   ownership = true,
@@ -37,6 +39,8 @@ export default function Decks({
           decks={decks}
           setDecks={setDecks}
           onOpenModal={onOpenModal}
+          friends={friends}
+          canShare={canShare}
           newDeckLegend={newDeckLegend}
           onNewDeckConsumed={onNewDeckConsumed}
           openDeck={openDeck}

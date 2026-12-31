@@ -13,6 +13,9 @@
     "dev:web": "vite --config vite.web.config.js",
     "build:web": "vite build --config vite.web.config.js",
     "data:web": "node scripts/build-web-data.mjs dist-web/data",
+    "dev:site": "vite --config vite.site.config.js",
+    "build:site": "vite build --config vite.site.config.js",
+    "data:site": "node scripts/build-web-data.mjs dist-site/data",
     "electron:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && node scripts/electron-dev.cjs\"",
     "electron:build": "vite build && electron-builder",
     "release": "vite build && electron-builder --publish always",
@@ -73,6 +76,7 @@
   },
   "dependencies": {
     "@piltoverarchive/riftbound-deck-codes": "^1.6.0",
+    "@supabase/supabase-js": "^2.121.0",
     "electron-updater": "^6.6.2",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"

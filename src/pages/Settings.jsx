@@ -3,6 +3,7 @@ import { useSync } from '../sync/SyncContext';
 import { useGame } from '../games/GameContext';
 import { useDiscord } from '../discord/DiscordContext';
 import CheckForUpdatesButton from '../components/CheckForUpdatesButton';
+import CloudSync from '../components/CloudSync';
 import ExportButton from '../components/ExportButton';
 import ImportButton from '../components/ImportButton';
 import DisplayOptions from '../components/DisplayOptions';
@@ -29,8 +30,9 @@ function SyncSection() {
     return () => clearInterval(id);
   }, []);
 
+  if (sync.cloud) return <CloudSync />;
   if (!sync.available) {
-    return <p className="settings-note">Syncing between devices is available in the desktop app.</p>;
+    return <p className="settings-note">Your data is saved in this browser. To move it to another device, use Back up and Restore above.</p>;
   }
 
   const { config, status, error, lastSyncAt, backupAvailable, pendingChoice, displayName, friends } = sync;
@@ -443,7 +445,8 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
         </div>
       </section>
 
-      <section className="settings-card">
+      {/* The website updates itself on reload; only the desktop app has releases. */}
+      {window.__electron__ && <section className="settings-card">
         <h2>Updates</h2>
         <div className="settings-row">
           <span className="settings-label">Version</span>
@@ -452,7 +455,7 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
         <div className="settings-actions">
           <CheckForUpdatesButton />
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

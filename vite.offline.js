@@ -4,9 +4,9 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-const PUBLIC = ['favicon.png', 'icon-192.png', 'deckbuilder.webmanifest'];
-
-export default function offline() {
+// manifest: the page's install manifest (the deck builder's by default).
+export default function offline({ manifest = 'deckbuilder.webmanifest' } = {}) {
+  const PUBLIC = ['favicon.png', 'icon-192.png', manifest];
   return {
     name: 'deckbuilder-offline',
     apply: 'build',

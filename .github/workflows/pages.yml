@@ -1,9 +1,12 @@
-name: Deck builder (GitHub Pages)
+name: Websites (GitHub Pages + Cloudflare Pages)
 
-# Publishes the GitHub Pages site: the static pages in docs/ (home, guide,
-# Set Entry, Thumbnail Maker) as-is, plus the deck builder at /deckbuilder/ with a
-# fresh snapshot of the Riftbound card list + prices. The snapshot is built
-# here because the browser can't fetch Riot's gallery or tcgcsv directly.
+# Publishes two sites from one fresh snapshot of the Riftbound card list +
+# prices (built here because the browser can't fetch Riot's gallery or tcgcsv
+# directly):
+#   GitHub Pages      the static pages in docs/ plus the deck builder at /deckbuilder/
+#   Cloudflare Pages  the full app (sign in with Discord), from dist-site/
+# Also pings the Supabase database daily so the free plan doesn't pause it
+# after 7 quiet days.
 # Runs on every push to master, daily (so new cards and prices show up), and
 # on demand from the Actions tab.
 on:
@@ -50,6 +53,18 @@ jobs:
       - name: Snapshot card data and prices
         run: npm run data:web
 
+      # The full app gets the same snapshot (and so the same price history).
+      - name: Build the full app
+        run: |
+          npm run build:site
+          cp -r dist-web/data dist-site/data
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-app
+          path: dist-site
+          retention-days: 3
+
       - name: Assemble the site
         run: |
           mkdir -p _site
@@ -69,3 +84,40 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Cloudflare Pages (free plan). Needs two repository secrets:
+  # CLOUDFLARE_API_TOKEN (Account → Cloudflare Pages → Edit) and
+  # CLOUDFLARE_ACCOUNT_ID. Skipped until they're set.
+  cloudflare:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PROJECT: riftbound-card-manager
+    steps:
+      - uses: actions/download-artifact@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        with:
+          name: full-app
+          path: dist-site
+
+      - name: Create the Pages project (first run only)
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 pages project create "$PROJECT" --production-branch=master || true
+
+      - name: Deploy
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx --yes wrangler@4 pages deploy dist-site --project-name="$PROJECT" --branch=master --commit-dirty=true
+
+  # The free Supabase plan pauses a project after 7 days without activity.
+  # One tiny request a day (keep_alive() in supabase/schema.sql) prevents that.
+  keep-alive:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Ping the database
+        run: |
+          curl -fsS -X POST "https://wubjlzegddcghzudqulp.supabase.co/rest/v1/rpc/keep_alive" \
+            -H "apikey: sb_publishable_Ptco7XVAUzP_YIN5v4yfvQ_Oa_kuvSL" \
+            -H "Content-Type: application/json" -d '{}'

@@ -103,3 +103,19 @@ export function restoreBackup() {
   localStorage.removeItem(SYNC_BACKUP_KEY);
   return true;
 }
+
+// Has this browser saved anything worth keeping? (Any owned card, foil, deck
+// or trade-list entry in any game.) Decides whether a first sign-in asks
+// before replacing local data.
+export function hasLocalData() {
+  for (const gameId of GAME_IDS) {
+    const k = storageKeys(gameId);
+    for (const key of [k.collection, k.foil, k.lf, k.uft, k.decks]) {
+      try {
+        const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+        if (Array.isArray(v) ? v.length : v && typeof v === 'object' && Object.keys(v).length) return true;
+      } catch { /* corrupt value — ignore */ }
+    }
+  }
+  return false;
+}

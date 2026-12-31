@@ -5,6 +5,7 @@ import { timeAgo } from '../sync/timeAgo';
 import { cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
 import { formatPlaysetFor } from '../utils/playset';
 import { remapKeys } from '../utils/remapIds';
+import TeamGate from '../social/TeamGate';
 
 // Friends: collections of the other people whose sync files share your sync
 // folder (read-only). Shows trade matches both ways, then lets you browse
@@ -92,7 +93,7 @@ const MODES = [
 ];
 
 export default function Friends({
-  allCards, collection, foilCollection, lookingFor, upForTrade, prices, pricesLoading, onOpenModal, onOpenSettings,
+  allCards, collection, foilCollection, lookingFor, upForTrade, prices, pricesLoading, onOpenModal, onOpenSettings, focusId = null, onPropose = null,
 }) {
   const game = useGame();
   const sync = useSync();
@@ -106,7 +107,7 @@ export default function Friends({
     return () => clearInterval(id);
   }, []);
 
-  const friend = friends.find((f) => f.id === selectedId) ?? friends[0] ?? null;
+  const friend = friends.find((f) => f.id === (selectedId ?? focusId)) ?? friends[0] ?? null;
   const data = friend?.games?.[game.id] ?? EMPTY;
   // A friend on an older version may still have cards saved under the game's
   // legacy ids; re-key their data the same way App re-keys ours.
@@ -145,19 +146,33 @@ export default function Friends({
     return { theyGive, youGive, owned, browse };
   }, [friend, sorted, theirs, theirFoil, theirLF, theirUFT, collection, foilCollection, lookingFor, upForTrade, mode, search]);
 
+  // Website: signed in and in the Discord server, or a sign-in screen.
+  if (sync?.cloud && !sync.member) return <TeamGate title="Team collections" />;
+
   if (!sync?.available || !sync.config?.path || friends.length === 0) {
     return (
       <div className="trade-wrap">
         <div className="trade-intro">
-          <h1>Friends</h1>
+          <h1>{sync?.cloud ? 'Team collections' : 'Friends'}</h1>
           <p>
-            See what your friends own and find trades. Everyone keeps their sync file in one shared folder
-            (for example a shared Google Drive folder), and their collections show up here.
+            {sync?.cloud
+              ? 'See what everyone on the team owns and find trades. Each member shows up here once they sign in and sync.'
+              : 'See what your friends own and find trades. Everyone keeps their sync file in one shared folder (for example a shared Google Drive folder), and their collections show up here.'}
           </p>
         </div>
         <div className="settings-card friends-empty">
           {!sync?.available ? (
             <p className="settings-note">Friends needs the desktop app.</p>
+          ) : sync.cloud ? (
+            <>
+              <p className="settings-note">
+                No one else from the server has synced yet. Share the site's link in Discord; each member's
+                collection appears here once they sign in.
+              </p>
+              <div className="settings-actions">
+                <button className="btn" onClick={() => sync.refreshFriends()}>Check again</button>
+              </div>
+            </>
           ) : !sync.config?.path ? (
             <>
               <p className="settings-note">Turn on sync first and put your sync file in a folder you share with friends.</p>
@@ -187,9 +202,18 @@ export default function Friends({
     <div className="trade-wrap">
       <div className="friends-head">
         <div className="trade-intro">
-          <h1>Friends</h1>
+          <h1>{sync?.cloud ? 'Team collections' : 'Friends'}</h1>
           <p>{name} owns {owned} {game.label} card{owned === 1 ? '' : 's'} · updated {timeAgo(friend.savedAt, now)}</p>
         </div>
+        {onPropose && (
+          <button className="btn primary" onClick={() => onPropose({
+            to: friend.id,
+            wants: Object.fromEntries(theyGive.map((c) => [c.id, 1])),
+            offers: Object.fromEntries(youGive.map((c) => [c.id, 1])),
+          })}>
+            {theyGive.length || youGive.length ? 'Propose this trade' : 'New trade'}
+          </button>
+        )}
         {friends.length > 1 && (
           <div className="seg friends-picker">
             {friends.map((f) => (

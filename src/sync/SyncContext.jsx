@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildSnapshot, applySnapshot, parseSnapshot, getDeviceId, readMeta, writeMeta,
-  saveBackup, hasBackup, restoreBackup, getDisplayName, setDisplayName as storeDisplayName, parseFriend,
+  saveBackup, hasBackup, restoreBackup, getDisplayName, setDisplayName as storeDisplayName, parseFriend, hasLocalData,
 } from './snapshot';
+import { cloudApi } from './cloud';
 
 // Device sync: every game's data is mirrored to one JSON file the user picks
 // (normally in a Google Drive / iCloud / Dropbox folder). Edits are saved to
@@ -12,6 +13,10 @@ import {
 //
 // Friends: other people's sync files in the same (shared) folder are read
 // read-only and exposed as `friends`, refreshed on focus and every minute.
+//
+// On the website the same logic runs against Supabase (cloud.js) instead of a
+// file: signing in with Discord takes the place of choosing a sync file, and
+// accepted friends take the place of the shared folder.
 
 const SyncContext = createContext(null);
 
@@ -24,7 +29,7 @@ const SAVE_DELAY = 1500;
 const FRIENDS_REFRESH = 60 * 1000;
 
 export function SyncProvider({ children }) {
-  const api = typeof window !== 'undefined' ? window.__electron__?.sync ?? null : null;
+  const api = typeof window !== 'undefined' ? window.__electron__?.sync ?? cloudApi ?? null : null;
   const [deviceId] = useState(getDeviceId);
   const [config, setConfigState] = useState(null);           // { path, csvCopy }
   const [status, setStatus] = useState('idle');              // idle | saving | saved | loaded | error
@@ -50,6 +55,7 @@ export function SyncProvider({ children }) {
   const timer = useRef(null);
   const dirtyAt = useRef(0);       // time of the oldest unsaved local edit
   const busy = useRef(false);
+  const choosing = useRef(false);  // a "which data to keep?" question is open: don't save over either side
   const csvWriter = useRef(null);  // set by the open game: writes its CSV copy
 
   const setConfig = useCallback((cfg) => {
@@ -66,7 +72,7 @@ export function SyncProvider({ children }) {
   const save = useCallback(async () => {
     clearTimeout(timer.current);
     timer.current = null;
-    if (!api || !configRef.current?.path) return;
+    if (!api || !configRef.current?.path || choosing.current) return;
     setStatus('saving');
     try {
       const snap = buildSnapshot(deviceId);
@@ -107,7 +113,7 @@ export function SyncProvider({ children }) {
 
   // Compare the file with local data and move whichever is newer.
   const reconcile = useCallback(async () => {
-    if (!api || !configRef.current?.path || busy.current) return;
+    if (!api || !configRef.current?.path || busy.current || choosing.current) return;
     busy.current = true;
     try {
       const file = await api.read();
@@ -152,10 +158,24 @@ export function SyncProvider({ children }) {
     api.getConfig().then(async (cfg) => {
       if (!alive) return;
       setConfig(cfg);
-      if (cfg?.path) { refreshFriends(); await reconcile(); }
+      if (cfg?.path && cfg.firstLink) {
+        // First sign-in on this browser: a new account takes this browser's
+        // data; an account with data replaces an empty browser; if both have
+        // data, the person chooses (Settings shows the question).
+        const file = await api.read();
+        const snap = file ? parseSnapshot(file.text) : null;
+        if (snap && hasLocalData()) {
+          choosing.current = true;
+          setPendingChoice(snap);
+        } else {
+          if (snap) load(snap); else await save();
+          api.markLinked(cfg.user.id);
+        }
+        refreshFriends();
+      } else if (cfg?.path) { refreshFriends(); await reconcile(); }
     }).catch(fail).finally(() => { if (alive) setStartupDone(true); });
     return () => { alive = false; };
-  }, [api, setConfig, reconcile, refreshFriends, fail]);
+  }, [api, setConfig, reconcile, refreshFriends, fail, load, save]);
 
   // Another device (or the cloud client) changed the file, or the user came
   // back to the window: check for newer data.
@@ -196,6 +216,7 @@ export function SyncProvider({ children }) {
           setConfig({ path: null, csvCopy: cfg.csvCopy });
           throw new Error("That file isn't a Card Manager sync file.");
         }
+        choosing.current = true;
         setPendingChoice(snap);
         refreshFriends();
         return;
@@ -210,16 +231,19 @@ export function SyncProvider({ children }) {
   const resolveChoice = useCallback(async (useFile) => {
     const snap = pendingChoice;
     setPendingChoice(null);
+    choosing.current = false;
     if (!snap) return;
     if (useFile) load(snap);
     else await save();
-  }, [pendingChoice, load, save]);
+    if (configRef.current?.user) api.markLinked?.(configRef.current.user.id);
+  }, [api, pendingChoice, load, save]);
 
   const disable = useCallback(async () => {
     if (!api) return;
     clearTimeout(timer.current);
     timer.current = null;
     setPendingChoice(null);
+    choosing.current = false;
     setConfig(await api.disable());
     setFriends([]);
     setStatus('idle');
@@ -265,6 +289,10 @@ export function SyncProvider({ children }) {
 
   const value = useMemo(() => ({
     available: !!api,
+    cloud: !!api?.cloud,
+    user: config?.user ?? null,
+    // Website: signed in AND in the Discord server (only members sync and see the team).
+    member: !!config?.member,
     config, status, error, lastSyncAt, dataVersion, backupAvailable, pendingChoice, displayName, friends,
     startupDone, dataReplaced,
     scheduleSave, syncNow: reconcile, chooseFile, resolveChoice, disable, setCsvCopy, undoLastLoad, setCsvWriter,

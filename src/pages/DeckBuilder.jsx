@@ -280,6 +280,8 @@ const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, 
   );
 });
 
+const NO_FRIENDS = [];
+
 // Ensure a deck has all v2 fields, migrating an old { cards } deck if needed.
 function normalizeDeck(deck, cardById) {
   const d = {
@@ -311,8 +313,18 @@ export default function DeckBuilder({
   // false on the GitHub Pages build, which has no collection: hides the
   // "need" markers, "To complete" and the Missing list.
   ownership = true,
+  // Signed-in website only: friends' shared collections, and whether decks can be shared.
+  friends = NO_FRIENDS, canShare = false,
 }) {
   const game = useGame();
+  // Friends who own a card, most copies first → [{ name, n }].
+  const friendsWith = (card) => friends
+    .map((f) => {
+      const g = f.games?.[game.id] ?? {};
+      return { name: f.name, n: ownedTotal(card, g.collection ?? {}, g.foil ?? {}) };
+    })
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n);
   const R = game.deck;
   const multi = R.identity.kind === 'multi';
   const deckCap = R.copyCap;
@@ -2760,7 +2772,7 @@ export default function DeckBuilder({
                         Need {need.cards} · {fmt$(need.cost)}{need.unpriced ? '+' : ''}
                       </span>
                     )}
-                    <span className="db-gallery-date">Edited {fmtLogTime(d.updatedAt ?? Date.now())}</span>
+                    <span className="db-gallery-date">Edited {fmtLogTime(d.updatedAt ?? Date.now())}{canShare && d.shared ? ' · Shared with friends' : ''}</span>
                   </span>
                 </button>
               );
@@ -2881,6 +2893,16 @@ export default function DeckBuilder({
               )}
               {R.playtest && (
                 <button className="btn ghost" onClick={() => setPlaytest({ list: active, name: active.name })} title="Draw sample hands and see the odds">Playtest</button>
+              )}
+              {canShare && (
+                <button
+                  className={`btn ghost db-share${active.shared ? ' on' : ''}`}
+                  aria-pressed={!!active.shared}
+                  onClick={() => mutate(active.id, d => ({ ...d, shared: !d.shared, sharedAt: d.shared ? d.sharedAt : Date.now() }))}
+                  title={active.shared ? 'Your friends can see and copy this deck. Click to stop sharing.' : 'Let your friends see and copy this deck'}
+                >
+                  {active.shared ? '✓ Shared' : 'Share'}
+                </button>
               )}
               <button className="btn" onClick={() => setTracker(true)} title="Score, turns and a clock for a live game">Match</button>
               <OverflowMenu
@@ -3259,10 +3281,25 @@ export default function DeckBuilder({
                 {ownership && analysis.missing.length > 0 && (
                   <div className="deck-stat-card">
                     <h3>Missing</h3>
+                    {friends.length > 0 && (() => {
+                      const covered = analysis.missing.filter(({ card }) => friendsWith(card).length).length;
+                      return covered > 0 && (
+                        <p className="db-friend-owners" style={{ margin: '0 0 6px' }}>
+                          {canShare ? 'Teammates' : 'Friends'} own {covered} of these {analysis.missing.length} cards
+                        </p>
+                      );
+                    })()}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       {analysis.missing.map(({ card, short, price }) => (
                         <div key={card.id} className="deck-needed-row">
-                          <span style={{ color: 'var(--text-1)' }}>{short}× {card.name}</span>
+                          <span style={{ color: 'var(--text-1)', display: 'flex', flexDirection: 'column' }}>
+                            {short}× {card.name}
+                            {friends.length > 0 && friendsWith(card).length > 0 && (
+                              <span className="db-friend-owners">
+                                {friendsWith(card).slice(0, 3).map((x) => `${x.name} (${x.n})`).join(', ')}
+                              </span>
+                            )}
+                          </span>
                           <span style={{ color: 'var(--warn)', fontVariantNumeric: 'tabular-nums' }}>{price != null ? fmt$(price * short) : '—'}</span>
                         </div>
                       ))}
