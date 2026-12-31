@@ -37,6 +37,23 @@ export default function AuthGate({ children }) {
   const name = sync.user?.name || 'your Discord account';
   const cfg = sync.config ?? {};
 
+  if (sync.member && sync.pendingChoice?.empty) {
+    return (
+      <AuthShell>
+        <h1>Welcome</h1>
+        <p>
+          Your account is new, but this browser already has a collection saved in it. If it's yours, add it to your
+          account. If someone else used this browser, start empty.
+        </p>
+        <div className="auth-actions auth-actions--stack">
+          <button className="btn primary" onClick={() => sync.resolveChoice(false)}>Add it to my account</button>
+          <button className="btn" onClick={() => sync.resolveChoice(true)}>Start empty</button>
+        </div>
+        <p className="auth-note">Starting empty keeps a copy you can put back with Undo in Settings.</p>
+      </AuthShell>
+    );
+  }
+
   if (sync.member && sync.pendingChoice) {
     return (
       <AuthShell>

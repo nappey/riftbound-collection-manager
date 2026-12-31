@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildSnapshot, applySnapshot, parseSnapshot, getDeviceId, readMeta, writeMeta,
-  saveBackup, hasBackup, restoreBackup, getDisplayName, setDisplayName as storeDisplayName, parseFriend, hasLocalData,
+  saveBackup, hasBackup, restoreBackup, getDisplayName, setDisplayName as storeDisplayName, parseFriend, hasLocalData, clearLocalData,
 } from './snapshot';
 import { cloudApi } from './cloud';
 
@@ -83,8 +83,10 @@ export function SyncProvider({ children }) {
       setStatus('saved');
       setLastSyncAt(snap.savedAt);
       setError(null);
+      return true;
     } catch (err) {
       fail(err);
+      return false;
     }
   }, [api, deviceId, fail]);
 
@@ -167,6 +169,11 @@ export function SyncProvider({ children }) {
         if (snap && hasLocalData()) {
           choosing.current = true;
           setPendingChoice(snap);
+        } else if (!snap && api.cloud && hasLocalData()) {
+          // An empty account, but this browser has data (maybe someone else's,
+          // on a shared computer): ask before putting it in the account.
+          choosing.current = true;
+          setPendingChoice({ empty: true });
         } else {
           if (snap) load(snap); else await save();
           api.markLinked(cfg.user.id);
@@ -233,13 +240,26 @@ export function SyncProvider({ children }) {
     setPendingChoice(null);
     choosing.current = false;
     if (!snap) return;
+    if (snap.empty) {
+      // Empty account: "use the account's data" means start with nothing here.
+      if (useFile) { saveBackup(deviceId); clearLocalData({ keepBackup: true }); }
+      const ok = await save();
+      if (ok && configRef.current?.user) api.markLinked?.(configRef.current.user.id);
+      if (useFile) window.location.reload();
+      return;
+    }
     if (useFile) load(snap);
     else await save();
     if (configRef.current?.user) api.markLinked?.(configRef.current.user.id);
-  }, [api, pendingChoice, load, save]);
+  }, [api, deviceId, pendingChoice, load, save]);
 
   const disable = useCallback(async () => {
     if (!api) return;
+    // Website, signed in and syncing: save to the account first, then clear
+    // this browser so the next person to sign in here doesn't get this data.
+    // If the save fails, stay signed in rather than lose anything.
+    const clearAfter = !!api.cloud && !!configRef.current?.path && !choosing.current;
+    if (clearAfter && !(await save())) return;
     clearTimeout(timer.current);
     timer.current = null;
     setPendingChoice(null);
@@ -248,7 +268,8 @@ export function SyncProvider({ children }) {
     setFriends([]);
     setStatus('idle');
     setError(null);
-  }, [api, setConfig]);
+    if (clearAfter) { clearLocalData(); window.location.reload(); }
+  }, [api, setConfig, save]);
 
   const setCsvCopy = useCallback(async (on) => {
     if (!api) return;

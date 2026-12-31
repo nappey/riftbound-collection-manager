@@ -107,6 +107,15 @@ export function restoreBackup() {
 // Has this browser saved anything worth keeping? (Any owned card, foil, deck
 // or trade-list entry in any game.) Decides whether a first sign-in asks
 // before replacing local data.
+// Website sign-out: remove this person's data from the browser (it's in their
+// account), so the next person to sign in here doesn't start with it.
+const PER_PERSON_KEYS = ['card-manager-friend-activity', 'card-manager-applied-trades'];
+export function clearLocalData({ keepBackup = false } = {}) {
+  for (const gameId of GAME_IDS) for (const key of Object.values(storageKeys(gameId))) localStorage.removeItem(key);
+  for (const key of [SYNC_META_KEY, DISPLAY_NAME_KEY, ...PER_PERSON_KEYS]) localStorage.removeItem(key);
+  if (!keepBackup) localStorage.removeItem(SYNC_BACKUP_KEY);
+}
+
 export function hasLocalData() {
   for (const gameId of GAME_IDS) {
     const k = storageKeys(gameId);

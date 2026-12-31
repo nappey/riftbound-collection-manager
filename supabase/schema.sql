@@ -72,6 +72,21 @@ create table if not exists public.trade_requests (
   check (jsonb_typeof(wants) = 'object' and jsonb_typeof(offers) = 'object'),
   constraint trade_size check (pg_column_size(wants) + pg_column_size(offers) < 20000)
 );
+-- A trade's cards: { cardId: quantity } with whole quantities 1–99, at most 200 cards.
+create or replace function public.valid_card_counts(j jsonb)
+returns boolean language sql immutable set search_path = '' as $$
+  select jsonb_typeof(j) = 'object'
+     and (select count(*) from jsonb_object_keys(j)) <= 200
+     and not exists (
+       select 1 from jsonb_each(j) e
+       where char_length(e.key) not between 1 and 64
+          or jsonb_typeof(e.value) <> 'number'
+          or (e.value)::numeric not between 1 and 99
+          or (e.value)::numeric <> trunc((e.value)::numeric));
+$$;
+alter table public.trade_requests drop constraint if exists trade_cards;
+alter table public.trade_requests add constraint trade_cards
+  check (public.valid_card_counts(wants) and public.valid_card_counts(offers));
 create index if not exists trade_requests_to on public.trade_requests (to_user, status);
 create index if not exists trade_requests_from on public.trade_requests (from_user, status);
 
@@ -172,6 +187,7 @@ declare
   t public.trade_requests;
 begin
   if me is null then raise exception 'Not signed in'; end if;
+  if not public.is_member() then return 'not_allowed'; end if;
   select * into t from public.trade_requests where id = trade and me in (from_user, to_user);
   if not found then return 'not_found'; end if;
   if (new_status in ('accepted', 'declined') and t.status = 'pending' and me = t.to_user)
@@ -192,6 +208,8 @@ revoke all on function public.is_member() from public, anon;
 revoke all on function public.team_member(uuid) from public, anon;
 revoke all on function public.verify_membership(text) from public, anon;
 revoke all on function public.set_trade_status(uuid, text) from public, anon;
+revoke all on function public.valid_card_counts(jsonb) from public, anon;
+grant execute on function public.valid_card_counts(jsonb) to authenticated;
 grant execute on function public.is_member() to authenticated;
 grant execute on function public.team_member(uuid) to authenticated;
 grant execute on function public.verify_membership(text) to authenticated;
@@ -244,17 +262,17 @@ drop policy if exists "shared delete own" on public.shared_data;
 create policy "shared delete own" on public.shared_data for delete to authenticated
   using (user_id = (select auth.uid()));
 
--- Trades: only the two people in one see it; sent only between members; its
+-- Trades: only the two people in one see it, while they're members; sent only between members; its
 -- cards can't be edited afterwards, only its status (set_trade_status).
 drop policy if exists "trades read" on public.trade_requests;
 create policy "trades read" on public.trade_requests for select to authenticated
-  using ((select auth.uid()) in (from_user, to_user));
+  using ((select auth.uid()) in (from_user, to_user) and public.is_member());
 drop policy if exists "trades send" on public.trade_requests;
 create policy "trades send" on public.trade_requests for insert to authenticated
   with check (from_user = (select auth.uid()) and status = 'pending' and public.team_member(to_user));
 drop policy if exists "trades clear" on public.trade_requests;
 create policy "trades clear" on public.trade_requests for delete to authenticated
-  using ((select auth.uid()) in (from_user, to_user) and status <> 'pending');
+  using ((select auth.uid()) in (from_user, to_user) and status <> 'pending' and public.is_member());
 
 -- ── Table access for signed-in users ───────────────────────────
 -- Newer Supabase projects don't grant new tables to the API roles, so grant

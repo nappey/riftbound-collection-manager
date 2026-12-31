@@ -77,6 +77,58 @@ export function sharedCopy(snap) {
   return { app: snap.app, format: snap.format, savedAt: snap.savedAt, deviceId: snap.deviceId, owner: { name: snap.owner?.name ?? '' }, games };
 }
 
+// ── Cleaning other people's data ───────────────────────────────
+// Teammates' shared copies and trade requests are written by other browsers,
+// so only the expected shapes are kept: maps of card id → small whole number
+// (or → true for the trade lists), decks with known fields, bounded text.
+
+const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const okKey = (k) => typeof k === 'string' && k.length > 0 && k.length <= 64;
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const num = (v) => (Number.isFinite(v) ? v : 0);
+const idOrNull = (v) => (okKey(v) ? v : null);
+function cleanCounts(m, max) {
+  if (!isMap(m)) return {};
+  return Object.fromEntries(Object.entries(m).filter(([k, v]) => okKey(k) && Number.isInteger(v) && v > 0 && v <= max));
+}
+function cleanFlags(m) {
+  if (!isMap(m)) return {};
+  return Object.fromEntries(Object.entries(m).filter(([k, v]) => okKey(k) && v === true));
+}
+function cleanStrings(m) {
+  if (!isMap(m)) return {};
+  return Object.fromEntries(Object.entries(m).filter(([k, v]) => okKey(k) && okKey(v)));
+}
+function cleanDeck(d) {
+  if (!isMap(d) || !okKey(d.id)) return null;
+  return {
+    id: d.id, name: text(d.name, 120), updatedAt: num(d.updatedAt), sharedAt: num(d.sharedAt),
+    legendId: idOrNull(d.legendId), legendIds: Array.isArray(d.legendIds) ? d.legendIds.filter(okKey).slice(0, 4) : [],
+    championId: idOrNull(d.championId),
+    main: cleanCounts(d.main, 99), sideboard: cleanCounts(d.sideboard, 99), bench: cleanCounts(d.bench, 99),
+    runes: cleanCounts(d.runes, 99), tags: cleanStrings(d.tags), arts: cleanStrings(d.arts),
+    description: text(d.description, 4000),
+  };
+}
+/** A teammate's shared copy → the same shape with only safe values. */
+export function cleanShared(snap) {
+  const games = {};
+  for (const [gameId, g] of Object.entries(isMap(snap?.games) ? snap.games : {})) {
+    if (!okKey(gameId) || !isMap(g)) continue;
+    games[gameId] = {
+      collection: cleanCounts(g.collection, 9999), foil: cleanCounts(g.foil, 9999),
+      lf: cleanFlags(g.lf), uft: cleanFlags(g.uft),
+      decks: Array.isArray(g.decks) ? g.decks.slice(0, 200).map(cleanDeck).filter(Boolean) : [],
+    };
+  }
+  return {
+    app: snap?.app, format: snap?.format, savedAt: num(snap?.savedAt), deviceId: text(snap?.deviceId, 80),
+    owner: { name: text(snap?.owner?.name, 60) }, games,
+  };
+}
+/** Trade quantities: whole numbers 1–99 only (schema.sql enforces the same). */
+export const cleanTradeCards = (m) => cleanCounts(m, 99);
+
 // ── Sync api (same shape as the Electron bridge) ───────────────
 
 let cache = { userId: null, savedAt: null, text: null };   // own snapshot
@@ -143,22 +195,29 @@ export const cloudApi = supabase && {
   },
 
   // Page closing: a fire-and-forget save that outlives the page. Browsers cap
-  // these at 64 KB, so a bigger snapshot waits for the next visit instead.
-  // Only the owner's copy is sent; the team's copy catches up on the next save.
-  writeNow(text) {
+  // these at 64 KB in total, so the team's (small) copy goes first — so that,
+  // say, unsharing a deck takes effect — then your full copy if it still fits.
+  // → true if both were sent; null if the full copy waits for the next visit.
+  writeNow(snapText) {
     try {
       const raw = localStorage.getItem(`sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`);
       const session = raw ? JSON.parse(raw) : null;
-      const snap = JSON.parse(text);
-      const body = JSON.stringify({ user_id: session?.user?.id, snapshot: snap, saved_at: snap.savedAt, device_id: snap.deviceId });
-      if (!session?.access_token || body.length > 60000) return null;
-      fetch(`${SUPABASE_URL}/rest/v1/user_data?on_conflict=user_id`, {
+      if (!session?.access_token) return null;
+      const snap = JSON.parse(snapText);
+      const updated_at = new Date().toISOString();
+      const send = (table, body) => fetch(`${SUPABASE_URL}/rest/v1/${table}?on_conflict=user_id`, {
         method: 'POST', keepalive: true, body,
         headers: {
           apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`,
           'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal',
         },
       });
+      const shared = JSON.stringify({ user_id: session.user?.id, snapshot: sharedCopy(snap), saved_at: snap.savedAt, updated_at });
+      const full = JSON.stringify({ user_id: session.user?.id, snapshot: snap, saved_at: snap.savedAt, device_id: snap.deviceId, updated_at });
+      if (shared.length > 60000) return null;
+      send('shared_data', shared);
+      if (shared.length + full.length > 60000) return null;
+      send('user_data', full);
       return true;
     } catch {
       return null;
@@ -176,7 +235,7 @@ export const cloudApi = supabase && {
     if (stale.length) {
       const full = await supabase.from('shared_data').select('user_id, snapshot, saved_at').in('user_id', stale);
       if (full.error) throw full.error;
-      for (const r of full.data) friendCache.set(r.user_id, { savedAt: r.saved_at, text: JSON.stringify(r.snapshot) });
+      for (const r of full.data) friendCache.set(r.user_id, { savedAt: r.saved_at, text: JSON.stringify(cleanShared(r.snapshot)) });
     }
     const ids = new Set(heads.data.map((h) => h.user_id));
     for (const id of friendCache.keys()) if (!ids.has(id)) friendCache.delete(id);
@@ -252,7 +311,7 @@ export async function listTrades() {
   if (error) throw error;
   return data.map((t) => ({
     id: t.id, from: t.from_user, to: t.to_user, incoming: t.to_user === user.id,
-    gameId: t.game_id, wants: t.wants ?? {}, offers: t.offers ?? {}, message: t.message,
+    gameId: t.game_id, wants: cleanTradeCards(t.wants), offers: cleanTradeCards(t.offers), message: text(t.message, 500),
     status: t.status, createdAt: Date.parse(t.created_at), updatedAt: Date.parse(t.updated_at),
   }));
 }

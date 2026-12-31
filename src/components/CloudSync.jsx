@@ -103,7 +103,7 @@ export default function CloudSync() {
         />
       </div>
 
-      {pendingChoice && (
+      {pendingChoice && !pendingChoice.empty && (
         <div className="settings-callout">
           <div>
             Your account already has data, last saved {timeAgo(pendingChoice.savedAt, now)}, and this browser
@@ -137,7 +137,7 @@ export default function CloudSync() {
           </button>
         )}
         <button className="btn ghost danger" onClick={() => sync.disable()}
-          title="Your data stays in this browser; sign in again any time">
+          title="Saves to your account, then removes your data from this browser. Sign in again to get it back.">
           Sign out
         </button>
       </div>
