@@ -15,6 +15,8 @@
 -- shared_data    one per user: the trimmed copy the team sees (collection, foils,
 --                looking-for and up-for-trade lists, shared decks, display name)
 -- trade_requests one member asks another for cards and/or offers some
+-- deck_posts     comments and card suggestions on a shared deck. Members see
+--                them while the deck is shared; its owner accepts or declines
 
 -- ── Your Discord server ─────────────────────────────────────────
 -- In Discord: Settings → Advanced → turn on Developer Mode, then right-click
@@ -89,6 +91,41 @@ alter table public.trade_requests add constraint trade_cards
   check (public.valid_card_counts(wants) and public.valid_card_counts(offers));
 create index if not exists trade_requests_to on public.trade_requests (to_user, status);
 create index if not exists trade_requests_from on public.trade_requests (from_user, status);
+
+-- A card suggestion: { main: { cardId: change }, sideboard: { … } } with whole
+-- changes from -12 to 12 (never 0), at most 40 cards.
+create or replace function public.valid_card_changes(j jsonb)
+returns boolean language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(j) is distinct from 'object' then false else
+     not exists (select 1 from jsonb_each(j) z where z.key not in ('main', 'sideboard') or jsonb_typeof(z.value) <> 'object')
+     and (select count(*) between 1 and 40
+             and coalesce(bool_and(char_length(c.key) between 1 and 64
+               and case when jsonb_typeof(c.value) = 'number'
+                        then (c.value)::numeric between -12 and 12 and (c.value)::numeric <> 0
+                             and (c.value)::numeric = trunc((c.value)::numeric)
+                        else false end), false)
+          from jsonb_each(j) z
+          cross join lateral jsonb_each(case when jsonb_typeof(z.value) = 'object' then z.value else '{}'::jsonb end) c)
+  end;
+$$;
+
+create table if not exists public.deck_posts (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users on delete cascade,   -- whose deck
+  game_id text not null check (char_length(game_id) between 1 and 40),
+  deck_id text not null check (char_length(deck_id) between 1 and 64),
+  build_id text check (char_length(build_id) between 1 and 64),     -- null: the deck itself
+  author_id uuid not null references auth.users on delete cascade,
+  body text not null default '' check (char_length(body) <= 1000),
+  cards jsonb check (cards is null or public.valid_card_changes(cards)),  -- null: a comment
+  kind text generated always as (case when cards is null then 'comment' else 'suggestion' end) stored,
+  status text not null default 'open' check (status in ('open', 'accepted', 'declined')),
+  created_at timestamptz not null default now(),
+  constraint post_not_empty check (cards is not null or btrim(body) <> ''),
+  constraint post_status check (cards is not null or status = 'open')
+);
+create index if not exists deck_posts_deck on public.deck_posts (owner_id, game_id, deck_id, created_at);
+create index if not exists deck_posts_author on public.deck_posts (author_id, created_at);
 
 -- ── Membership ──────────────────────────────────────────────────
 
@@ -178,6 +215,53 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Every deck shared right now, by members, for a caller who is a member. Reads
+-- the shared copies defensively: a malformed one is skipped, not an error.
+create or replace function public.team_decks()
+returns table (owner_id uuid, game_id text, deck_id text)
+language sql stable security definer set search_path = '' as $$
+  select s.user_id, g.key, d.value ->> 'id'
+  from public.shared_data s
+  join public.profiles p on p.id = s.user_id and p.member and p.member_checked_at > now() - interval '30 days'
+  cross join lateral jsonb_each(case when jsonb_typeof(s.snapshot -> 'games') = 'object' then s.snapshot -> 'games' else '{}'::jsonb end) g
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(g.value -> 'decks') = 'array' then g.value -> 'decks' else '[]'::jsonb end) d
+  where (select public.is_member()) and d.value ->> 'id' is not null;
+$$;
+
+-- Keeps one person from flooding a deck or the free plan's storage.
+create or replace function public.limit_deck_posts()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.deck_posts p
+      where p.author_id = new.author_id and p.created_at > now() - interval '10 minutes') >= 30 then
+    raise exception 'Too many posts. Try again in a few minutes.';
+  end if;
+  if (select count(*) from public.deck_posts p
+      where p.owner_id = new.owner_id and p.game_id = new.game_id and p.deck_id = new.deck_id) >= 300 then
+    raise exception 'This deck has reached its limit of 300 posts. Delete some old ones first.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists limit_deck_posts on public.deck_posts;
+create trigger limit_deck_posts before insert on public.deck_posts
+  for each row execute function public.limit_deck_posts();
+
+-- The deck's owner accepts or declines an open suggestion, or reopens a declined
+-- one (an accepted one is already in the deck).
+-- → the new status, or 'not_allowed' (so two tabs can't both accept it).
+create or replace function public.resolve_suggestion(post uuid, new_status text)
+returns text language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() or new_status is null or new_status not in ('open', 'accepted', 'declined') then return 'not_allowed'; end if;
+  update public.deck_posts p set status = new_status
+  where p.id = post and p.owner_id = auth.uid() and p.cards is not null
+    and p.status = (case when new_status = 'open' then 'declined' else 'open' end);
+  if not found then return 'not_allowed'; end if;
+  return new_status;
+end;
+$$;
+
 -- Trade status changes: the recipient accepts or declines a pending request;
 -- the sender cancels one; either side marks an accepted one completed.
 create or replace function public.set_trade_status(trade uuid, new_status text)
@@ -214,6 +298,13 @@ grant execute on function public.is_member() to authenticated;
 grant execute on function public.team_member(uuid) to authenticated;
 grant execute on function public.verify_membership(text) to authenticated;
 grant execute on function public.set_trade_status(uuid, text) to authenticated;
+revoke all on function public.valid_card_changes(jsonb) from public, anon;
+revoke all on function public.team_decks() from public, anon;
+revoke all on function public.limit_deck_posts() from public, anon, authenticated;
+revoke all on function public.resolve_suggestion(uuid, text) from public, anon;
+grant execute on function public.valid_card_changes(jsonb) to authenticated;
+grant execute on function public.team_decks() to authenticated;
+grant execute on function public.resolve_suggestion(uuid, text) to authenticated;
 
 -- ── Row level security ─────────────────────────────────────────
 
@@ -221,6 +312,7 @@ alter table public.profiles enable row level security;
 alter table public.user_data enable row level security;
 alter table public.shared_data enable row level security;
 alter table public.trade_requests enable row level security;
+alter table public.deck_posts enable row level security;
 
 -- Profiles: your own; members also see every member's.
 drop policy if exists "profiles read" on public.profiles;
@@ -274,11 +366,27 @@ drop policy if exists "trades clear" on public.trade_requests;
 create policy "trades clear" on public.trade_requests for delete to authenticated
   using ((select auth.uid()) in (from_user, to_user) and status <> 'pending' and public.is_member());
 
+-- Deck posts: members read and write them on decks that are shared right now
+-- (the owner always sees their own deck's). The author or the deck's owner can
+-- delete one; nobody can edit one. The uncorrelated subquery runs once per
+-- request, not once per row.
+drop policy if exists "posts read" on public.deck_posts;
+create policy "posts read" on public.deck_posts for select to authenticated
+  using ((select public.is_member()) and (owner_id = (select auth.uid())
+    or (owner_id, game_id, deck_id) in (select t.owner_id, t.game_id, t.deck_id from public.team_decks() t)));
+drop policy if exists "posts add" on public.deck_posts;
+create policy "posts add" on public.deck_posts for insert to authenticated
+  with check (author_id = (select auth.uid()) and status = 'open' and public.is_member()
+    and (owner_id, game_id, deck_id) in (select t.owner_id, t.game_id, t.deck_id from public.team_decks() t));
+drop policy if exists "posts delete" on public.deck_posts;
+create policy "posts delete" on public.deck_posts for delete to authenticated
+  using ((select auth.uid()) in (author_id, owner_id) and (select public.is_member()));
+
 -- ── Table access for signed-in users ───────────────────────────
 -- Newer Supabase projects don't grant new tables to the API roles, so grant
 -- exactly what the app uses (row level security above still limits which
 -- rows). Signed-out visitors (anon) get nothing.
-revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests from anon;
+revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts from anon;
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select, insert, update, delete on public.shared_data to authenticated;
 -- The client may set only its display name; membership is set by verify_membership.
@@ -290,6 +398,11 @@ revoke update on public.trade_requests from authenticated;
 grant select, delete on public.trade_requests to authenticated;
 revoke insert on public.trade_requests from authenticated;
 grant insert (to_user, game_id, wants, offers, message, from_user) on public.trade_requests to authenticated;
+
+-- A post's status changes only through resolve_suggestion.
+revoke insert, update on public.deck_posts from authenticated;
+grant select, delete on public.deck_posts to authenticated;
+grant insert (owner_id, game_id, deck_id, build_id, author_id, body, cards) on public.deck_posts to authenticated;
 
 -- ── Keep-alive ──────────────────────────────────────────────────
 -- The free plan pauses a project after 7 days without activity; the website

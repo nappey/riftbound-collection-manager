@@ -52,6 +52,7 @@
 .fr-person { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-0); }
 .fr-person:first-child { border-top: 0; }
 .fr-person-body { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+.fr-you { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; }
 .fr-person-body .muted { font-size: 12px; }
 .fr-match { font-size: 12px; color: var(--ok); }
 
@@ -80,7 +81,6 @@
 .sd-meter span { display: block; height: 100%; background: var(--ok); border-radius: 2px; }
 .sd-own { font-size: 12px; }
 
-.sd-dialog { width: min(760px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
 .sd-desc { margin: 0 0 10px; font-size: 13px; color: var(--text-1); white-space: pre-wrap; }
 .sd-lists { overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; padding-bottom: 4px; }
 .sd-section h3 { font-size: 13px; margin: 0 0 6px; }
@@ -91,7 +91,6 @@
 .sd-need { margin-left: auto; font-size: 12px; color: var(--warn); white-space: nowrap; }
 .sd-group li.short .fr-link { color: var(--text-1); }
 
-.tc-actions { justify-content: flex-end; }
 
 /* Sign-in page (website only) */
 .auth-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; position: relative; z-index: 1; }
@@ -112,3 +111,73 @@
 .auth-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-1); border-top-color: var(--accent); animation: auth-spin 0.8s linear infinite; }
 @keyframes auth-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .auth-spinner { animation: none; } }
+
+/* Shared deck workspace: lists beside the discussion */
+.ws-back { align-self: flex-start; margin-bottom: -8px; }
+.ws-page h1:focus { outline: none; }
+.ws-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.ws-notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.ws-notice p { flex: 1 1 320px; margin: 0; color: var(--text-1); }
+.ws-builds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-build { font: inherit; font-size: 13px; min-height: 32px; padding: 4px 12px; border-radius: 8px; background: var(--bg-1); border: 1px solid var(--border-0); color: var(--text-1); }
+.ws-build:hover:not(:disabled) { border-color: var(--border-1); color: var(--text-0); }
+.ws-build.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text-0); font-weight: 600; }
+.ws-build:disabled { opacity: 0.5; cursor: not-allowed; }
+.ws-build em { margin-left: 6px; font-size: 11px; font-style: normal; font-weight: 400; color: var(--text-3); }
+.ws-lists { overflow: visible; }
+.ws-own { margin: 0 0 10px; }
+.ws-search { margin-bottom: 14px; }
+.ws-search input, .ws-compose textarea {
+  width: 100%; font-size: 14px; padding: 8px 10px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-0);
+}
+.ws-search input::placeholder, .ws-compose textarea::placeholder { color: var(--text-3); }
+.ws-search ul { list-style: none; margin: 6px 0 0; padding: 4px 10px; border: 1px solid var(--border-0); border-radius: 8px; }
+.ws-search li { display: flex; align-items: center; gap: 6px; padding: 5px 0; font-size: 13px; }
+.ws-search li .fr-link { flex: 1; min-width: 0; }
+.ws-step { margin-left: auto; display: inline-flex; gap: 4px; }
+.ws-step button { width: 28px; height: 28px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-0); font-size: 15px; line-height: 1; }
+.ws-step button:hover:not(:disabled) { border-color: var(--border-1); }
+.ws-step button:disabled { opacity: 0.4; cursor: not-allowed; }
+.ws-delta, .ws-change b { font-variant-numeric: tabular-nums; }
+.ws-adding .ws-delta, .ws-change.add b { color: var(--ok); }
+.ws-cutting .ws-delta, .ws-change.cut b { color: var(--miss); }
+.ws-talk h2 { display: flex; align-items: center; flex-wrap: wrap; }
+.ws-compose { display: flex; flex-direction: column; gap: 8px; }
+.ws-compose textarea { resize: vertical; min-height: 64px; line-height: 1.5; }
+.ws-compose-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.ws-error { margin: 8px 0 0; font-size: 13px; color: var(--miss); }
+.ws-changes { display: flex; flex-wrap: wrap; gap: 5px; }
+.ws-change { font: inherit; font-size: 12px; min-height: 26px; padding: 2px 8px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-0); text-align: left; }
+.ws-change:hover { border-color: var(--border-1); }
+.ws-change em { font-style: normal; color: var(--text-3); }
+.ws-change.gone { text-decoration: line-through; color: var(--text-3); }
+.ws-posts { list-style: none; margin: 12px 0 0; padding: 0; }
+.ws-post { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border-0); font-size: 13px; }
+.ws-post:last-child { padding-bottom: 0; }
+.ws-post-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ws-post-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ws-post-head .muted { font-size: 12px; }
+.ws-on { font: inherit; font-size: 12px; padding: 0 6px; border: 0; border-radius: 4px; background: var(--bg-3); color: var(--text-1); }
+.ws-on:hover:not(:disabled) { color: var(--text-0); }
+.ws-status { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.ws-status.accepted { color: var(--ok); }
+.ws-text { margin: 0; line-height: 1.5; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-post-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.btn-link.ws-delete { color: var(--text-3); padding-left: 0; }
+.sd-talk { display: flex; gap: 10px; font-size: 12px; color: var(--text-2); }
+.sd-talk b { color: var(--accent-text); font-weight: 600; }
+/* Lists stacked above the discussion: keep the way to send a suggestion in reach */
+.ws-bar { display: none; }
+@media (max-width: 900px) {
+  .ws-grid { grid-template-columns: 1fr; }
+  .ws-bar {
+    position: sticky; bottom: 8px; z-index: 2; display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 8px 8px 8px 12px;
+    background: var(--bg-2); border: 1px solid var(--border-1); border-radius: 10px; font-size: 13px;
+  }
+  .ws-bar > span { flex: 1; margin: 0; }
+  .ws-compose textarea { scroll-margin-block: 90px; }
+}
+@media (max-width: 720px) {
+  .ws-step button { width: 40px; height: 36px; }
+  .ws-search input, .ws-compose textarea { font-size: 16px; } /* iOS zooms in on anything smaller */
+}

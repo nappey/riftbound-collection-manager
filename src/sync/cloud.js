@@ -8,6 +8,7 @@
 // Free-tier care (5 GB egress a month): reads check the small saved_at column
 // first and only download a snapshot when it changed.
 import { createClient } from '@supabase/supabase-js';
+import { STATUSES } from '../utils/deckBuilds';
 
 // Public values — the publishable key only allows what the row-level security
 // rules in schema.sql permit. Never put the service_role key here.
@@ -54,7 +55,8 @@ export async function signOut() {
 
 // Other members get a trimmed copy (shared_data): collection, foils and trade lists,
 // plus only the decks marked Share — and of those only the list
-// itself, not its change log, games played or build variations. Unshared
+// itself, not its change log, games played or notes. Its other builds go along
+// only if the owner also turned on "Share builds" for that deck. Unshared
 // decks, Merchant, opponent notes, price alerts and goals stay in user_data,
 // which only its owner can read.
 const SHARED_FIELDS = ['collection', 'foil', 'lf', 'uft'];
@@ -64,7 +66,25 @@ const DECK_FIELDS = ['id', 'name', 'updatedAt', 'sharedAt', 'legendId', 'legendI
 export function sharedDecks(decks) {
   if (!Array.isArray(decks)) return [];
   return decks.filter((d) => d?.shared)
-    .map((d) => Object.fromEntries(DECK_FIELDS.filter((k) => d[k] !== undefined).map((k) => [k, d[k]])));
+    .map((d) => ({
+      ...Object.fromEntries(DECK_FIELDS.filter((k) => d[k] !== undefined).map((k) => [k, d[k]])),
+      ...(d.shareBuilds && d.builds?.nodes?.length ? { builds: sharedBuilds(d.builds) } : {}),
+    }));
+}
+
+// Names and lists only. The loaded build's list is the deck's own zones, so it
+// isn't sent twice (the copy saved on its node is out of date anyway).
+function sharedBuilds({ activeId, nodes }) {
+  const kept = nodes.filter((n) => n.kind !== 'note');
+  const ids = new Set(kept.map((n) => n.id));
+  return {
+    activeId: activeId ?? null,
+    nodes: kept.map((n) => ({
+      id: n.id, kind: n.kind, name: n.name, parents: (n.parents ?? []).filter((p) => ids.has(p)),
+      ...(n.status ? { status: n.status } : {}),
+      ...(n.id === activeId ? {} : { list: n.list }),
+    })),
+  };
 }
 
 export function sharedCopy(snap) {
@@ -108,7 +128,29 @@ function cleanDeck(d) {
     main: cleanCounts(d.main, 99), sideboard: cleanCounts(d.sideboard, 99), bench: cleanCounts(d.bench, 99),
     runes: cleanCounts(d.runes, 99), tags: cleanStrings(d.tags), arts: cleanStrings(d.arts),
     description: text(d.description, 4000),
+    builds: cleanBuilds(d.builds),
   };
+}
+const MAX_BUILDS = 60;
+function cleanBuilds(b) {
+  if (!isMap(b) || !Array.isArray(b.nodes)) return null;
+  const seen = new Set();
+  const nodes = [];
+  for (const n of b.nodes.slice(0, MAX_BUILDS)) {
+    if (!isMap(n) || !okKey(n.id) || seen.has(n.id)) continue;
+    seen.add(n.id);
+    const list = isMap(n.list) ? n.list : {};
+    nodes.push({
+      id: n.id, kind: n.kind === 'core' ? 'core' : 'build', name: text(n.name, 120),
+      parents: Array.isArray(n.parents) ? n.parents.filter(okKey).slice(0, 8) : [],
+      status: STATUSES.some((s) => s.id === n.status) ? n.status : null,
+      list: {
+        main: cleanCounts(list.main, 99), sideboard: cleanCounts(list.sideboard, 99), bench: cleanCounts(list.bench, 99),
+        runes: cleanCounts(list.runes, 99), championId: idOrNull(list.championId),
+      },
+    });
+  }
+  return nodes.length ? { activeId: seen.has(b.activeId) ? b.activeId : null, nodes } : null;
 }
 /** A teammate's shared copy → the same shape with only safe values. */
 export function cleanShared(snap) {
@@ -291,4 +333,84 @@ export async function listMembers() {
   const { data, error } = await supabase.from('profiles').select('id, display_name').eq('member', true).neq('id', user.id);
   if (error) throw error;
   return data.map((r) => ({ id: r.id, name: r.display_name || 'Unnamed' })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ── Comments and card suggestions on shared decks ──────────────
+// Rules (who may read, write, delete and accept) live in schema.sql.
+
+const POST_FIELDS = 'id, owner_id, game_id, deck_id, build_id, author_id, body, cards, status, created_at';
+// Schema.sql hasn't been re-run since this was added: say so instead of a raw error.
+const postError = (error) => Object.assign(new Error(error.message), { notSetUp: ['PGRST205', 'PGRST202', '42P01'].includes(error.code) });
+
+const cleanChanges = (m) => (isMap(m)
+  ? Object.fromEntries(Object.entries(m).filter(([k, v]) => okKey(k) && Number.isInteger(v) && v !== 0 && Math.abs(v) <= 12))
+  : {});
+/** A deck_posts row → { id, buildId, authorId, body, cards, status, at }; written by someone else, so cleaned. */
+export function cleanPost(r) {
+  return {
+    id: r.id, buildId: idOrNull(r.build_id), authorId: r.author_id, body: text(r.body, 1000),
+    cards: isMap(r.cards) ? { main: cleanChanges(r.cards.main), sideboard: cleanChanges(r.cards.sideboard) } : null,
+    status: ['accepted', 'declined'].includes(r.status) ? r.status : 'open',
+    at: Date.parse(r.created_at) || 0,
+  };
+}
+
+/** One deck's posts, newest first. */
+export async function listPosts(ownerId, gameId, deckId) {
+  const { data, error } = await supabase.from('deck_posts').select(POST_FIELDS)
+    .eq('owner_id', ownerId).eq('game_id', gameId).eq('deck_id', deckId)
+    .order('created_at', { ascending: false }).limit(300);
+  if (error) throw postError(error);
+  return data.map(cleanPost);
+}
+
+/** How busy each deck is → Map of "ownerId/deckId" → { comments, open } (open suggestions). */
+export async function countPosts(gameId) {
+  const { data, error } = await supabase.from('deck_posts').select('owner_id, deck_id, kind, status')
+    .eq('game_id', gameId).order('created_at', { ascending: false }).limit(1000);
+  if (error) throw postError(error);
+  const out = new Map();
+  for (const r of data) {
+    const key = `${r.owner_id}/${r.deck_id}`;
+    const n = out.get(key) ?? { comments: 0, open: 0 };
+    if (r.kind === 'comment') n.comments += 1;
+    else if (r.status === 'open') n.open += 1;
+    out.set(key, n);
+  }
+  return out;
+}
+
+/** Deck ids (one per suggestion) of other people's open suggestions on your decks. */
+export async function listWaiting(gameId) {
+  const user = await currentUser();
+  if (!user) return [];
+  const { data, error } = await supabase.from('deck_posts').select('deck_id')
+    .eq('owner_id', user.id).eq('game_id', gameId).eq('kind', 'suggestion').eq('status', 'open').neq('author_id', user.id).limit(100);
+  if (error) throw postError(error);
+  return data.map((r) => r.deck_id);
+}
+
+export async function addPost({ ownerId, gameId, deckId, buildId = null, body = '', cards = null }) {
+  const user = await currentUser();
+  if (!user) throw new Error('Signed out');
+  const { data, error } = await supabase.from('deck_posts').insert({
+    owner_id: ownerId, game_id: gameId, deck_id: deckId, build_id: buildId, author_id: user.id, body: body.trim(), cards,
+  }).select(POST_FIELDS).single();
+  if (error) {
+    // 42501: refused by the access rules, which only allow posting on shared decks.
+    throw error.code === '42501' ? new Error('This deck isn\'t shared right now, or your change hasn\'t synced yet.') : postError(error);
+  }
+  return cleanPost(data);
+}
+
+export async function deletePost(id) {
+  const { error } = await supabase.from('deck_posts').delete().eq('id', id);
+  if (error) throw postError(error);
+}
+
+/** Owner only. → false if someone (or another tab) already answered it. */
+export async function resolveSuggestion(id, status) {
+  const { data, error } = await supabase.rpc('resolve_suggestion', { post: id, new_status: status });
+  if (error) throw postError(error);
+  return data === status;
 }

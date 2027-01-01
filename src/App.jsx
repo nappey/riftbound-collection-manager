@@ -23,7 +23,7 @@ import Friends from './pages/Friends';
 import FriendsHome from './social/FriendsHome';
 import SharedDecks from './social/SharedDecks';
 import AuthGate from './social/AuthGate';
-import { cloudApi } from './sync/cloud';
+import { cloudApi, sharedDecks } from './sync/cloud';
 import ThemeBackdrop from './components/ThemeBackdrop';
 import SlidingTabs from './components/SlidingTabs';
 import { useIsMobile } from './hooks/useIsMobile';
@@ -42,6 +42,8 @@ import { remapKeys, remapDecks, remapMerchant } from './utils/remapIds';
 import { loadCustomArt, saveCustomArt, deleteCustomArt, imageFileToDataUrl, applyCustomArt } from './utils/customArt';
 import { uniqueById } from './utils/dedupeCards';
 import { cardOwners } from './utils/cardOwners';
+import { arrange } from './utils/deckBuilds';
+import { withBuildLoaded } from './utils/suggestions';
 import logoUrl from './assets/logo.png';
 import { IS_SITE, loadSiteCards, loadSitePrices } from './web/siteData';
 import './App.css';
@@ -456,7 +458,7 @@ function GameApp({ game }) {
 
   // Mirror edits to the sync file (no-op when sync is off). Skips the mount,
   // which is just the saved data being read back.
-  const { scheduleSave, setCsvWriter, friends, available: syncOn, status: syncStatus, pendingChoice } = useSync();
+  const { scheduleSave, setCsvWriter, friends, available: syncOn, status: syncStatus, pendingChoice, user: syncUser, lastSyncAt } = useSync();
   // Promos fold into the tile of the card they reprint.
   const promoMap = useMemo(() => promosByCard(allCards, game.promoFoldSets), [allCards, game]);
 
@@ -470,6 +472,13 @@ function GameApp({ game }) {
     const re = (v) => remapKeys(v ?? {}, idMap);
     return { id: f.id, name: f.name, collection: re(g.collection), foil: re(g.foil), lf: re(g.lf), uft: re(g.uft) };
   }), [friends, game.id, idMap]);
+  // You, in the same shape as a teammate, for the Team pages. Read from this
+  // device, so a deck shows up there as soon as you share it.
+  const myName = social?.profile?.display_name || syncUser?.name || 'You';
+  const me = useMemo(() => (syncUser ? {
+    id: syncUser.id, name: myName, savedAt: lastSyncAt,
+    games: { [game.id]: { collection, foil: foilCollection, decks: sharedDecks(decks) } },
+  } : null), [syncUser, myName, lastSyncAt, game.id, collection, foilCollection, decks]);
   const ownersOf = useCallback(
     (card) => (people.length ? cardOwners(people, printingsOf(card, printingIndex, promoMap)) : null),
     [people, printingIndex, promoMap],
@@ -544,12 +553,15 @@ function GameApp({ game }) {
     });
   }
 
-  // A teammate's shared deck → a new deck of your own, opened in the builder.
-  function copyFriendDeck({ deck, owner }) {
+  // A teammate's shared deck → a new deck of your own, opened in the builder on
+  // the build you were looking at. Builds come without notes or graph positions.
+  function copyFriendDeck({ deck: theirs, owner }, buildId = null) {
+    const deck = withBuildLoaded(theirs, buildId);
     const id = `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const { shared: _s, sharedAt: _sa, ...rest } = deck; // eslint-disable-line no-unused-vars
+    const builds = deck.builds && { ...deck.builds, nodes: arrange(deck.builds.nodes.map((n) => ({ ...n, notes: '', x: 0, y: 0 }))) };
     const copy = {
-      ...rest, id, name: `${deck.name || 'Untitled deck'} (from ${owner.name})`, updatedAt: Date.now(),
+      ...rest, builds: builds ?? null, id, name: `${deck.name || 'Untitled deck'} (from ${owner.name})`, updatedAt: Date.now(),
       log: [{ ts: Date.now(), cat: 'import', text: `Copied from ${owner.name}'s shared deck` }],
     };
     setDecks((prev) => [copy, ...prev]);
@@ -777,6 +789,8 @@ function GameApp({ game }) {
   const badges = {
     friends: friends.length || null,
     shopping: priceAlerts.hits.length || null,
+    // Suggestions waiting for you, on decks you still share.
+    'friends-decks': social?.waiting.filter((id) => decks.some((d) => d.id === id && d.shared)).length || null,
   };
   // Phones: the open group's pages as tabs, out of the way while editing a deck.
   const pageTabs = isMobile && activeGroup && activeGroup.pages.length > 1 && !editingDeck && (
@@ -911,6 +925,7 @@ function GameApp({ game }) {
               />
             ) : tab === 'friends-home' ? (
               <FriendsHome
+                me={me}
                 allCards={allCards}
                 lookingFor={lookingFor}
                 onOpenModal={setModalCard}
@@ -918,11 +933,15 @@ function GameApp({ game }) {
               />
             ) : tab === 'friends-decks' ? (
               <SharedDecks
+                me={me}
+                myDecks={decks}
+                onUpdateDeck={(id, fn) => setDecks((prev) => prev.map((d) => (d.id === id ? fn(d) : d)))}
                 allCards={allCards}
                 collection={collection}
                 foilCollection={foilCollection}
                 onOpenModal={setModalCard}
                 onCopyDeck={copyFriendDeck}
+                onOpenDeck={(id) => { setOpenDeckReq({ deckId: id }); setTab('decks'); }}
               />
             ) : tab === 'settings' ? (
               <Settings

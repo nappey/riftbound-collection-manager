@@ -40,7 +40,7 @@ function CardChips({ ids, cardById, onOpenModal, counts }) {
   );
 }
 
-export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavigate }) {
+export default function FriendsHome({ me, allCards, lookingFor, onOpenModal, onNavigate }) {
   const sync = useSync();
   const social = useSocial();
   const game = useGame();
@@ -90,10 +90,12 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
 
   if (!sync.member) return <TeamGate title="Team" />;
 
-  const { members } = social;
-  // Everyone in the server who has signed in; their data once they've synced.
-  const dataOf = new Map(friends.map((f) => [f.id, f]));
-  const sharedDeckCount = friends.reduce((n, f) => n + (f.games?.[game.id]?.decks?.length ?? 0), 0);
+  // Everyone in the server who has signed in, you first; their data once they've synced.
+  const others = social.members;
+  const members = me ? [{ id: me.id, name: me.name }, ...others] : others;
+  const everyone = me ? [me, ...friends] : friends;
+  const dataOf = new Map(everyone.map((f) => [f.id, f]));
+  const sharedDeckCount = everyone.reduce((n, f) => n + (f.games?.[game.id]?.decks?.length ?? 0), 0);
 
   return (
     <div className="fr-page">
@@ -101,7 +103,7 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
         <div>
           <h1>Team</h1>
           <p className="muted">
-            {members.length} other member{members.length === 1 ? '' : 's'}
+            {members.length} member{members.length === 1 ? '' : 's'}
             {sharedDeckCount > 0 && <> · {sharedDeckCount} shared deck{sharedDeckCount === 1 ? '' : 's'}</>}
           </p>
         </div>
@@ -169,9 +171,7 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
         <aside className="fr-side">
           <section className="fr-card">
             <h2>Members</h2>
-            {members.length === 0 ? (
-              <p className="settings-note">No one else from the server has signed in yet. Share the site's link in Discord.</p>
-            ) : (
+            {members.length > 0 && (
               <ul className="fr-people">
                 {members.map((mem) => {
                   const f = dataOf.get(mem.id) ?? { id: mem.id, name: mem.name, savedAt: null };
@@ -179,15 +179,16 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
                   const unique = [...new Set([...Object.keys(g.collection ?? {}), ...Object.keys(g.foil ?? {})])]
                     .filter((id) => { const c = cardById.get(id); return c && ownedTotal(c, g.collection ?? {}, g.foil ?? {}) > 0; }).length;
                   const decks = g.decks?.length ?? 0;
+                  const isMe = f.id === me?.id;
                   const m = matches.byFriend.get(f.id) ?? 0;
                   return (
                     <li key={f.id} className="fr-person">
                       <Avatar name={f.name} size={36} />
                       <div className="fr-person-body">
-                        <b>{mem.name}</b>
+                        <b>{mem.name}{isMe && <span className="fr-you">You</span>}</b>
                         <span className="muted">
-                          {f.savedAt
-                            ? <>{unique} card{unique === 1 ? '' : 's'}{decks ? ` · ${decks} deck${decks === 1 ? '' : 's'}` : ''} · active {timeAgo(f.savedAt, now)}</>
+                          {f.savedAt || isMe
+                            ? <>{unique} card{unique === 1 ? '' : 's'}{decks ? ` · ${decks} shared deck${decks === 1 ? '' : 's'}` : ''}{f.savedAt && !isMe ? ` · active ${timeAgo(f.savedAt, now)}` : ''}</>
                             : 'Hasn\'t synced yet'}
                         </span>
                         {m > 0 && <span className="fr-match">Has {m} card{m === 1 ? '' : 's'} you want</span>}
@@ -196,6 +197,9 @@ export default function FriendsHome({ allCards, lookingFor, onOpenModal, onNavig
                   );
                 })}
               </ul>
+            )}
+            {others.length === 0 && (
+              <p className="settings-note">No one else from the server has signed in yet. Share the site's link in Discord.</p>
             )}
           </section>
         </aside>

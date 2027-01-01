@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSync } from '../sync/SyncContext';
-import { getMyProfile, listMembers } from '../sync/cloud';
+import { getMyProfile, listMembers, listWaiting } from '../sync/cloud';
+import { DEFAULT_GAME } from '../games';
 
 // The team (everyone in the Discord server who has signed in), for the
 // signed-in website user. Refreshed on focus and every minute while the page is visible
@@ -18,15 +19,16 @@ export function useSocial() {
 export function SocialProvider({ children }) {
   const sync = useSync();
   const userId = sync?.cloud && sync.member ? sync.user?.id ?? null : null;
-  const [state, setState] = useState({ userId: null, profile: null, members: NONE, error: null });
+  const [state, setState] = useState({ userId: null, profile: null, members: NONE, waiting: NONE, error: null });
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     if (!userId) return undefined;
     let live = true;
-    Promise.all([getMyProfile(), listMembers()])
-      .then(([profile, members]) => { if (live) setState({ userId, profile, members, error: null }); })
+    // Suggestions waiting on your decks; the rest of the team page works without them.
+    Promise.all([getMyProfile(), listMembers(), listWaiting(DEFAULT_GAME).catch(() => NONE)])
+      .then(([profile, members, waiting]) => { if (live) setState({ userId, profile, members, waiting, error: null }); })
       .catch((e) => { if (live) setState((s) => ({ ...s, userId, error: e?.message ?? String(e) })); });
     return () => { live = false; };
   }, [userId, version]);
@@ -46,6 +48,7 @@ export function SocialProvider({ children }) {
       userId,
       profile: mine ? state.profile : null,
       members: mine ? state.members : NONE,
+      waiting: mine ? state.waiting : NONE, // deck ids, one per open suggestion
       error: mine ? state.error : null,
       refresh,
     };

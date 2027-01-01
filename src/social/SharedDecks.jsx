@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSync } from '../sync/SyncContext';
 import { useGame } from '../games/GameContext';
-import { useModalFocus } from '../hooks/useModalFocus';
+import { useSocial } from './SocialContext';
+import { countPosts } from '../sync/cloud';
 import { ownedTotal } from '../utils/analysis';
 import { timeAgo } from '../sync/timeAgo';
 import { Avatar } from './FriendsHome';
+import DeckWorkspace from './DeckWorkspace';
 import TeamGate from './TeamGate';
-import '../components/modals.css';
 import './social.css';
 
-// Team → Decks: every deck a teammate chose to share, with how much of
-// it you already own. Open one to read the list or copy it into your own decks.
+// Team → Decks: every deck you or a teammate chose to share, with how much of
+// it you already own. Each opens as a workspace (DeckWorkspace.jsx) where the
+// team comments on it and suggests cards.
 
-const sum = (m) => Object.values(m ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
 const legendOf = (d) => d.legendIds?.[0] ?? d.legendId ?? null;
 
 function deckStats(deck, cardById, collection, foilCollection) {
@@ -27,109 +28,76 @@ function deckStats(deck, cardById, collection, foilCollection) {
   return { have, need };
 }
 
-const TYPE_ORDER = ['Champion', 'Unit', 'Spell', 'Gear', 'Battlefield'];
-function groupByType(map, cardById) {
-  const groups = new Map();
-  for (const [id, qty] of Object.entries(map ?? {})) {
-    const card = cardById.get(id);
-    if (!card || qty <= 0) continue;
-    const t = card.classification?.supertype === 'Champion' ? 'Champion' : card.classification?.type ?? 'Other';
-    if (!groups.has(t)) groups.set(t, []);
-    groups.get(t).push({ card, qty });
-  }
-  const rank = (t) => (TYPE_ORDER.indexOf(t) + 1 || 99);
-  return [...groups.entries()]
-    .sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([type, rows]) => [type, rows.sort((a, b) => (a.card.attributes?.energy ?? 0) - (b.card.attributes?.energy ?? 0) || a.card.name.localeCompare(b.card.name))]);
-}
-
-function DeckViewer({ entry, cardById, collection, foilCollection, onClose, onCopy, onOpenModal }) {
-  const ref = useRef(null);
-  useModalFocus(ref);
-  const { deck, owner } = entry;
-  const stats = deckStats(deck, cardById, collection, foilCollection);
-  const legend = cardById.get(legendOf(deck));
-  const sections = [['Main deck', deck.main], ['Sideboard', deck.sideboard], ['Bench', deck.bench]].filter(([, m]) => sum(m) > 0);
-  return (
-    <div className="pt-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="pt-dialog sd-dialog" role="dialog" aria-modal="true" aria-label={deck.name} tabIndex={-1} ref={ref}
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-        <header className="pt-head">
-          <div>
-            <h2>{deck.name || 'Untitled deck'}</h2>
-            <p>
-              {owner.name}'s deck{legend ? ` · ${legend.name}` : ''} · you own {stats.have} of {stats.need} main-deck cards
-            </p>
-          </div>
-          <button className="pt-x" onClick={onClose} aria-label="Close">✕</button>
-        </header>
-        {deck.description && <p className="sd-desc">{deck.description}</p>}
-        <div className="sd-lists">
-          {sections.map(([title, map]) => (
-            <section key={title} className="sd-section">
-              <h3>{title} <span className="muted">{sum(map)}</span></h3>
-              {groupByType(map, cardById).map(([type, rows]) => (
-                <div key={type} className="sd-group">
-                  <h4>{type} <span className="muted">{rows.reduce((s, r) => s + r.qty, 0)}</span></h4>
-                  <ul>
-                    {rows.map(({ card, qty }) => {
-                      const own = ownedTotal(card, collection, foilCollection);
-                      const short = title === 'Main deck' ? Math.max(0, qty - own) : 0;
-                      return (
-                        <li key={card.id} className={short ? 'short' : ''}>
-                          <span className="sd-qty">{qty}</span>
-                          <button className="fr-link" onClick={() => onOpenModal(card)}>{card.name}</button>
-                          {short > 0 && <span className="sd-need" title={`You own ${own}`}>need {short}</span>}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </section>
-          ))}
-        </div>
-        <div className="settings-actions tc-actions">
-          <button className="btn primary" onClick={() => onCopy(entry)}>Copy to my decks</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function SharedDecks({ allCards, collection, foilCollection, onOpenModal, onCopyDeck }) {
+export default function SharedDecks({ me, myDecks, allCards, collection, foilCollection, onOpenModal, onCopyDeck, onOpenDeck, onUpdateDeck }) {
   const sync = useSync();
   const game = useGame();
+  const social = useSocial();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
   const [ownerFilter, setOwnerFilter] = useState('all');
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(null); // `owner id/deck id`, so the workspace follows edits
   const cardById = useMemo(() => new Map(allCards.map((c) => [c.id, c])), [allCards]);
 
-  const entries = useMemo(() => sync.friends
+  const entries = useMemo(() => (me ? [me, ...sync.friends] : sync.friends)
     .flatMap((owner) => (owner.games?.[game.id]?.decks ?? []).map((deck) => ({ deck, owner })))
     .sort((a, b) => (b.deck.sharedAt ?? b.deck.updatedAt ?? 0) - (a.deck.sharedAt ?? a.deck.updatedAt ?? 0)),
-  [sync.friends, game.id]);
+  [me, sync.friends, game.id]);
+  const isMine = (owner) => !!me && owner.id === me.id;
   const owners = [...new Map(entries.map((e) => [e.owner.id, e.owner])).values()];
-  const shown = ownerFilter === 'all' ? entries : entries.filter((e) => e.owner.id === ownerFilter);
+  // Someone who stops sharing drops out of the filter; show everyone again.
+  const filter = owners.some((o) => o.id === ownerFilter) ? ownerFilter : 'all';
+  const shown = filter === 'all' ? entries : entries.filter((e) => e.owner.id === filter);
+
+  const keyOf = (e) => `${e.owner.id}/${e.deck.id}`;
+  const openEntry = open && entries.find((e) => keyOf(e) === open);
+
+  // Comment counts on the tiles: fetched when the grid appears, not polled.
+  const [counts, setCounts] = useState(() => new Map());
+  const gridShown = social.enabled && !openEntry;
+  useEffect(() => {
+    if (!gridShown) return undefined;
+    let live = true;
+    countPosts(game.id).then((m) => { if (live) setCounts(m); }).catch(() => { /* tiles just show no counts */ });
+    return () => { live = false; };
+  }, [gridShown, game.id]);
 
   if (!sync.member) return <TeamGate title="Shared decks" />;
+
+  if (openEntry) {
+    return (
+      <DeckWorkspace
+        key={open}
+        entry={openEntry}
+        isMine={isMine(openEntry.owner)}
+        myDeck={isMine(openEntry.owner) ? myDecks.find((d) => d.id === openEntry.deck.id) : null}
+        cardById={cardById}
+        allCards={allCards}
+        collection={collection}
+        foilCollection={foilCollection}
+        onBack={() => setOpen(null)}
+        onCopy={onCopyDeck}
+        onEdit={onOpenDeck}
+        onUpdateDeck={onUpdateDeck}
+        onOpenModal={onOpenModal}
+      />
+    );
+  }
 
   return (
     <div className="fr-page">
       <div className="fr-head">
         <div>
           <h1>Shared decks</h1>
-          <p className="muted">Decks your teammates share. Share your own with the Share button in the deck builder.</p>
+          <p className="muted">Open one to comment on it or suggest cards. Share yours from a deck's ⋯ menu.</p>
         </div>
         {owners.length > 1 && (
           <div className="seg">
-            <button className={ownerFilter === 'all' ? 'active' : ''} onClick={() => setOwnerFilter('all')}>Everyone</button>
+            <button className={filter === 'all' ? 'active' : ''} onClick={() => setOwnerFilter('all')}>Everyone</button>
             {owners.map((o) => (
-              <button key={o.id} className={ownerFilter === o.id ? 'active' : ''} onClick={() => setOwnerFilter(o.id)}>{o.name}</button>
+              <button key={o.id} className={filter === o.id ? 'active' : ''} onClick={() => setOwnerFilter(o.id)}>{isMine(o) ? 'You' : o.name}</button>
             ))}
           </div>
         )}
@@ -139,9 +107,7 @@ export default function SharedDecks({ allCards, collection, foilCollection, onOp
         <div className="fr-card fr-empty-card">
           <p><b>No shared decks yet.</b></p>
           <p className="settings-note">
-            {sync.friends.length === 0
-              ? 'No one else from the server has synced yet.'
-              : 'When a teammate turns on Share for a deck, it shows up here.'}
+            When you or a teammate turns on Share for a deck, it shows up here.
           </p>
         </div>
       ) : (
@@ -151,36 +117,31 @@ export default function SharedDecks({ allCards, collection, foilCollection, onOp
             const legend = cardById.get(legendOf(deck));
             const art = (deck.arts?.[legend?.id] && cardById.get(deck.arts[legend.id])?.media?.image_url) || legend?.media?.image_url;
             const stats = deckStats(deck, cardById, collection, foilCollection);
+            const n = counts.get(keyOf(entry));
             const pct = stats.need ? Math.round((stats.have / stats.need) * 100) : 0;
             return (
               <li key={`${owner.id}-${deck.id}`}>
-                <button className="sd-card" onClick={() => setOpen(entry)}>
+                <button className="sd-card" onClick={() => setOpen(keyOf(entry))}>
                   <span className="sd-art">{art && <img src={art} alt="" loading="lazy" />}</span>
                   <span className="sd-body">
                     <b className="sd-name">{deck.name || 'Untitled deck'}</b>
-                    <span className="sd-owner"><Avatar name={owner.name} size={20} /> {owner.name} · {timeAgo(deck.updatedAt ?? owner.savedAt, now)}</span>
+                    <span className="sd-owner"><Avatar name={owner.name} size={20} /> {isMine(owner) ? 'You' : owner.name} · {timeAgo(deck.updatedAt ?? owner.savedAt, now)}</span>
                     <span className="sd-meter" aria-label={`You own ${stats.have} of ${stats.need} cards`}>
                       <span style={{ width: `${pct}%` }} />
                     </span>
                     <span className="sd-own muted">You own {stats.have}/{stats.need}{legend ? ` · ${legend.name}` : ''}</span>
+                    {n && (n.comments > 0 || n.open > 0) && (
+                      <span className="sd-talk">
+                        {n.comments > 0 && <span>{n.comments} comment{n.comments === 1 ? '' : 's'}</span>}
+                        {n.open > 0 && <b>{n.open} open suggestion{n.open === 1 ? '' : 's'}</b>}
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>
             );
           })}
         </ul>
-      )}
-
-      {open && (
-        <DeckViewer
-          entry={open}
-          cardById={cardById}
-          collection={collection}
-          foilCollection={foilCollection}
-          onClose={() => setOpen(null)}
-          onCopy={(e) => { setOpen(null); onCopyDeck(e); }}
-          onOpenModal={onOpenModal}
-        />
       )}
     </div>
   );
