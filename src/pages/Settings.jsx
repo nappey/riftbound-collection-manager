@@ -10,7 +10,6 @@ import DisplayOptions from '../components/DisplayOptions';
 import { timeAgo } from '../sync/timeAgo';
 import { parseSnapshot } from '../sync/snapshot';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
-import { ThemeShapes } from '../components/ThemeBackdrop';
 import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayout';
 
 
@@ -297,7 +296,6 @@ function AppearanceSection() {
         >
           <span className="theme-card-art">
             {t.art ? <img src={t.art} alt="" loading="lazy" />
-              : t.shapes ? <ThemeShapes className="theme-card-shapes" />
               : <span className="theme-card-swatch" />}
           </span>
           <span className="theme-card-strip" />

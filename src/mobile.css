@@ -251,14 +251,10 @@
   .shop-row .shop-alert-btn, .shop-row .lf-tag, .shop-row .shop-alert-input { grid-row: 2; height: 36px; min-width: 40px; }
 
   /* ── Theme backdrops: keep the mood, drop the set pieces ── */
-  :is(.p-window, .shp-gauge, .shp-pipes, .shp-pipe-right, .p-steam, .shp-gear-copper, .shp-gear-tiny,
-      .shp-hexgate, .shp-gear-small, .shp-crystal-b,
-      .z-graffiti, .z-pipes,
-      .n-banner, .n-spikes) { display: none !important; }
-  .shp-gear-big { width: 150px; height: 150px; top: auto; bottom: calc(var(--mbar-h) + 10px); right: -60px; opacity: 0.5; }
-  .shp-crystal-a { top: 18%; left: auto; right: 8%; }
+  .n-standard { display: none !important; }
   .theme-art { width: 420px; height: 420px; right: -140px; top: -80px; }
-  .z-art { width: 100%; right: 0; top: 80px; height: 380px; }
-  .n-panorama { height: 320px; }
-  .theme-backdrop .shp, .z-art, .n-panorama { translate: none !important; }
+  /* no navigation column here */
+  .piltover-layer { --p-left: 0px !important; }
+  .zaun-layer { --z-left: 0px !important; }
+  .n-plane, .p-plane, .z-plane { translate: none !important; }
 }

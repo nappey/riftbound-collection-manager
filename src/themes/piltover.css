@@ -1,10 +1,13 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   Piltover — the City of Progress as a hextech workshop. Arcane's Piltover
-   is Art Deco in whites, blues and golds; this theme sets brass, copper and
-   hextech blue on a night-navy blueprint: riveted brass panels, a brass
-   tab plate, Deco (Limelight) lettering, and a quiet, mechanical backdrop —
-   meshing gears, a glowing hextech core, a pressure gauge, pipes venting
-   steam — around a Deco window of Piltover's champions.
+   Piltover — the City of Progress, from inside a hextech workshop at night.
+   Pixel art: gears turning on a panelled wall, the lit city through an
+   arched brass window, and a crystal core glowing on the bench beside a desk
+   lamp. Panels are riveted brass plate and primary buttons are brass,
+   drawn in the same palette. Titles are Deco marquee letters (Limelight).
+
+   The art is drawn in Aseprite: the layered sources sit beside the PNGs in
+   piltover-art/. Frames are saved at 4x so they stay crisp without
+   image-rendering: pixelated, which a panel's card pictures would inherit.
 
    Scoped to [data-theme="piltover"]; loads after the other stylesheets so
    its tokens win. Pointer parallax lives in themeFx.js.
@@ -13,17 +16,15 @@
 [data-theme="piltover"] {
   color-scheme: dark;
 
-  --pv-paper: #0f1626;      /* night sky over Piltover */
+  --pv-paper: #0d1526;      /* the unlit workshop wall */
   --pv-gold: #d1a54a;       /* brass — lines, fills, the highlight */
   --pv-on-gold: #0f1626;    /* text sitting on gold */
   --pv-line: #b8913f;       /* deco borders: slightly deeper brass */
   --pv-shadow: #050811;     /* hard offset shadows */
   --pv-hex: #3594d6;        /* hextech blue */
   --pv-sky: #9fdcf0;        /* hexcrystal facet, flat */
-  --pv-steel: #3b5079;      /* dark motifs: small gear, airship */
-  --pv-steel-dark: #1b2641; /* skyline silhouette */
+  --pv-steel: #3b5079;
   --pv-green: #3fb07e;
-  --pv-copper: #b8743a;
   --pv-brass: linear-gradient(180deg, #ecca72 0%, #d1a54a 45%, #9c7128 100%);
   --pv-rivet: radial-gradient(circle at 40% 40%, #f6dd9a 0, #b88a34 40%, #5c4114 62%, transparent 70%);
 
@@ -60,17 +61,8 @@
   --shadow-2: 6px 6px 0 var(--pv-shadow);
 }
 
-/* ── Workshop surfaces: a faint hextech blueprint grid behind everything ── */
 html[data-theme="piltover"],
-html[data-theme="piltover"] body {
-  background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--pv-hex) 9%, transparent) 0 1px, transparent 1px 160px),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--pv-hex) 9%, transparent) 0 1px, transparent 1px 160px),
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--pv-hex) 4%, transparent) 0 1px, transparent 1px 32px),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--pv-hex) 4%, transparent) 0 1px, transparent 1px 32px),
-    radial-gradient(900px 600px at 85% 10%, color-mix(in srgb, var(--pv-hex) 10%, transparent), transparent 70%),
-    var(--pv-paper);
-}
+html[data-theme="piltover"] body { background: var(--pv-paper); }
 [data-theme="piltover"] * { backdrop-filter: none !important; }
 [data-theme="piltover"] ::selection { background: var(--pv-gold); color: var(--pv-on-gold); }
 [data-theme="piltover"] ::-webkit-scrollbar-thumb { background: var(--pv-steel); border-color: var(--pv-paper); }
@@ -78,123 +70,52 @@ html[data-theme="piltover"] body {
 /* ── Backdrop: hide the other themes' layers, show the workshop ── */
 [data-theme="piltover"] .theme-backdrop { height: 100vh; }
 [data-theme="piltover"] .theme-art { display: none; }
-.theme-shapes { display: none; }
-[data-theme="piltover"] .theme-shapes { display: block; position: absolute; inset: 0; }
+.piltover-layer { display: none; }
 
-.shp {
-  position: absolute;
-  /* gentle parallax (themeFx sets --mx/--my in -1..1) */
-  translate: calc(var(--mx, 0) * var(--depth, 10) * 1px) calc(var(--my, 0) * var(--depth, 10) * 1px);
-  transition: translate 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+/* One art pixel. The scene is 480 x 300 of them, sized to cover the space
+   beside the navigation column with a little spare for the parallax drift. */
+[data-theme="piltover"] .piltover-layer {
+  --p-left: 0px;
+  --p-w: max(100vw - var(--p-left) + 32px, 160vh);
+  --p-px: calc(var(--p-w) / 480);
+  display: block; position: absolute; inset: 0 0 0 var(--p-left); overflow: hidden;
+  image-rendering: pixelated;
 }
+html[data-theme="piltover"]:has(.rail) .piltover-layer { --p-left: 224px; }
+html[data-theme="piltover"]:has(.rail-narrow) .piltover-layer { --p-left: 64px; }
+html[data-theme="piltover"]:has(.platform-darwin .rail-narrow) .piltover-layer { --p-left: 84px; }
 
-/* Gears. Each pair meshes: the smaller one turns the other way, faster by
-   the tooth ratio, so the teeth stay engaged. */
-.shp-gear-big { width: 240px; height: 240px; top: 470px; right: -80px; fill: var(--pv-gold); --depth: 8; animation: pv-turn 40s linear infinite; }
-.shp-gear-small { width: 150px; height: 150px; top: 638px; right: 108px; fill: var(--pv-steel); --depth: 8; animation: pv-turn 25s linear infinite reverse; }
-.shp-gear-copper { width: 140px; height: 140px; left: 40px; bottom: 120px; fill: var(--pv-copper); --depth: 6; animation: pv-turn 36s linear infinite; }
-.shp-gear-tiny { width: 90px; height: 90px; left: 145px; bottom: 85px; fill: var(--pv-gold); --depth: 6; animation: pv-turn 24s linear infinite reverse; }
-:is(.shp-gear-big, .shp-gear-small, .shp-gear-copper, .shp-gear-tiny) path { filter: drop-shadow(0 4px 6px oklch(0 0 0 / 0.5)); }
+/* In a tall window the sides are cropped; 24% keeps the core in view */
+.p-stage { position: absolute; bottom: 0; left: calc((100vw - var(--p-left) - var(--p-w)) * 0.24); width: var(--p-w); height: calc(var(--p-px) * 300); }
+.p-plane { position: absolute; inset: 0; background: 0 0 / 100% 100% no-repeat; transition: translate 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* the city sits behind the opening in the wall, so it must not drift past the 4 art pixels drawn to spare */
+.p-city { background-image: url('../piltover-art/workshop-city.png'); translate: calc(var(--mx, 0) * 7px) 0; }
+.p-wall { background-image: url('../piltover-art/workshop-wall.png'); }
+.p-bench { background-image: url('../piltover-art/workshop-bench.png'); translate: calc(var(--mx, 0) * -7px) 0; }
+.p-glow { background-image: url('../piltover-art/workshop-glow.png'); animation: p-pulse 2.4s ease-in-out infinite alternate; }
 
-/* Hextech core: a glowing crystal in a riveted brass housing. */
-.shp-hexgate { width: 150px; height: 150px; bottom: 175px; left: 270px; stroke: var(--pv-gold); fill: none; --depth: 10; }
-.shp-hexgate .hexgate-ring { fill: var(--pv-gold); stroke: none; transform-origin: 100px 100px; animation: pv-turn 90s linear infinite; }
-.shp-hexgate circle:not(.hexgate-ring circle) { stroke: var(--pv-steel); }
-.shp-hexgate .hexgate-core {
-  fill: var(--pv-hex); stroke: var(--pv-sky); stroke-width: 2;
-  filter: drop-shadow(0 0 10px var(--pv-hex)) drop-shadow(0 0 22px color-mix(in srgb, var(--pv-hex) 60%, transparent));
-  animation: pv-glow 3.4s ease-in-out infinite;
+/* Gears: 16 drawn frames side by side. Every gear moves on four teeth per
+   loop and has a quarter as many spokes as teeth, so the loop has no jump. */
+.p-gears { position: absolute; background: 0 0 / 1600% 100% no-repeat; animation: p-strip 4.8s steps(16, jump-none) infinite; }
+.p-gears-left { left: 0; top: calc(var(--p-px) * 20); width: calc(var(--p-px) * 172); height: calc(var(--p-px) * 160); background-image: url('../piltover-art/gears-left.png'); }
+.p-gears-right { left: calc(var(--p-px) * 400); top: calc(var(--p-px) * 10); width: calc(var(--p-px) * 80); height: calc(var(--p-px) * 144); background-image: url('../piltover-art/gears-right.png'); }
+/* the crystal in its housing, and the gauge beside it: 8 frames */
+.p-core {
+  position: absolute; left: calc(var(--p-px) * 84); top: calc(var(--p-px) * 154); width: calc(var(--p-px) * 112); height: calc(var(--p-px) * 84);
+  background: url('../piltover-art/core.png') 0 0 / 800% 100% no-repeat; animation: p-strip 1.6s steps(8, jump-none) infinite;
 }
+@keyframes p-strip { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@keyframes p-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 
-/* Hextech crystals: drift slowly with a soft glow. */
-.shp-crystal { fill: var(--pv-hex); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--pv-hex) 70%, transparent)); animation: pv-float 7s ease-in-out infinite alternate; }
-.shp-crystal .facet { fill: var(--pv-sky); }
-.shp-crystal .facet2 { fill: #0a1020; opacity: 0.35; }
-.shp-crystal-a { width: 40px; height: 66px; top: 13%; left: 44%; --depth: 14; }
-.shp-crystal-b { width: 28px; height: 46px; top: 230px; right: 340px; --depth: 16; animation-delay: -3.5s; }
+/* The lamps go down behind working pages so text stays readable; the sign-in
+   page and the deck list get the full workshop. */
+.p-dusk { position: absolute; inset: 0; background: var(--pv-paper); opacity: 0.74; transition: opacity 0.5s; }
+html:has(:is(.auth-page, .db-gallery)) .p-dusk { opacity: 0; }
+/* the page title sits over the gold gears: shade the top of the wall behind it */
+html:has(.db-gallery) .piltover-layer::after { content: ''; position: absolute; inset: 0 0 auto; height: 170px; background: linear-gradient(180deg, var(--pv-paper) 45%, transparent); opacity: 0.88; }
 
-/* Pressure gauge: the needle hunts around its working pressure. */
-.shp-gauge { width: 104px; height: 104px; bottom: 34px; left: 282px; --depth: 8; }
-.shp-gauge .gauge-rim { fill: var(--pv-gold); }
-.shp-gauge .gauge-face { fill: #f1e8d4; }
-.shp-gauge .gauge-red { stroke: #c0392b; stroke-width: 6; fill: none; }
-.shp-gauge line { stroke: var(--pv-on-gold); stroke-width: 2; }
-.shp-gauge text { font: 700 9px var(--font-sans); fill: var(--pv-on-gold); letter-spacing: 0.1em; }
-.shp-gauge .gauge-needle { fill: #b0281b; transform-origin: 60px 60px; animation: pv-needle 7s ease-in-out infinite; }
-.shp-gauge .gauge-hub { fill: var(--pv-on-gold); stroke: var(--pv-gold); stroke-width: 2; }
-
-/* Brass pipes along the bottom, a valve wheel, and two vents. */
-.shp-pipes { width: 560px; height: 150px; left: 0; bottom: 0; --depth: 4; }
-.shp-pipe-right { width: 60px; height: 220px; right: 330px; bottom: 0; --depth: 4; }
-:is(.shp-pipes, .shp-pipe-right) .pipe { stroke: #8f6a28; stroke-width: 16; }
-:is(.shp-pipes, .shp-pipe-right) .pipe-hi { stroke: #e3be6a; stroke-width: 3; opacity: 0.7; }
-:is(.shp-pipes, .shp-pipe-right) .flange { fill: var(--pv-gold); stroke: #5c4114; stroke-width: 1.5; }
-.shp-pipes .valve { stroke: #c0392b; }
-.shp-pipes .valve-rim { fill: none; stroke: #c0392b; stroke-width: 5; }
-.shp-pipes .valve line { stroke-width: 3; }
-.shp-pipes .valve-hub { fill: var(--pv-gold); stroke: none; }
-.shp-pipes .valve { animation: pv-valve 9s ease-in-out infinite; transform-origin: 0 0; }
-
-/* Steam: soft puffs rising from each vent. */
-.p-steam { position: absolute; width: 0; height: 0; }
-.p-steam-left { left: 420px; bottom: 124px; }
-.p-steam-right { right: 360px; bottom: 196px; }
-.p-steam i {
-  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
-  background: radial-gradient(circle, oklch(0.95 0.01 250 / 0.55), oklch(0.95 0.01 250 / 0) 70%);
-  filter: blur(4px); opacity: 0;
-  animation: pv-steam 4.5s ease-out infinite;
-}
-.p-steam i:nth-child(2) { animation-delay: 1.5s; }
-.p-steam i:nth-child(3) { animation-delay: 3s; }
-.p-steam-right i { animation-duration: 5.2s; }
-
-/* Art Deco arch window: Riftbound champions of Piltover, one every 12s. */
-.p-window { width: 260px; height: 400px; top: 150px; right: 48px; --depth: 6; }
-.p-window-frame {
-  position: absolute; inset: 0 0 34px; border-radius: 130px 130px 0 0;
-  border: 3px solid var(--pv-gold); background: var(--bg-1); padding: 8px;
-  box-shadow: 0 14px 34px oklch(0 0 0 / 0.55), 0 0 26px color-mix(in srgb, var(--pv-hex) 18%, transparent);
-}
-.p-window-glass {
-  position: relative; width: 100%; height: 100%; overflow: hidden;
-  border-radius: 122px 122px 0 0; border: 1.5px solid var(--pv-line); background: var(--bg-2);
-}
-.p-slide { position: absolute; inset: 0; margin: 0; opacity: 0; animation: p-slide 60s linear infinite; }
-.p-slide-img { position: absolute; inset: 0; background: center 24% / cover no-repeat; animation: p-push 60s linear infinite; }
-.p-slide figcaption {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 10px 8px;
-  display: flex; flex-direction: column; align-items: center; gap: 1px;
-  background: var(--bg-1); border-top: 2px solid var(--pv-gold);
-}
-.p-slide figcaption b { font-family: 'Limelight', var(--font-sans); font-weight: 400; font-size: 17px; letter-spacing: 0.06em; color: var(--pv-gold); text-transform: uppercase; }
-.p-slide figcaption span { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-2); }
-.p-mullions { position: absolute; inset: 0; pointer-events: none; }
-.p-mullions::before { content: ''; position: absolute; left: 50%; top: 0; height: 42%; width: 2px; translate: -50% 0; background: var(--pv-gold); }
-.p-mullions::after { content: ''; position: absolute; left: 0; right: 0; top: 42%; height: 2px; background: var(--pv-gold); }
-.p-plinth { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; display: flex; flex-direction: column; align-items: center; }
-.p-plinth span { display: block; height: 12px; background: var(--pv-brass); border: 1px solid #5c4114; }
-.p-plinth span:first-child { width: 86%; margin-top: 4px; }
-.p-plinth span:last-child { width: 104%; }
-
-@keyframes p-slide { 0% { opacity: 0; } 3%, 20% { opacity: 1; } 23%, 100% { opacity: 0; } }
-@keyframes p-push { 0% { transform: scale(1.08); } 23%, 100% { transform: scale(1); } }
-@keyframes pv-turn { to { transform: rotate(360deg); } }
-@keyframes pv-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
-@keyframes pv-float { from { transform: translateY(-6px); } to { transform: translateY(8px); } }
-@keyframes pv-needle {
-  0% { transform: rotate(-20deg); } 30% { transform: rotate(38deg); } 34% { transform: rotate(31deg); }
-  60% { transform: rotate(52deg); } 64% { transform: rotate(46deg); } 100% { transform: rotate(-20deg); }
-}
-@keyframes pv-valve { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
-@keyframes pv-steam {
-  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
-  15% { opacity: 1; }
-  100% { opacity: 0; transform: translate(14px, -120px) scale(2.6); }
-}
-
-/* The card grid gets a veil so the workshop doesn't compete. */
-[data-theme="piltover"] .main.veil { background: color-mix(in srgb, var(--pv-paper) 86%, transparent); }
+/* the card grid is the busiest page, so it gets a little more on top */
+[data-theme="piltover"] .main.veil { background: color-mix(in srgb, var(--pv-paper) 30%, transparent); }
 
 /* ── Navigation column: brass-edged, the open page is a brass plate ── */
 [data-theme="piltover"] .rail { background: linear-gradient(180deg, #172238, var(--pv-paper) 30%); border-right: 2px solid var(--pv-line); box-shadow: 2px 0 0 #5c4114; }
@@ -213,7 +134,7 @@ html[data-theme="piltover"] body {
 /* ── Deco marquee headings (Limelight) ── */
 [data-theme="piltover"] .brand-name { font-family: 'Limelight', var(--font-sans); font-weight: 400; font-size: 16px; letter-spacing: 0.06em; color: var(--pv-gold); }
 [data-theme="piltover"] .brand-name .muted { color: var(--text-1); }
-[data-theme="piltover"] .content :is(h1, .settings-card > h2, .trade-col-head h2) {
+[data-theme="piltover"] :is(.content h1, .content .settings-card > h2, .content .trade-col-head h2, .auth-card h1, .db-gallery-title) {
   font-family: 'Limelight', var(--font-sans); font-weight: 400; letter-spacing: 0.05em; color: var(--pv-gold);
 }
 [data-theme="piltover"] .content h1 { font-size: 28px; }
@@ -227,16 +148,26 @@ html[data-theme="piltover"] body {
 [data-theme="piltover"] .btn:hover:not(:disabled) { border-color: var(--pv-gold); background: var(--bg-2); color: var(--pv-gold); }
 [data-theme="piltover"] .btn.ghost { border-color: transparent; background: transparent; }
 [data-theme="piltover"] .btn.ghost:hover:not(:disabled) { border-color: var(--pv-line); background: var(--bg-1); }
-[data-theme="piltover"] :is(.btn.primary, .seg button.active) {
-  background: var(--pv-brass); color: var(--pv-on-gold); border-color: #5c4114;
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.35), inset 0 -2px 0 oklch(0 0 0 / 0.2);
+[data-theme="piltover"] .seg button.active { background: var(--pv-brass); color: var(--pv-on-gold); border-color: #5c4114; }
+/* drawn over the button's box, so its size doesn't change; the flat color shows until the picture loads */
+[data-theme="piltover"] .btn.primary {
+  color: var(--pv-on-gold); background: var(--pv-gold); border-color: transparent; box-shadow: none;
+  border-image: url('../piltover-art/frame-button.png') 20 fill / 10px;
 }
-[data-theme="piltover"] .btn.primary:hover:not(:disabled) { filter: brightness(1.08); color: var(--pv-on-gold); }
+[data-theme="piltover"] .btn.primary:hover:not(:disabled) { background: var(--pv-gold); filter: brightness(1.1); color: var(--pv-on-gold); }
 [data-theme="piltover"] .seg { border: 1.5px solid var(--pv-line); border-radius: 4px; background: var(--bg-1); }
 [data-theme="piltover"] .seg button { border-radius: 2px; transition: background 0.2s, color 0.2s; }
 
 /* ── Riveted brass plating ── */
-[data-theme="piltover"] :is(.nav-dock, .settings-card, .trade-col, .export-options) {
+[data-theme="piltover"] :is(.settings-card, .trade-col, .export-options, .auth-card, .db-gallery-empty, .db-line-group:not(.db-drop)) {
+  border: 12px solid transparent; border-radius: 0; background: var(--bg-1) padding-box; box-shadow: none;
+  border-image: url('../piltover-art/frame-panel.png') 40 fill / 20px / 4px;
+}
+[data-theme="piltover"] .db-gallery-empty { color: var(--text-1); }
+[data-theme="piltover"] .auth-card { padding: 20px; }
+/* standalone deck builder: the footer sits over the bench */
+[data-theme="piltover"] .web-footer { background: color-mix(in srgb, var(--pv-paper) 84%, transparent); color: var(--text-2); }
+[data-theme="piltover"] .nav-dock {
   border: 2px solid var(--pv-line); border-radius: 6px;
   background:
     var(--pv-rivet) 8px 8px / 7px 7px no-repeat,
@@ -305,18 +236,8 @@ html[data-theme="piltover"] body {
 .fx-burst > i { position: absolute; display: block; translate: -50% -50%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .shp, .shp *, .p-steam i, .p-slide, .p-slide-img { animation: none !important; }
-  .shp { transition: none; }
-  .p-slide:first-child { opacity: 1; }
+  .p-gears, .p-core, .p-glow { animation: none !important; }
   ::view-transition-new(root) { animation: none; }
 }
 
-/* Theme picker preview: a few workshop pieces shrunk into the card (any theme). */
-.theme-card-shapes { display: block !important; position: absolute; inset: 0; background: #0f1626; overflow: hidden; }
-.theme-card-shapes .shp { translate: none; }
-.theme-card-shapes .shp-gear-big { width: 96px; height: 96px; top: -18px; right: -18px; }
-.theme-card-shapes .shp-gear-small { width: 60px; height: 60px; top: 50px; right: 52px; }
-.theme-card-shapes .shp-crystal-a { width: 20px; height: 32px; top: 18px; left: 34%; }
-.theme-card-shapes .shp-hexgate { width: 64px; height: 64px; bottom: -10px; left: 8px; }
-.theme-card-shapes :is(.p-window, .shp-crystal-b, .shp-gear-copper, .shp-gear-tiny, .shp-gauge, .shp-pipes, .shp-pipe-right, .p-steam) { display: none; }
 [data-theme="piltover"] .rail .brand-name { font-size: 14px; letter-spacing: 0; }

@@ -12,15 +12,17 @@ import { reduceMotion } from '../utils/displayPrefs';
 const BURSTS = {
   piltover: { count: 0 }, // parallax only — no bursts
   noxus: {
-    colors: ['#ff6a2a', '#ffb347', '#d42a3c', '#ffd27a'],
+    colors: ['#ec7735', '#f7ab4c', '#d2482f', '#fbdd90'],
     shapes: [null], // embers
+    square: true, // pixels, like the backdrop
     count: 9,
     glow: true,
     gravity: 30,
   },
   zaun: {
-    colors: ['#3df58a', '#b14bff', '#ff3fa4', '#3ee6f0'],
-    shapes: [null], // round droplets
+    colors: ['#86ee7e', '#b565e8', '#ff4fa8', '#45d6dc'],
+    shapes: [null], // droplets
+    square: true,
     count: 11,
     glow: true,
     gravity: 46,
@@ -39,9 +41,9 @@ function burst(x, y, cfg) {
     const shape = cfg.shapes[i % cfg.shapes.length];
     p.style.background = color;
     if (shape) p.style.clipPath = shape;
-    else p.style.borderRadius = '50%';
+    else if (!cfg.square) p.style.borderRadius = '50%';
     if (cfg.glow) p.style.boxShadow = `0 0 8px ${color}, 0 0 2px ${color}`;
-    const size = shape ? 10 : 4 + Math.random() * 6;
+    const size = shape ? 10 : cfg.square ? 3 * (1 + Math.floor(Math.random() * 2)) : 4 + Math.random() * 6;
     p.style.width = `${size}px`;
     p.style.height = `${size}px`;
     // Fan out, biased upward so droplets can arc over and fall.

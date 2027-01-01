@@ -1,10 +1,13 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   Noxus — the Empire. Crimson and black iron with gold trim: a war-red sky
-   over a panorama of League of Legends splash art (Darius, Swain, Ambessa,
-   Katarina), a swaying war banner carrying Riftbound champions, a fortress
-   line of iron spikes, embers on the wind, and Roman-inscription capitals
-   (Cinzel). UI is hard and angular: parallelogram tab plates, decisive
-   motion, crimson edges.
+   Noxus — the Empire. The Immortal Bastion at dusk, as pixel art: a low sun,
+   the fortress lit along its sunward edges, the legion massed below, and two
+   standards waving at the screen edges. Panels are riveted iron and primary
+   buttons are forged crimson, drawn in the same palette. Titles are
+   Roman-inscription capitals (Cinzel).
+
+   The art is drawn in Aseprite: the layered sources sit beside the PNGs in
+   noxus-art/. Frames are saved at 4x so they stay crisp without
+   image-rendering: pixelated, which a panel's card pictures would inherit.
 
    Scoped to [data-theme="noxus"]; loads after the other stylesheets so its
    tokens win. Ember sparks on click and parallax live in themeFx.js.
@@ -13,11 +16,11 @@
 [data-theme="noxus"] {
   color-scheme: dark;
 
-  --nx-crimson: #d42a3c;
-  --nx-blood: #8e1424;
-  --nx-gold: #c9a24a;
-  --nx-ember: #ff6a2a;
-  --nx-iron: #1a1416;
+  --nx-crimson: #c93531;
+  --nx-blood: #7d202c;
+  --nx-gold: #cf9a45;
+  --nx-ember: #ec7735;
+  --nx-iron: #231d22;
   --nx-display: 'Cinzel', var(--font-sans);
 
   --th-hue: 20;
@@ -27,12 +30,12 @@
   --ambient: var(--nx-ember);
   --on-accent: #fff;
 
-  --bg-0: #0c0809;
-  --bg-1: #151012;
-  --bg-2: #1c1517;
-  --bg-3: #261c1f;
-  --border-0: #33262a;
-  --border-1: #5a3a3f;
+  --bg-0: #0b0709;
+  --bg-1: #160c11;
+  --bg-2: #201218;
+  --bg-3: #2e1a21;
+  --border-0: #3a2329;
+  --border-1: #63383c;
   --text-0: #f1e6e3;
   --text-1: #c9b8b4;
   --text-2: #ab9b97;
@@ -41,9 +44,9 @@
   --accent-soft: color-mix(in srgb, var(--nx-crimson) 15%, transparent);
   --accent-line: color-mix(in srgb, var(--nx-crimson) 55%, transparent);
   --accent-glow: color-mix(in srgb, var(--nx-crimson) 35%, transparent);
-  --accent-text: #f0707d;   /* crimson is too dark to read as text */
-  --accent-hi: #e8495a;
-  --accent-2-hi: #e0bd6a;
+  --accent-text: #f0786c;   /* crimson is too dark to read as text */
+  --accent-hi: #e2574a;
+  --accent-2-hi: #f7ab4c;
 
   --radius-sm: 1px;
   --radius-md: 2px;
@@ -68,69 +71,42 @@ html[data-theme="noxus"] body {
 .noxus-layer { display: none; }
 [data-theme="noxus"] .noxus-layer { display: block; position: absolute; inset: 0; overflow: hidden; }
 
-/* splash panorama: four slides on a 48s loop, slow pan, crimson grade */
-.n-panorama {
-  position: absolute; top: 0; left: 0; right: 0; height: 560px;
-  translate: calc(var(--mx, 0) * -10px) 0; transition: translate 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-  -webkit-mask-image: linear-gradient(180deg, black 30%, transparent 100%);
-  mask-image: linear-gradient(180deg, black 30%, transparent 100%);
+/* One art pixel. The scene is 480 x 300 of them, sized to cover the window
+   with a little spare at the sides for the parallax drift. */
+.noxus-layer {
+  --n-w: max(100vw + 32px, 160vh);
+  --n-px: calc(var(--n-w) / 480);
+  --n-left: 0px;
+  image-rendering: pixelated;
 }
-.n-pano-slide {
-  position: absolute; inset: 0 -40px; background: center 22% / cover no-repeat;
-  opacity: 0; filter: saturate(0.85) contrast(1.1);
-  animation: n-pano 48s linear infinite;
-}
-@keyframes n-pano {
-  0% { opacity: 0; transform: translateX(-20px); }
-  4%, 25% { opacity: 0.3; }
-  30% { opacity: 0; transform: translateX(20px); }
-  100% { opacity: 0; transform: translateX(20px); }
-}
-.n-pano-tint { position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--nx-blood) 55%, transparent), transparent 80%); mix-blend-mode: multiply; }
+/* keep the left standard clear of the navigation column */
+html:has(.rail) .noxus-layer { --n-left: 224px; }
+html:has(.rail-narrow) .noxus-layer { --n-left: 64px; }
+html:has(.platform-darwin .rail-narrow) .noxus-layer { --n-left: 84px; }
 
-/* fortress line of iron spikes */
-.n-spikes { position: absolute; left: 0; bottom: 0; width: 100%; height: 150px; fill: #170f11; translate: calc(var(--mx, 0) * 6px) 0; transition: translate 1s; }
-.n-spikes path:nth-child(3n) { fill: #22171a; }
+/* In a tall window the sides are cropped; 68% keeps the sun and keep in view */
+.n-stage { position: absolute; bottom: 0; left: calc((100vw - var(--n-w)) * 0.68); width: var(--n-w); height: calc(var(--n-px) * 300); }
+.n-plane { position: absolute; inset: 0; background: 0 0 / 100% 100% no-repeat; transition: translate 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.n-sky { background-image: url('../noxus-art/bastion-sky.png'); translate: calc(var(--mx, 0) * -2px) 0; }
+.n-keep { background-image: url('../noxus-art/bastion-keep.png'); translate: calc(var(--mx, 0) * -5px) 0; }
+.n-legion { background-image: url('../noxus-art/bastion-legion.png'); translate: calc(var(--mx, 0) * -10px) 0; }
+.n-rampart { background-image: url('../noxus-art/bastion-rampart.png'); }
 
-/* war banners */
-.n-banner { position: absolute; transform-origin: 50% 0; animation: n-sway 7s ease-in-out infinite alternate; }
-.n-banner-main { top: 150px; right: 56px; width: 236px; --depth: 8; translate: calc(var(--mx, 0) * 8px) 0; transition: translate 1s; }
-.n-banner-small { bottom: 150px; left: 34px; width: 92px; animation-duration: 8.5s; animation-delay: -3s; }
-.n-rod { position: relative; height: 10px; margin: 0 -18px; background: linear-gradient(180deg, #4a3c3e, #1a1214); border-radius: 5px; box-shadow: 0 3px 6px oklch(0 0 0 / 0.6); }
-.n-rod i { position: absolute; top: -5px; width: 14px; height: 20px; background: var(--nx-gold); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.n-rod i:first-child { left: -6px; }
-.n-rod i:last-child { right: -6px; }
-.n-cloth {
-  position: relative; margin-top: -2px;
-  background: linear-gradient(180deg, #9c1729, #6d0f1c);
-  border-left: 3px solid var(--nx-gold); border-right: 3px solid var(--nx-gold);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 46px), 0 100%);
-  padding: 14px 14px 66px;
-  box-shadow: inset 0 0 40px oklch(0 0 0 / 0.45);
+/* standards: eight drawn frames side by side */
+.n-standard {
+  position: absolute; bottom: calc(var(--n-px) * 12); height: calc(var(--n-px) * 232);
+  background: 0 0 / 800% 100% no-repeat; animation: n-wave 1.44s steps(8, jump-none) infinite;
 }
-.n-banner-small .n-cloth { padding: 18px 10px 54px; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 30px), 0 100%); }
-@keyframes n-sway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+.n-standard-left { left: calc(var(--n-left) + var(--n-px) * 8); width: calc(var(--n-px) * 60); background-image: url('../noxus-art/standard-left.png'); }
+.n-standard-right { right: 0; width: calc(var(--n-px) * 62); background-image: url('../noxus-art/standard-right.png'); animation-delay: -0.5s; }
+@keyframes n-wave { from { background-position: 0 0; } to { background-position: 100% 0; } }
 
-.n-portrait { position: relative; aspect-ratio: 420 / 430; border: 2px solid var(--nx-gold); background: var(--nx-iron); overflow: hidden; }
-.n-slide { position: absolute; inset: 0; margin: 0; opacity: 0; animation: n-slide 48s linear infinite; }
-.n-slide-img { position: absolute; inset: 0 0 46px; background: center 20% / cover no-repeat; }
-.n-slide figcaption {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 46px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: var(--nx-iron); border-top: 2px solid var(--nx-gold);
-}
-.n-slide figcaption b { font-family: var(--nx-display); font-weight: 700; font-size: 16px; letter-spacing: 0.12em; color: var(--nx-gold); text-transform: uppercase; }
-.n-slide figcaption span { font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-2); }
-@keyframes n-slide { 0% { opacity: 0; } 4%, 23% { opacity: 1; } 27%, 100% { opacity: 0; } }
-.n-emblem { display: block; width: 100%; fill: var(--nx-gold); filter: drop-shadow(0 2px 0 oklch(0 0 0 / 0.5)); }
-
-/* embers rising */
+/* embers: single pixels on the wind */
 .n-embers span {
-  position: absolute; bottom: -10px; border-radius: 50%;
-  background: var(--nx-ember); box-shadow: 0 0 6px var(--nx-ember), 0 0 12px color-mix(in srgb, var(--nx-ember) 60%, transparent);
-  animation: n-ember linear infinite;
+  position: absolute; bottom: -10px; width: calc(var(--n-px) * var(--size)); height: calc(var(--n-px) * var(--size));
+  background: var(--nx-ember); animation: n-ember linear infinite;
 }
-.n-embers span:nth-child(3n) { background: #ffd27a; box-shadow: 0 0 6px #ffb347; }
+.n-embers span:nth-child(3n) { background: #f7ab4c; }
 @keyframes n-ember {
   0% { transform: translate(0, 0); opacity: 0; }
   10% { opacity: 1; }
@@ -139,13 +115,18 @@ html[data-theme="noxus"] body {
   100% { transform: translate(10px, -95vh); opacity: 0; }
 }
 
-/* the card grid gets a dark veil so the war doesn't compete */
-[data-theme="noxus"] .main.veil { background: color-mix(in srgb, var(--bg-0) 84%, transparent); }
+/* Night falls behind working pages so text stays readable; the sign-in page
+   and the deck list get the full sunset. */
+.n-dusk { position: absolute; inset: 0; background: var(--bg-0); opacity: 0.74; transition: opacity 0.5s; }
+html:has(:is(.auth-page, .db-gallery)) .n-dusk { opacity: 0; }
+
+/* the card grid is the busiest page, so it gets a little more on top */
+[data-theme="noxus"] .main.veil { background: color-mix(in srgb, var(--bg-0) 30%, transparent); }
 
 /* ── Imperial capitals (Cinzel) ── */
 [data-theme="noxus"] .brand-name { font-family: var(--nx-display); font-weight: 700; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-0); }
 [data-theme="noxus"] .brand-name .muted { color: var(--nx-crimson); }
-[data-theme="noxus"] .content :is(h1, .settings-card > h2, .trade-col-head h2) {
+[data-theme="noxus"] :is(.content h1, .content .settings-card > h2, .content .trade-col-head h2, .auth-card h1, .db-gallery-title) {
   font-family: var(--nx-display); font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--nx-gold);
 }
 [data-theme="noxus"] .content h1 { font-size: 26px; }
@@ -167,10 +148,13 @@ html[data-theme="noxus"] body {
 /* ── Iron and crimson controls ── */
 [data-theme="noxus"] .btn { border-radius: 2px; border-color: var(--border-1); transition: border-color 0.15s, background 0.15s, color 0.15s; }
 [data-theme="noxus"] .btn:hover:not(:disabled) { border-color: var(--nx-crimson); color: #fff; background: color-mix(in srgb, var(--nx-crimson) 18%, var(--bg-2)); }
-[data-theme="noxus"] :is(.btn.primary, .seg button.active) {
-  background: linear-gradient(180deg, #e0394a, var(--nx-blood)); color: #fff; border-color: var(--nx-blood);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--nx-gold) 70%, transparent);
+[data-theme="noxus"] .seg button.active { background: var(--nx-blood); color: #fff; border-color: var(--nx-blood); }
+/* drawn over the button's box, so its size doesn't change; the flat color shows until the picture loads */
+[data-theme="noxus"] .btn.primary {
+  color: #fff; background: var(--nx-blood); border-color: transparent; box-shadow: none;
+  border-image: url('../noxus-art/frame-button.png') 20 fill / 10px;
 }
+[data-theme="noxus"] .btn.primary:hover:not(:disabled) { background: var(--nx-blood); filter: brightness(1.15); }
 [data-theme="noxus"] .seg { border-radius: 2px; }
 
 /* ── Dock: angular iron plates; a crimson parallelogram strikes between tabs ── */
@@ -208,12 +192,15 @@ html[data-theme="noxus"] body {
 [data-theme="noxus"] .page-enter { animation: n-strike 0.28s cubic-bezier(0.7, 0, 0.2, 1); }
 @keyframes n-strike { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
-/* ── Panels and cards: iron with a crimson edge ── */
-[data-theme="noxus"] :is(.settings-card, .trade-col, .export-options) {
-  border-radius: 2px; border-color: var(--border-1); border-top: 2px solid var(--nx-crimson);
-  background: var(--bg-1);
-  box-shadow: 0 14px 34px oklch(0 0 0 / 0.5);
+/* ── Panels: riveted iron ── */
+[data-theme="noxus"] :is(.settings-card, .trade-col, .export-options, .auth-card, .db-gallery-empty, .db-line-group:not(.db-drop)) {
+  border: 12px solid transparent; border-radius: 0; background: var(--bg-1) padding-box; box-shadow: none;
+  border-image: url('../noxus-art/frame-panel.png') 40 fill / 20px / 4px;
 }
+[data-theme="noxus"] .db-gallery-empty { color: var(--text-1); }
+[data-theme="noxus"] .auth-card { padding: 20px; }
+
+/* ── Cards ── */
 [data-theme="noxus"] .card-cell { border-color: var(--border-0); transition: transform 0.18s ease, border-color 0.18s, box-shadow 0.18s; }
 [data-theme="noxus"] .card-cell:hover { transform: translateY(-3px); border-color: var(--nx-crimson); box-shadow: 0 14px 30px oklch(0 0 0 / 0.6), 0 0 18px color-mix(in srgb, var(--nx-crimson) 25%, transparent); }
 [data-theme="noxus"] .card-cell.s-playset { border-color: color-mix(in srgb, var(--nx-gold) 55%, transparent); }
@@ -221,8 +208,9 @@ html[data-theme="noxus"] body {
 [data-theme="noxus"] .sync-pill { border-radius: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.n-pano-slide, .n-banner, .n-slide, .n-embers span), [data-theme="noxus"] .page-enter { animation: none !important; }
-  .n-pano-slide:first-child { opacity: 0.3; }
-  .n-slide:first-child { opacity: 1; }
+  :is(.n-standard, .n-embers span), [data-theme="noxus"] .page-enter { animation: none !important; }
+  .n-embers { display: none; }
 }
 [data-theme="noxus"] .rail .brand-name { font-size: 12px; letter-spacing: 0; }
+/* standalone deck builder: the footer sits over the legion */
+[data-theme="noxus"] .web-footer { background: color-mix(in srgb, var(--bg-0) 84%, transparent); color: var(--text-2); }

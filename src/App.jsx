@@ -670,12 +670,12 @@ function GameApp({ game }) {
   }, [allCards, collection, foilCollection, game]);
 
   if (loading) return (
-    <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: 'var(--text-2)', fontFamily: 'var(--font-mono)'}}>
+    <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', position: 'relative', zIndex: 1, color: 'var(--text-2)', fontFamily: 'var(--font-mono)'}}>
       Loading {game.label} cards…{progress && progress.total ? ` (${progress.done}/${progress.total})` : ''}
     </div>
   );
   if (error) return (
-    <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: 'var(--miss)'}}>
+    <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', position: 'relative', zIndex: 1, color: 'var(--miss)'}}>
       Failed to load: {error}
     </div>
   );

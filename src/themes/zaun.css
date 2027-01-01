@@ -1,11 +1,13 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   Zaun — the Undercity. Arcane lights Zaun in sickly neon greens, purples
-   and pinks cutting through smog and shadow, with Art Nouveau's long
-   organic curves and a punk streak; magic comes "through chemicals". So:
-   smog-black surfaces, chemtech green / Shimmer purple / Jinx pink neon
-   that glows and flickers, organic asymmetric corners, graffiti headings
-   (Rubik Wet Paint), glitchy transitions, and Riftbound champion art from
-   Zaun (Jinx, Vi, Ekko, Viktor) cross-fading in the backdrop.
+   Zaun — the Undercity: a rainy night on the Lanes, outside The Last Drop.
+   Pixel art: a green neon bar sign, warm windows, a stuttering pink sign and
+   a wet street that throws it all back. Panels are ringed with bent neon
+   tube and primary buttons are lit glass, drawn in the same palette.
+   Headings are graffiti (Rubik Wet Paint); pages and cards glitch.
+
+   The art is drawn in Aseprite: the layered sources sit beside the PNGs in
+   zaun-art/. Frames are saved at 4x so they stay crisp without
+   image-rendering: pixelated, which a panel's card pictures would inherit.
 
    Scoped to [data-theme="zaun"]; loads after the other stylesheets so its
    tokens win. Click splashes and parallax live in themeFx.js.
@@ -14,11 +16,11 @@
 [data-theme="zaun"] {
   color-scheme: dark;
 
-  --z-green: #3df58a;   /* chemtech */
-  --z-purple: #b14bff;  /* Shimmer */
-  --z-pink: #ff3fa4;    /* Jinx */
-  --z-cyan: #3ee6f0;
-  --z-smog: #090d0b;
+  --z-green: #86ee7e;   /* chemtech */
+  --z-purple: #b565e8;  /* Shimmer */
+  --z-pink: #ff4fa8;    /* Jinx */
+  --z-cyan: #45d6dc;
+  --z-smog: #070c0d;
   --z-display: 'Rubik Wet Paint', var(--font-sans);
 
   --th-hue: 160;
@@ -29,11 +31,11 @@
   --on-accent: #06110b;
 
   --bg-0: var(--z-smog);
-  --bg-1: #0f1513;
-  --bg-2: #151d1a;
-  --bg-3: #1d2723;
-  --border-0: #24302b;
-  --border-1: #3a5046;
+  --bg-1: #0a1213;
+  --bg-2: #121d1e;
+  --bg-3: #1a292a;
+  --border-0: #223233;
+  --border-1: #385250;
   --text-0: #e6f2ea;
   --text-1: #b9cbbf;
   --text-2: #97ab9f;
@@ -42,114 +44,71 @@
   --accent-soft: color-mix(in srgb, var(--z-green) 13%, transparent);
   --accent-line: color-mix(in srgb, var(--z-green) 45%, transparent);
   --accent-glow: color-mix(in srgb, var(--z-green) 45%, transparent);
-  --accent-hi: #7dffb4;
-  --accent-2-hi: #c983ff;
+  --accent-hi: #a8f58a;
+  --accent-2-hi: #cf93f5;
 
-  /* Art Nouveau: organic, asymmetric corners */
-  --radius-lg: 14px 4px 14px 4px;
-  --radius-xl: 20px 6px 20px 6px;
+  /* bent glass tube: small, even corners */
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
-/* ── Smoggy page background ── */
 html[data-theme="zaun"],
-html[data-theme="zaun"] body {
-  background:
-    radial-gradient(900px 600px at 0% 100%, color-mix(in srgb, var(--z-green) 9%, transparent), transparent 60%),
-    radial-gradient(900px 700px at 100% 0%, color-mix(in srgb, var(--z-purple) 12%, transparent), transparent 60%),
-    var(--z-smog);
-}
+html[data-theme="zaun"] body { background: var(--z-smog); }
 [data-theme="zaun"] ::selection { background: var(--z-pink); color: #fff; }
 [data-theme="zaun"] ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--z-purple) 55%, var(--bg-2)); }
 
-/* ── Backdrop: hide the other themes' layers, show Zaun's ── */
+/* ── Backdrop: hide the other themes' layers, show the street ── */
 [data-theme="zaun"] .theme-backdrop { height: 100vh; }
 [data-theme="zaun"] .theme-art { display: none; }
 .zaun-layer { display: none; }
-[data-theme="zaun"] .zaun-layer { display: block; position: absolute; inset: 0; overflow: hidden; }
 
-/* drifting smog */
-.z-smog { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.5; animation: z-drift 26s ease-in-out infinite alternate; }
-.z-smog-a { width: 620px; height: 420px; left: -120px; bottom: -120px; background: color-mix(in srgb, var(--z-green) 30%, transparent); }
-.z-smog-b { width: 560px; height: 460px; right: 10%; top: -160px; background: color-mix(in srgb, var(--z-purple) 32%, transparent); animation-duration: 32s; animation-delay: -8s; }
-.z-smog-c { width: 460px; height: 320px; left: 40%; top: 40%; background: color-mix(in srgb, var(--z-pink) 16%, transparent); animation-duration: 38s; animation-delay: -14s; }
-@keyframes z-drift {
-  from { transform: translate(-40px, 20px) scale(1); }
-  to { transform: translate(60px, -30px) scale(1.15); }
+/* One art pixel. The scene is 480 x 300 of them, sized to cover the space
+   beside the navigation column with a little spare for the parallax drift. */
+[data-theme="zaun"] .zaun-layer {
+  --z-left: 0px;
+  --z-w: max(100vw - var(--z-left) + 32px, 160vh);
+  --z-px: calc(var(--z-w) / 480);
+  display: block; position: absolute; inset: 0 0 0 var(--z-left); overflow: hidden;
+  image-rendering: pixelated;
 }
+html[data-theme="zaun"]:has(.rail) .zaun-layer { --z-left: 224px; }
+html[data-theme="zaun"]:has(.rail-narrow) .zaun-layer { --z-left: 64px; }
+html[data-theme="zaun"]:has(.platform-darwin .rail-narrow) .zaun-layer { --z-left: 84px; }
 
-/* champion art: four slides cross-fading on a 48s loop, slow push-in */
-.z-art {
-  position: absolute; top: 40px; right: -40px; width: 780px; height: 560px;
-  translate: calc(var(--mx, 0) * -14px) calc(var(--my, 0) * -10px);
-  transition: translate 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-  -webkit-mask-image: radial-gradient(closest-side, black 35%, transparent 100%);
-  mask-image: radial-gradient(closest-side, black 35%, transparent 100%);
-}
-.z-art-slide {
-  position: absolute; inset: 0; background: center 30% / cover no-repeat;
-  opacity: 0; filter: saturate(1.2) contrast(1.05);
-  animation: z-slide 48s linear infinite;
-}
-@keyframes z-slide {
-  0% { opacity: 0; transform: scale(1.08); }
-  4% { opacity: 0.34; }
-  25% { opacity: 0.34; }
-  30% { opacity: 0; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1); }
-}
-.z-art-tint {
-  position: absolute; inset: 0; mix-blend-mode: color; opacity: 0.35;
-  background: linear-gradient(135deg, var(--z-green), var(--z-purple) 55%, var(--z-pink));
-}
+/* In a tall window the sides are cropped; 68% keeps the bar in view */
+.z-stage { position: absolute; bottom: 0; left: calc((100vw - var(--z-left) - var(--z-w)) * 0.68); width: var(--z-w); height: calc(var(--z-px) * 300); overflow: hidden; }
+.z-plane { position: absolute; inset: 0; background: 0 0 / 100% 100% no-repeat; }
+.z-street { background-image: url('../zaun-art/lanes-street.png'); }
+/* the street with the pink sign dark, shown for a moment now and then */
+.z-sign-off { background-image: url('../zaun-art/lanes-sign-off.png'); opacity: 0; animation: z-stutter 11s steps(1) infinite; }
+/* overhead cables hang nearest, so they drift with the pointer */
+.z-cables { background-image: url('../zaun-art/lanes-cables.png'); translate: calc(var(--mx, 0) * -7px) 0; transition: translate 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
-/* Art Nouveau pipes with neon fluid running up them */
-.z-pipes { position: absolute; left: -30px; top: 0; width: 120px; height: 100%; opacity: 0.75; translate: calc(var(--mx, 0) * 8px) 0; transition: translate 1s; }
-.z-pipe { stroke: #1a2420; stroke-width: 16; }
-.z-pipe.thin { stroke-width: 9; }
-.z-flow {
-  stroke: var(--z-green); stroke-width: 3; stroke-dasharray: 18 26;
-  filter: drop-shadow(0 0 4px var(--z-green));
-  animation: z-flow 2.4s linear infinite;
-}
-.z-flow.thin { stroke: var(--z-purple); stroke-width: 2; filter: drop-shadow(0 0 4px var(--z-purple)); animation-duration: 1.8s; }
-@keyframes z-flow { to { stroke-dashoffset: -88; } }
+/* Reflections and steam: 8 drawn frames side by side */
+.z-wet, .z-steam { position: absolute; background: 0 0 / 800% 100% no-repeat; animation: z-strip 1.2s steps(8, jump-none) infinite; }
+.z-wet { left: 0; top: calc(var(--z-px) * 224); width: 100%; height: calc(var(--z-px) * 76); background-image: url('../zaun-art/wet-street.png'); }
+.z-steam { left: calc(var(--z-px) * 172); top: calc(var(--z-px) * 130); width: calc(var(--z-px) * 64); height: calc(var(--z-px) * 96); background-image: url('../zaun-art/steam.png'); animation-duration: 1.6s; }
 
-/* graffiti that sprays itself on, fades, and comes back */
-.z-graffiti { position: absolute; left: 30%; bottom: 4%; width: 300px; height: 200px; opacity: 0.8; translate: calc(var(--mx, 0) * 18px) calc(var(--my, 0) * 10px); transition: translate 1s; }
-.z-spray { stroke-width: 7; stroke-dasharray: 1; stroke-dashoffset: 1; animation: z-spray 16s ease-in-out infinite; }
-.z-spray.pink { stroke: var(--z-pink); filter: drop-shadow(0 0 5px var(--z-pink)); }
-.z-spray.cyan { stroke: var(--z-cyan); filter: drop-shadow(0 0 5px var(--z-cyan)); animation-delay: 0.6s; }
-.z-spray.green { stroke: var(--z-green); filter: drop-shadow(0 0 5px var(--z-green)); animation-delay: 1.2s; }
-.z-spray:nth-child(3) { animation-delay: 0.3s; }
-@keyframes z-spray {
-  0% { stroke-dashoffset: 1; opacity: 1; }
-  10%, 80% { stroke-dashoffset: 0; opacity: 1; }
-  92%, 100% { stroke-dashoffset: 0; opacity: 0; }
-}
+/* Each sheet of rain tiles top to bottom, so sliding it by its own height loops */
+.z-rain { position: absolute; left: 0; top: calc(var(--z-px) * -300); width: 100%; height: calc(var(--z-px) * 600); background: 0 0 / 100% 50% repeat-y; animation: z-fall 1.5s steps(30) infinite; }
+.z-rain-far { background-image: url('../zaun-art/rain-far.png'); }
+.z-rain-near { background-image: url('../zaun-art/rain-near.png'); animation-duration: 0.9s; animation-timing-function: steps(20); }
+@keyframes z-strip { from { background-position: 0 0; } to { background-position: 100% 0; } }
+@keyframes z-fall { to { transform: translateY(50%); } }
+@keyframes z-stutter { 0%, 100% { opacity: 0; } 94% { opacity: 1; } 95% { opacity: 0; } 96.5% { opacity: 1; } 98.5% { opacity: 0; } }
 
-/* chem bubbles rising */
-.z-bubbles span {
-  position: absolute; bottom: -20px; border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--z-green) 80%, transparent);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--z-green) 60%, transparent), inset 0 0 4px color-mix(in srgb, var(--z-green) 40%, transparent);
-  animation: z-rise linear infinite;
-}
-.z-bubbles span:nth-child(3n) { border-color: color-mix(in srgb, var(--z-purple) 85%, transparent); box-shadow: 0 0 6px var(--z-purple); }
-@keyframes z-rise {
-  0% { transform: translate(0, 0); opacity: 0; }
-  10% { opacity: 0.9; }
-  50% { transform: translate(14px, -50vh); }
-  90% { opacity: 0.7; }
-  100% { transform: translate(-10px, -100vh); opacity: 0; }
-}
+/* The lights go down behind working pages so text stays readable; the sign-in
+   page and the deck list get the full street. */
+.z-dusk { position: absolute; inset: 0; background: var(--z-smog); opacity: 0.76; transition: opacity 0.5s; }
+html:has(:is(.auth-page, .db-gallery)) .z-dusk { opacity: 0; }
 
-/* The card grid gets a smog veil so the backdrop doesn't compete. */
-[data-theme="zaun"] .main.veil { background: color-mix(in srgb, var(--z-smog) 80%, transparent); }
+/* the card grid is the busiest page, so it gets a little more on top */
+[data-theme="zaun"] .main.veil { background: color-mix(in srgb, var(--z-smog) 30%, transparent); }
 
 /* ── Graffiti headings ── */
 [data-theme="zaun"] .brand-name { font-family: var(--z-display); font-weight: 400; font-size: 17px; letter-spacing: 0.02em; color: var(--z-green); text-shadow: 0 0 10px var(--accent-glow); }
 [data-theme="zaun"] .brand-name .muted { color: var(--z-pink); text-shadow: 0 0 10px color-mix(in srgb, var(--z-pink) 50%, transparent); }
-[data-theme="zaun"] .content :is(h1, .settings-card > h2, .trade-col-head h2) {
+[data-theme="zaun"] :is(.content h1, .content .settings-card > h2, .content .trade-col-head h2, .auth-card h1, .db-gallery-title) {
   font-family: var(--z-display); font-weight: 400; letter-spacing: 0.03em;
   color: var(--z-green); text-shadow: 0 0 12px var(--accent-glow);
 }
@@ -158,7 +117,7 @@ html[data-theme="zaun"] body {
 
 /* ── Navigation column: the open page is lit in neon ── */
 [data-theme="zaun"] .rail { background: color-mix(in srgb, var(--z-smog) 88%, transparent); border-right-color: color-mix(in srgb, var(--z-green) 30%, transparent); }
-[data-theme="zaun"] .rail-item[aria-current] { background: color-mix(in srgb, var(--z-green) 14%, transparent); border-radius: 12px 4px 12px 4px; box-shadow: inset 0 0 0 1px var(--z-green), 0 0 14px var(--accent-glow); }
+[data-theme="zaun"] .rail-item[aria-current] { background: color-mix(in srgb, var(--z-green) 14%, transparent); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--z-green), 0 0 14px var(--accent-glow); }
 
 /* ── Header ── */
 [data-theme="zaun"] .app-header {
@@ -170,19 +129,23 @@ html[data-theme="zaun"] body {
 /* ── Neon: buttons and segmented controls ── */
 [data-theme="zaun"] .btn { border-color: color-mix(in srgb, var(--z-green) 22%, var(--border-0)); transition: border-color 0.2s, box-shadow 0.2s, color 0.2s, background 0.2s; }
 [data-theme="zaun"] .btn:hover:not(:disabled) { border-color: var(--z-green); color: var(--z-green); background: var(--bg-2); box-shadow: 0 0 14px var(--accent-glow), inset 0 0 8px color-mix(in srgb, var(--z-green) 18%, transparent); }
-[data-theme="zaun"] .btn.primary { background: var(--z-green); color: var(--on-accent); box-shadow: 0 0 16px var(--accent-glow); }
-[data-theme="zaun"] .btn.primary:hover:not(:disabled) { background: #7dffb4; color: var(--on-accent); }
+/* drawn over the button's box, so its size doesn't change; the flat color shows until the picture loads */
+[data-theme="zaun"] .btn.primary {
+  color: var(--on-accent); background: var(--z-green); border-color: transparent; box-shadow: 0 0 16px color-mix(in srgb, var(--z-green) 28%, transparent);
+  border-image: url('../zaun-art/frame-button.png') 20 fill / 10px;
+}
+[data-theme="zaun"] .btn.primary:hover:not(:disabled) { background: var(--z-green); filter: brightness(1.1); color: var(--on-accent); }
 [data-theme="zaun"] .seg button.active { background: color-mix(in srgb, var(--z-purple) 30%, var(--bg-2)); color: #fff; box-shadow: 0 0 10px color-mix(in srgb, var(--z-purple) 45%, transparent); }
 
 /* ── Dock: a neon tube that flickers on ── */
 [data-theme="zaun"] .nav-dock {
-  border-radius: 20px 6px 20px 6px;
+  border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--z-green) 35%, transparent);
   background: color-mix(in srgb, var(--bg-1) 78%, transparent);
   box-shadow: 0 10px 30px oklch(0 0 0 / 0.55), 0 0 22px color-mix(in srgb, var(--z-green) 12%, transparent);
 }
 [data-theme="zaun"] .nav-dock .sliding-tabs-glider {
-  border-radius: 16px 4px 16px 4px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--z-green) 14%, transparent);
   border: 1.5px solid var(--z-green);
   box-shadow: 0 0 16px var(--accent-glow), inset 0 0 12px color-mix(in srgb, var(--z-green) 30%, transparent);
@@ -195,9 +158,9 @@ html[data-theme="zaun"] body {
 [data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .sliding-tab-label { color: #eafff2; text-shadow: 0 0 10px var(--z-green); animation: z-flicker-on 0.9s steps(1); }
 [data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .tab-icon { color: var(--z-green); filter: drop-shadow(0 0 6px var(--z-green)); animation: z-flicker-on 0.9s steps(1); }
 [data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .sliding-tab-badge { background: var(--z-pink); color: #fff; box-shadow: 0 0 8px var(--z-pink); }
-[data-theme="zaun"] .sub-tabs { border-radius: 14px 4px 14px 4px; border-color: color-mix(in srgb, var(--z-purple) 35%, transparent); }
+[data-theme="zaun"] .sub-tabs { border-radius: 12px; border-color: color-mix(in srgb, var(--z-purple) 35%, transparent); }
 [data-theme="zaun"] .sub-tabs .sliding-tabs-glider {
-  border-radius: 10px 3px 10px 3px; background: color-mix(in srgb, var(--z-purple) 26%, var(--bg-2));
+  border-radius: 10px; background: color-mix(in srgb, var(--z-purple) 26%, var(--bg-2));
   border: 1px solid var(--z-purple); box-shadow: 0 0 14px color-mix(in srgb, var(--z-purple) 50%, transparent);
 }
 [data-theme="zaun"] .stat--complete .stat-value { color: var(--z-green); text-shadow: 0 0 8px var(--accent-glow); }
@@ -240,20 +203,22 @@ html[data-theme="zaun"] body {
 }
 [data-theme="zaun"] .card-cell.s-playset { border-color: color-mix(in srgb, var(--z-green) 55%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--z-green) 18%, transparent); }
 
-/* ── Panels: organic corners, a faint inner glow ── */
-[data-theme="zaun"] :is(.settings-card, .trade-col, .export-options) {
-  border-radius: 20px 6px 20px 6px;
-  border-color: color-mix(in srgb, var(--z-green) 20%, var(--border-0));
-  background: color-mix(in srgb, var(--bg-1) 88%, transparent);
-  box-shadow: inset 0 0 30px color-mix(in srgb, var(--z-green) 5%, transparent);
+/* ── Panels ringed with neon tube ── */
+[data-theme="zaun"] :is(.settings-card, .trade-col, .export-options, .auth-card, .db-gallery-empty, .db-line-group:not(.db-drop)) {
+  border: 12px solid transparent; border-radius: 0; background: var(--bg-1) padding-box; box-shadow: none;
+  border-image: url('../zaun-art/frame-panel.png') 40 fill / 20px / 4px;
 }
-[data-theme="zaun"] .card-modal { border-radius: 24px 6px 24px 6px; box-shadow: 0 24px 80px oklch(0 0 0 / 0.7), 0 0 30px color-mix(in srgb, var(--z-purple) 30%, transparent); }
+[data-theme="zaun"] .db-gallery-empty { color: var(--text-1); }
+[data-theme="zaun"] .auth-card { padding: 20px; }
+/* empty tiles are see-through by default; back them so the bar sign doesn't run behind their text */
+html[data-theme="zaun"] :is(.db-gallery-new, .db-hero.empty) { background: color-mix(in srgb, var(--bg-1) 90%, transparent); }
+/* standalone deck builder: the footer sits over the wet street */
+[data-theme="zaun"] .web-footer { background: color-mix(in srgb, var(--z-smog) 84%, transparent); color: var(--text-2); }
+[data-theme="zaun"] .card-modal { border-radius: 12px; box-shadow: 0 24px 80px oklch(0 0 0 / 0.7), 0 0 30px color-mix(in srgb, var(--z-purple) 30%, transparent); }
 [data-theme="zaun"] .sync-pill--saved .sync-dot { box-shadow: 0 0 8px var(--z-green); animation: z-flicker 5s infinite; }
 [data-theme="zaun"] .tag-btn.active { box-shadow: 0 0 10px var(--accent-glow); }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.z-smog, .z-art-slide, .z-flow, .z-spray, .z-bubbles span),
+  :is(.z-sign-off, .z-wet, .z-steam, .z-rain),
   [data-theme="zaun"] :is(.brand-mark, .page-enter, .card-art, .sync-dot, .sliding-tab-label, .tab-icon) { animation: none !important; }
-  .z-art-slide:first-child { opacity: 0.3; }
-  .z-spray { stroke-dashoffset: 0; }
 }

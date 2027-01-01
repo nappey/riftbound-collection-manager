@@ -5,8 +5,9 @@ import mindArt from '../rune-images/Mind-Showcase.jpg';
 import bodyArt from '../rune-images/Body-Showcase.jpg';
 import chaosArt from '../rune-images/Chaos-Showcase.jpg';
 import orderArt from '../rune-images/Order-Showcase.jpg';
-import zaunArt from '../zaun-art/jinx.jpg';
-import noxusArt from '../noxus-art/splash-darius.jpg';
+import piltoverArt from '../piltover-art/workshop.png';
+import zaunArt from '../zaun-art/lanes.png';
+import noxusArt from '../noxus-art/bastion.png';
 import { setThemeFx } from './themeFx';
 import { reduceMotion } from '../utils/displayPrefs';
 import './piltover.css';
@@ -17,9 +18,9 @@ import './noxus.css';
 // domain. Colors live in index.css under [data-theme="<id>"]; `art` is that
 // domain's rune, shown faded behind the header (see <ThemeBackdrop/>).
 // Piltover and Zaun are the city-pair specials: Piltover is a hextech
-// workshop in brass and steam (piltover.css); Zaun is chemtech neon and graffiti over
-// Riftbound champion art (zaun.css). Noxus is war banners, League splash art
-// and embers in crimson and iron (noxus.css). Effects live in themeFx.js.
+// workshop at night in pixel art (piltover.css); Zaun is a rainy
+// neon street outside The Last Drop (zaun.css). Noxus is the Immortal Bastion at dusk in
+// pixel art, with waving standards and embers (noxus.css). Effects live in themeFx.js.
 export const THEMES = [
   { id: 'rift',  name: 'Rift',  blurb: 'The original violet',       art: null },
   { id: 'fury',  name: 'Fury',  blurb: 'Red · aggression & fire',   art: furyArt },
@@ -28,9 +29,9 @@ export const THEMES = [
   { id: 'body',  name: 'Body',  blurb: 'Orange · strength & will',  art: bodyArt },
   { id: 'chaos', name: 'Chaos', blurb: 'Purple · trickery & void',  art: chaosArt },
   { id: 'order', name: 'Order', blurb: 'Gold · law & radiance',     art: orderArt },
-  { id: 'piltover', name: 'Piltover', blurb: 'Hextech · brass & steam', art: null, shapes: true },
-  { id: 'zaun',     name: 'Zaun',     blurb: 'The Undercity · chemtech neon', art: zaunArt, special: true },
-  { id: 'noxus',    name: 'Noxus',    blurb: 'The Empire · crimson & iron', art: noxusArt, special: true },
+  { id: 'piltover', name: 'Piltover', blurb: 'The workshop · brass & hextech', art: piltoverArt, special: true },
+  { id: 'zaun',     name: 'Zaun',     blurb: 'The Undercity · neon & rain', art: zaunArt, special: true },
+  { id: 'noxus',    name: 'Noxus',    blurb: 'The Empire · the Bastion at dusk', art: noxusArt, special: true },
 ];
 
 const DEFAULT_THEME = 'rift';
