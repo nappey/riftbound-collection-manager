@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Decks from '../pages/Decks';
+import Tournaments from '../pages/Tournaments';
+import SlidingTabs from '../components/SlidingTabs';
+import { runningEvent } from '../utils/events';
 import CardModal from '../components/CardModal';
 import OverflowMenu from '../components/OverflowMenu';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -17,7 +20,7 @@ import { indexPrintings } from '../utils/printings';
 import { DisplayDialog } from '../components/DisplayOptions';
 import { install, useCanInstall, useOnline } from './pwa';
 import { deckCardIds, saveDeckImages } from './offlineImages';
-import { useKeepScroll } from '../hooks/usePlace';
+import { setPlace, useKeepScroll, usePlace } from '../hooks/usePlace';
 import SharedDeckPage from './SharedDeckPage';
 
 // Standalone deck builder for GitHub Pages. The card list and prices come from
@@ -94,6 +97,13 @@ export default function WebApp() {
   const [linked, setLinked] = useState(null); // decoded #deck= link being looked at
   const consumeShared = useCallback(() => setSharedDeck(null), []);
 
+  const [page, setPage] = usePlace('web-page', 'decks', (p) => p === 'decks' || p === 'tournaments');
+  const [deckOpen, setDeckOpen] = useState(false);
+  const [openDeck, setOpenDeck] = useState(null);
+  const consumeOpenDeck = useCallback(() => setOpenDeck(null), []);
+  const openDeckPage = (req) => { setOpenDeck(req); setPage('decks'); };
+  const openEvents = useCallback((deckId) => { if (deckId) setPlace('event-deck', deckId); setPage('tournaments'); }, [setPage]);
+
   const online = useOnline();
   const canInstall = useCanInstall();
   const [showDisplay, setShowDisplay] = useState(false);
@@ -108,14 +118,14 @@ export default function WebApp() {
       decodeShare(code).then(p => {
         if (p && p.kind !== 'build-tree' && p.g === game.id) { setLinked(p); return; }
         clearHash();
-        if (p) setSharedDeck(p);
+        if (p) { setPage('decks'); setSharedDeck(p); }
         else { setNotice("That share link couldn't be read."); setTimeout(() => setNotice(''), 2600); }
       });
     };
     read();
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
-  }, []);
+  }, [setPage]);
 
   useEffect(() => {
     let live = true;
@@ -163,7 +173,7 @@ export default function WebApp() {
     : null), [linked, cardById]);
   const closeLinked = () => { clearHash(); setLinked(null); window.scrollTo(0, 0); };
 
-  const startDeck = useCallback((card) => { setNewDeckLegend(card); setModalCard(null); }, []);
+  const startDeck = useCallback((card) => { setPage('decks'); setNewDeckLegend(card); setModalCard(null); }, [setPage]);
   const consumeNewDeck = useCallback(() => setNewDeckLegend(null), []);
 
   // Decks only live in this browser, so offer a file backup / restore.
@@ -284,10 +294,24 @@ export default function WebApp() {
             <SharedDeckPage
               deck={linkedDeck} link={deckLink(findShareCode(window.location.hash))} cardById={cardById} onOpenModal={setModalCard} onClose={closeLinked}
             >
-              <button className="btn primary" onClick={() => { setSharedDeck(linkedDeck); closeLinked(); flash('Saved to your decks'); }}>Save to my decks</button>
+              <button className="btn primary" onClick={() => { setPage('decks'); setSharedDeck(linkedDeck); closeLinked(); flash('Saved to your decks'); }}>Save to my decks</button>
             </SharedDeckPage>
           )}
-          {status === 'ready' && !linkedDeck && (
+          {status === 'ready' && !linkedDeck && !(page === 'decks' && deckOpen) && (
+            <SlidingTabs
+              className="sub-tabs web-tabs" ariaLabel="Pages" active={page} onSelect={setPage}
+              items={[{ id: 'decks', label: 'My Decks' }, { id: 'tournaments', label: 'Tournaments', badge: decks.some(runningEvent) ? 'Live' : null }]}
+            />
+          )}
+          {status === 'ready' && !linkedDeck && page === 'tournaments' && (
+            <Tournaments
+              decks={decks} setDecks={editDecks} allCards={allCards} onOpenModal={setModalCard}
+              onPlay={(deckId) => openDeckPage({ deckId, play: true })}
+              onOpenDeck={(deckId) => openDeckPage({ deckId })}
+              onNewDeck={() => setPage('decks')}
+            />
+          )}
+          {status === 'ready' && !linkedDeck && page === 'decks' && (
             <Decks
               allCards={allCards}
               collection={{}}
@@ -297,6 +321,10 @@ export default function WebApp() {
               decks={decks}
               setDecks={editDecks}
               onOpenModal={setModalCard}
+              onEditingChange={setDeckOpen}
+              openDeck={openDeck}
+              onOpenDeckConsumed={consumeOpenDeck}
+              onOpenEvents={openEvents}
               newDeckLegend={newDeckLegend}
               onNewDeckConsumed={consumeNewDeck}
               sharedDeck={sharedDeck}

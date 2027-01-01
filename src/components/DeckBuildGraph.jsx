@@ -9,6 +9,7 @@ import {
   descendantsOf, spotBelow, arrange, adjustNodeCard, STATUSES, snapshotZones, coreSuggestions, treeInsights, treeText, cardWinRates,
   withVersion, setNodeList, mergeBuilds, tagHue, allTags, isCoreTag, promoteToCore } from '../utils/deckBuilds';
 import { searcher } from '../utils/search';
+import { addResult, recordText, winPct } from '../utils/matchups';
 
 const KIND_LABEL = { core: 'Core', build: 'Build', note: 'Note' };
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.15];
@@ -84,11 +85,10 @@ export default function DeckBuildGraph({
     const m = new Map();
     for (const x of deck.matches ?? []) {
       if (!x.buildId) continue;
-      const r = m.get(x.buildId) ?? { w: 0, l: 0 };
-      if (x.result === 'W') r.w += 1; else r.l += 1;
-      m.set(x.buildId, r);
+      const r = m.get(x.buildId) ?? { w: 0, l: 0, d: 0 };
+      m.set(x.buildId, addResult(r, x.result));
     }
-    for (const r of m.values()) r.pct = Math.round((r.w / (r.w + r.l)) * 100);
+    for (const r of m.values()) r.pct = winPct(r) ?? 50; // only draws so far
     return m;
   }, [deck.matches]);
   // Cards whose builds win noticeably more (or less) than builds without them.
@@ -478,7 +478,7 @@ export default function DeckBuildGraph({
                 ? <span>{countMain(L.main, cardById)} core cards</span>
                 : <span>Main <b>{countMain(L.main, cardById)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
               <span className="bg-meta-r">
-                {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`} title={`${rec.pct}% win rate`}>{rec.w}–{rec.l}</span>}
+                {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`} title={`${rec.pct}% win rate`}>{recordText(rec)}</span>}
                 {miss > 0 && <span className="bg-warn" title="Core cards this build doesn't play">−{miss} core</span>}
               </span>
             </div>
@@ -548,7 +548,7 @@ export default function DeckBuildGraph({
                     ? <span>{countMain(L.main, cardById)} core cards</span>
                     : <span>Main <b>{countMain(L.main, cardById)}</b>/{R.main.max}{countZone(L.sideboard) ? ` · SB ${countZone(L.sideboard)}` : ''}</span>}
                   {d && (plus || minus) ? <span className="bg-mrow-diff"><b className="up">+{plus}</b> <b className="down">−{minus}</b> vs {parent.name}</span> : null}
-                  {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`}>{rec.w}–{rec.l}</span>}
+                  {rec && <span className={`bg-rec${rec.pct >= 50 ? ' up' : ' down'}`}>{recordText(rec)}</span>}
                   {hit && hit.main != null && <span className="bg-found">×{hit.main}{hit.sb ? ` +${hit.sb} SB` : ''}</span>}
                 </span>
                 {t.ids.length > 0 && (
@@ -1056,7 +1056,7 @@ export default function DeckBuildGraph({
           return (
             <p className="bg-insp-rec">
               {rec
-                ? <><b className={rec.pct >= 50 ? 'up' : 'down'}>{rec.w}–{rec.l}</b> · {rec.pct}% win rate with this {sel.kind === 'core' ? 'core' : 'build'} loaded</>
+                ? <><b className={rec.pct >= 50 ? 'up' : 'down'}>{recordText(rec)}</b> · {rec.pct}% win rate with this {sel.kind === 'core' ? 'core' : 'build'} loaded</>
                 : <>No matches yet — matches you log in Details while this is loaded count here.</>}
             </p>
           );

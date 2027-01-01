@@ -45,7 +45,7 @@
   transition: background .12s, color .12s;
 }
 /* Pixel icons for the sidebar, its search box and the phone's bottom bar */
-.nav-pic { display: block; flex: none; width: 20px; height: 20px; background-size: 300px 20px; background-repeat: no-repeat; image-rendering: pixelated; }
+.nav-pic { display: block; flex: none; width: 20px; height: 20px; background-size: 320px 20px; background-repeat: no-repeat; image-rendering: pixelated; }
 .rail-item:hover { background: var(--bg-2); color: var(--text-0); }
 .rail-item[aria-current] { background: var(--bg-3); color: var(--text-0); }
 .rail-badge { margin-left: auto; min-width: 20px; padding: 3px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }

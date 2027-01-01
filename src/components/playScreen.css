@@ -15,6 +15,16 @@
 .ps-top > div > span { font-size: 13px; color: var(--text-1); }
 .ps-top > :first-child { justify-self: start; } .ps-top > :last-child { justify-self: end; }
 
+/* Round clock */
+.ps-round { display: grid; justify-items: center; gap: 8px; }
+.ps-left { display: inline-flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 6px 18px; border: 1px solid var(--border-1); border-radius: 99px; background: var(--bg-1); color: var(--text-1); font: inherit; font-size: 13px; cursor: pointer; }
+.ps-left b { font-size: 20px; line-height: 1.2; color: var(--text-0); font-variant-numeric: tabular-nums; }
+.ps-round.low .ps-left { border-color: var(--warn); } .ps-round.low b { color: var(--warn); }
+.ps-round.up .ps-left { border-color: var(--miss); background: color-mix(in oklch, var(--miss) 24%, var(--bg-1)); color: var(--text-0); }
+.ps-round p { max-width: 560px; text-align: center; font-size: 14px; line-height: 1.4; }
+.ps-adjust { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ps-adjust button { min-height: 44px; padding: 0 14px; border: 1px solid var(--border-1); border-radius: 10px; background: var(--bg-2); color: var(--text-0); font: inherit; font-size: 14px; cursor: pointer; }
+
 /* Choosing the opponent */
 .ps-pick, .ps-ready { display: grid; gap: 16px; align-content: start; }
 .ps-screen h2 { font-size: 22px; line-height: 1.2; }
@@ -97,8 +107,9 @@
 .ps-turn { display: flex; align-items: center; gap: 8px; }
 .ps-turn > div { min-width: 40px; }
 .ps-turn button { width: 44px; height: 44px; background: var(--bg-3); color: var(--text-0); }
-.ps-end { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ps-end { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; }
 .ps-end button { min-height: 54px; border: 1.5px solid var(--c); border-radius: 14px; background: color-mix(in oklch, var(--c) 14%, var(--bg-1)); color: var(--text-0); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.ps-end .draw { --c: var(--border-1); min-width: 76px; padding: 0 12px; }
 .ps-end .win { --c: var(--ok); } .ps-end .loss { --c: var(--miss); }
 .ps-end .now { background: var(--c); color: #0b0b0d; font-weight: 700; box-shadow: 0 0 0 3px color-mix(in oklch, var(--c) 35%, transparent); }
 .ps-keys { text-align: center; font-size: 12px; color: var(--text-2); }
@@ -107,9 +118,10 @@
 
 /* Phones: opponent on top, you at the bottom, all on one screen */
 @media (max-width: 720px) {
-  .ps-screen { gap: 10px; }
+  .ps-screen { gap: 8px; }
   .ps-legends { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ps-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto 1fr; gap: 8px; max-height: none; min-height: min(560px, calc(100dvh - 170px)); }
+  .ps-round ~ .ps-board { min-height: min(520px, calc(100dvh - 220px)); }
   .ps-side { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto; gap: 8px 12px; padding: 12px; }
   .ps-points { align-self: start; font-size: clamp(72px, 13dvh, 112px); }
   .ps-pips, .ps-tap { grid-column: 1 / -1; }

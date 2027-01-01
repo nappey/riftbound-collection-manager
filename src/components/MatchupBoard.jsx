@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { games, matchupBoard, MIN_GAMES, tone, winRate } from '../utils/matchups';
+import { games, gamesText, matchupBoard, MIN_GAMES, recordText, RESULT_CLASS, RESULT_NAME, tone, winPct } from '../utils/matchups';
 import './matchups.css';
 
-const pct = (c) => `${Math.round(winRate(c) * 100)}%`;
+const pct = (c) => (winPct(c) == null ? 'all draws' : `${winPct(c)}%`);
 const shortName = (card) => card?.name?.split(/ - |, /)[0] ?? 'Unknown';
 
 // Records for each build against each opponent legend. Picking a square shows
@@ -19,8 +19,8 @@ export default function MatchupBoard({ matches, builds, cardById, buildName, sid
 
   const record = (c, label, props = {}) => (
     <button className={`mb-cell ${tone(c)}${props.on ? ' on' : ''}`} onClick={props.onClick} aria-pressed={props.onClick ? !!props.on : undefined} disabled={!props.onClick}
-      title={`${label}: ${c.w} won, ${c.l} lost${games(c) < MIN_GAMES ? ` — fewer than ${MIN_GAMES} games` : ''}`}>
-      <b>{c.w}–{c.l}</b><small>{games(c) < MIN_GAMES ? `${games(c)} game${games(c) === 1 ? '' : 's'}` : pct(c)}</small>
+      title={`${label}: ${c.w} won, ${c.l} lost${c.d ? `, ${c.d} drawn` : ''}${games(c) < MIN_GAMES ? ` — fewer than ${MIN_GAMES} games` : ''}`}>
+      <b>{recordText(c)}</b><small>{games(c) < MIN_GAMES ? `${games(c)} game${games(c) === 1 ? '' : 's'}` : pct(c)}</small>
     </button>
   );
 
@@ -87,10 +87,10 @@ export default function MatchupBoard({ matches, builds, cardById, buildName, sid
             <ul className="mb-matches">
               {[...cell.matches].reverse().map(m => (
                 <li key={m.id}>
-                  <span className={`db-match-badge ${m.result === 'W' ? 'win' : 'loss'}`}>{m.result === 'W' ? 'Win' : 'Loss'}</span>
+                  <span className={`db-match-badge ${RESULT_CLASS[m.result]}`}>{RESULT_NAME[m.result]}</span>
                   <span>{new Date(m.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                   <span>{[
-                    m.games && `games ${m.games.split('').filter(g => g === 'W').length}–${m.games.split('').filter(g => g !== 'W').length}`,
+                    m.games && `games ${gamesText(m.games)}`,
                     m.score && `${m.score[0]}–${m.score[1]}`,
                     m.dice && `roll ${m.dice === 'W' ? 'won' : 'lost'}`,
                     row.id === 'all' && m.buildId && buildName(m.buildId),

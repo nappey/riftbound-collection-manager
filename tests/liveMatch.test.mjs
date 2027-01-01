@@ -61,3 +61,11 @@ test('a failed update is tried again with the newest status, unless trying again
   await pause(20);
   assert.equal(tries, 1);
 });
+
+test('a drawn round shows in the record without a new database column', () => {
+  const m = P.endMatch(P.endGame(P.startGame({ ...P.freshMatch(3), opp: 'ahri' }), 'W', 1), 'D', 2);
+  const s = row(L.liveStatus({ ...base, m }));
+  assert.deepEqual([s.round, s.wins, s.losses, s.draws, s.oppId], [4, 1, 1, 1, null]);
+  const on = L.liveStatus({ ...base, m: P.endGame(P.startGame({ ...P.freshMatch(3), opp: 'ahri' }), 'D', 1) });
+  assert.match(on.games, /^[WL]{0,3}$/);
+});

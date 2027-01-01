@@ -25,6 +25,8 @@ import SharedDecks from './social/SharedDecks';
 import BorrowPage from './social/BorrowPage';
 import WantedPage from './social/WantedPage';
 import AuthGate from './social/AuthGate';
+import Tournaments from './pages/Tournaments';
+import { runningEvent } from './utils/events';
 import DeckLinkPage from './web/DeckLinkPage';
 import { forgetKeptDeck, isDeckLink, keptDeck } from './web/linkedDeck';
 import { cloudApi, sharedDecks } from './sync/cloud';
@@ -184,6 +186,7 @@ const CLOUD = !!cloudApi;
 const NAV = [
   { id: 'collection', label: 'Collection', pages: [['collection', 'Cards'], ['entry', 'Set Entry'], ['shopping', 'Shopping'], ['stats', 'Stats'], ['export', 'Export']] },
   { id: 'decks', label: 'Decks', pages: [['decks', 'My Decks'], ['deckcheck', 'Deck Check']] },
+  { id: 'tournaments', label: 'Play', short: 'Events', pages: [['tournaments', 'Tournaments']] },
   CLOUD
     ? { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['merchant', 'Merchant']] }
     : { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['friends', 'Friends'], ['merchant', 'Merchant']] },
@@ -349,6 +352,9 @@ function GameApp({ game }) {
   // Signal to the deck builder to open a deck (and optionally load a build).
   const [openDeckReq, setOpenDeckReq] = useState(null);
   const consumeOpenDeck = useCallback(() => setOpenDeckReq(null), []);
+  const openDeckPage = useCallback((req) => { setOpenDeckReq(req); setTab('decks'); }, [setTab]);
+  // Tournaments, with a deck already chosen for the next event.
+  const openEvents = useCallback((deckId) => { if (deckId) setPlace('event-deck', deckId); setTab('tournaments'); }, [setTab]);
   // A deck saved from a link page, opened as a new deck.
   const [linkedDeck, setLinkedDeck] = useState(keptDeck);
   const consumeLinkedDeck = useCallback(() => { forgetKeptDeck(); setLinkedDeck(null); }, []);
@@ -796,6 +802,7 @@ function GameApp({ game }) {
 
   const teamLive = social?.live.some((l) => l.userId !== social.userId);
   const badges = {
+    tournaments: decks.some(runningEvent) ? 'Live' : null,
     'friends-home': teamLive ? 'Live' : null, // a teammate is playing an event
     friends: friends.length || null,
     shopping: priceAlerts.hits.length || null,
@@ -831,7 +838,7 @@ function GameApp({ game }) {
             ariaLabel="Sections"
             active={activeGroup?.id ?? 'settings'}
             onSelect={(id) => { const g = NAV.find(n => n.id === id); setTab(g ? lastPage[id] ?? g.pages[0][0] : id); }}
-            items={[...NAV, SETTINGS_NAV].map(g => ({ id: g.id, label: g.label, icon: <NavIcon id={g.id} />, badge: g.id === 'settings' && syncProblem ? '!' : g.id === 'friends' && teamLive ? 'Live' : null }))}
+            items={[...NAV, SETTINGS_NAV].map(g => ({ id: g.id, label: g.short ?? g.label, icon: <NavIcon id={g.id} />, badge: g.id === 'settings' && syncProblem ? '!' : g.id === 'friends' && teamLive ? 'Live' : g.id === 'tournaments' ? badges.tournaments : null }))}
           />
         </div>
       )}
@@ -865,12 +872,20 @@ function GameApp({ game }) {
                 onNewDeckConsumed={consumeNewDeckLegend}
                 openDeck={openDeckReq}
                 onOpenDeckConsumed={consumeOpenDeck}
+                onOpenEvents={openEvents}
                 sharedDeck={linkedDeck}
                 onSharedDeckConsumed={consumeLinkedDeck}
                 cardModalProps={deckCardProps}
                 friends={friends}
                 canShare={!!social?.enabled}
                 live={liveShare}
+              />
+            ) : tab === 'tournaments' ? (
+              <Tournaments
+                decks={decks} setDecks={setDecks} allCards={allCards} live={liveShare} onOpenModal={setModalCard}
+                onPlay={(deckId) => openDeckPage({ deckId, play: true })}
+                onOpenDeck={(deckId) => openDeckPage({ deckId })}
+                onNewDeck={() => setTab('decks')}
               />
             ) : tab === 'shopping' ? (
               <Shopping

@@ -12,7 +12,7 @@ import { DECK_LAYOUTS, loadDeckLayout, saveDeckLayout } from '../utils/deckLayou
 import { countMain, initBuilds, nodeList, playRates, snapshotZones, withVersion, promoteToCore } from '../utils/deckBuilds';
 import { applyBatch, cutSuggestions, nextQty, zoneRoom } from '../utils/deckRules';
 import { buildUid } from '../utils/deckBuilds';
-import { deckRecord } from '../utils/matchups';
+import { addResult, deckRecord, gamesText, recordText, RESULT_CLASS, RESULT_NAME, tally, winPct, winRate } from '../utils/matchups';
 import { deckWants } from '../utils/deckPlanner';
 import { findQuickCard, parseQuickAdd } from '../utils/quickAdd';
 import { readTree, treePayload } from '../utils/treeShare';
@@ -22,6 +22,7 @@ import MatchupBoard from '../components/MatchupBoard';
 import SidingPractice from '../components/SidingPractice';
 import PlayScreen from '../components/PlayScreen';
 import { liveStatus } from '../utils/liveMatch';
+import * as Ev from '../utils/events';
 import CompareLists from '../components/CompareLists';
 import DeckPlanner from '../components/DeckPlanner';
 import { PriceMovers } from '../components/PriceTrend';
@@ -325,7 +326,7 @@ function normalizeDeck(deck, cardById) {
 
 export default function DeckBuilder({
   allCards, collection, foilCollection, prices, pricesLoading,
-  decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed,
+  decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed, onOpenEvents,
   sharedDeck, onSharedDeckConsumed, onEditingChange,
   cardModalProps, // (card) → price, art upload… for the builder's own card window
   // false on the GitHub Pages build, which has no collection: hides the
@@ -423,7 +424,8 @@ export default function DeckBuilder({
   const [comparing, setComparing] = useState(false);  // "Compare two lists" open
   const [planning, setPlanning] = useState(false);    // deck planner, over the deck list
   const [practice, setPractice] = useState(false);    // siding flashcards
-  const [playing, setPlaying] = useState(false);      // the live match screen
+  // The play screen: null, or { deckId, fromEvents } (fromEvents → closing returns to Tournaments).
+  const [playing, setPlaying] = usePlace('playing', null);
   const [playtest, setPlaytest] = useState(null); // { list, name } while the playtest window is open
   const [dropZone, setDropZone] = useState(null);
   // While a deck card is being dragged, the rest of the page is a drop target
@@ -513,7 +515,6 @@ export default function DeckBuilder({
   const [mResult, setMResult] = useState('W');
   const [mDice, setMDice] = useState('W');
   const [mBuild, setMBuild] = useState(null); // { deckId, id } — a build picked for Quick add; else the loaded one
-  const [eventName, setEventName] = useState('');  // "start an event" input
   const [gallerySort, setGallerySortState] = useState(() => { // see GALLERY_SORTS
     try { return localStorage.getItem('db-gallery-sort') || 'recent'; } catch { return 'recent'; }
   });
@@ -1065,12 +1066,14 @@ export default function DeckBuilder({
     if (decks.some(d => d.id === openDeck.deckId)) {
       // A one-off request from outside (also updates the parent's decks) — an effect is the right place.
       setActiveId(openDeck.deckId);
+      if (openDeck.play) setPlaying({ deckId: openDeck.deckId, fromEvents: true });
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (openDeck.buildId) { switchBuild(openDeck.buildId, openDeck.deckId); setView('builds'); }
     }
     onOpenDeckConsumed?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openDeck]);
+  const startPlay = () => setPlaying({ deckId: active.id });
   function renderOppNote(legendId, compact = false) {
     if (!legendId) return null;
     const opp = cardById.get(legendId);
@@ -1100,14 +1103,12 @@ export default function DeckBuilder({
     const rec = new Map();
     for (const m of active.matches ?? []) {
       if (!m.buildId) continue;
-      const r = rec.get(m.buildId) ?? { w: 0, l: 0 };
-      if (m.result === 'W') r.w++; else r.l++;
-      rec.set(m.buildId, r);
+      rec.set(m.buildId, addResult(rec.get(m.buildId) ?? { w: 0, l: 0, d: 0 }, m.result));
     }
     const rank = (n) => (n.id === b.activeId ? 0 : n.status === 'retired' ? 2 : 1);
     return b.nodes.filter(n => n.kind === 'build').sort((x, y) => rank(x) - rank(y)).map(n => {
       const r = rec.get(n.id);
-      const extra = [n.id === b.activeId ? 'loaded' : n.status === 'retired' ? 'retired' : null, r ? `${r.w}–${r.l}` : null].filter(Boolean);
+      const extra = [n.id === b.activeId ? 'loaded' : n.status === 'retired' ? 'retired' : null, r ? recordText(r) : null].filter(Boolean);
       return { id: n.id, name: n.name || 'Untitled build', label: `${n.name || 'Untitled build'}${extra.length ? ` (${extra.join(' · ')})` : ''}` };
     });
   })();
@@ -1162,27 +1163,20 @@ export default function DeckBuilder({
     saveMatch({ oppLegendId: mOpp, result: mResult, dice: mDice, buildId: quickBuild });
     setMOpp('');
   }
+  // Events are started and looked back on in Tournaments; the play screen can start one too.
   function startEvent(named) {
-    const name = (typeof named === 'string' ? named : eventName).trim() || `Event ${new Date().toLocaleDateString()}`;
-    const id = uid();
-    mutate(active.id, d => ({ ...d, events: [...(d.events ?? []), { id, name, ts: Date.now() }], activeEventId: id }));
-    live?.show(liveStatus({ gameId: game.id, event: { name }, rounds: [], legendId: activeIdentityIds[0], m: null }));
-    setEventName('');
+    const event = { id: uid(), name: named.trim() || `Event ${new Date().toLocaleDateString()}`, ts: Date.now() };
+    mutate(active.id, d => Ev.startEvent(d, event));
+    live?.show(liveStatus({ gameId: game.id, event, rounds: [], legendId: activeIdentityIds[0], m: null }));
   }
   function endEvent() {
     live?.show(null);
-    mutate(active.id, d => ({
-      ...d, activeEventId: null,
-      events: (d.events ?? []).map(e => (e.id === d.activeEventId ? { ...e, endedAt: Date.now() } : e)),
-    }));
+    mutate(active.id, d => Ev.endEvent(d, Date.now()));
+    if (playing?.fromEvents) closePlay();
   }
-  function deleteEvent(id) {
-    if (active.activeEventId === id) live?.show(null);
-    mutate(active.id, d => ({
-      ...d, events: (d.events ?? []).filter(e => e.id !== id),
-      activeEventId: d.activeEventId === id ? null : d.activeEventId ?? null,
-      matches: (d.matches ?? []).map(m => (m.eventId === id ? { ...m, eventId: undefined, round: undefined } : m)),
-    }));
+  function closePlay() {
+    setPlaying(null);
+    if (playing?.fromEvents) onOpenEvents?.();
   }
   // The plan for this opponent: this build's own first, then a shared one.
   const sidingFor = (oppId) => visibleSiding.find(p => p.oppLegendId === oppId && p.buildId)
@@ -1551,17 +1545,14 @@ export default function DeckBuilder({
 
   // Match record for this deck.
   const matches = active?.matches ?? [];
-  const mWins = matches.filter(m => m.result === 'W').length;
-  const mLosses = matches.length - mWins;
-  const mWinPct = matches.length ? Math.round((mWins / matches.length) * 100) : 0;
+  const record = tally(matches);
   const mDiceWins = matches.filter(m => m.dice === 'W').length;
   const mDiceLosses = matches.filter(m => m.dice === 'L').length;
   const events = active?.events ?? [];
-  const activeEvent = active?.activeEventId ? events.find(e => e.id === active.activeEventId) ?? null : null;
+  const activeEvent = active ? Ev.runningEvent(active) : null;
   const eventRecord = (id) => {
     const ms = matches.filter(m => m.eventId === id);
-    const w = ms.filter(m => m.result === 'W').length;
-    return { w, l: ms.length - w, n: ms.length, ms };
+    return { ...tally(ms), ms };
   };
 
   const stats = analysis ? computeDeckStats(analysis, active, R) : null;
@@ -2694,7 +2685,7 @@ export default function DeckBuilder({
     const sortBy = sorts.some(([id]) => id === gallerySort) ? gallerySort : 'recent';
     const matches = searcher(galleryQ);
     // Records with a few games rank above one lucky win.
-    const rank = (r) => (r.n >= 3 ? 1 + r.w / r.n : r.n ? r.w / r.n / 2 : -1);
+    const rank = (r) => (r.n >= 3 ? 1 + (winRate(r) ?? 0) : r.n ? (winRate(r) ?? 0) / 2 : -1);
     const compare = {
       recent: (a, b) => (b.d.updatedAt ?? 0) - (a.d.updatedAt ?? 0),
       played: (a, b) => (b.r.last ?? 0) - (a.r.last ?? 0),
@@ -2835,7 +2826,7 @@ export default function DeckBuilder({
                       <span className="db-gallery-n">{count}/{R.main.max}</span>
                     </span>
                     <span className="db-gallery-record">
-                      {r.n ? <><b>{r.w}–{r.l}</b> · played {new Date(r.last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</> : 'No games logged'}
+                      {r.n ? <><b>{recordText(r)}</b> · played {new Date(r.last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</> : 'No games logged'}
                     </span>
                     {need?.cards > 0 && count > 0 && (
                       <span className="db-gallery-need" title={`${need.cards} card${need.cards === 1 ? '' : 's'} short of your collection`}>
@@ -2982,7 +2973,7 @@ export default function DeckBuilder({
             </div>
             <div className="db-head-actions">
               {activeEvent && (
-                <button className="db-event-pill" onClick={() => { setView('details'); }} title={`${activeEvent.name} is running — matches you log count as rounds`}>
+                <button className="db-event-pill" onClick={() => onOpenEvents?.(active.id)} title={`${activeEvent.name} is running. Open it in Tournaments`}>
                   <span className="db-event-dot" aria-hidden="true" />{activeEvent.name} · R{eventRecord(activeEvent.id).n + 1}
                 </button>
               )}
@@ -2997,11 +2988,12 @@ export default function DeckBuilder({
                 <button className="btn ghost" onClick={() => setPlaytest({ list: active, name: active.name })} title="Draw sample hands and see the odds">Playtest</button>
               )}
               {!isMobile && <button className="btn ghost" onClick={shareDeck} title="Make a link that shows this decklist to anyone">Get link</button>}
-              {!isMobile && <button className="btn" onClick={() => setPlaying(true)} title="Keep score, side and save the result">Play</button>}
+              {!isMobile && <button className="btn" onClick={() => startPlay()} title="Keep score, side and save the result">Play</button>}
               <OverflowMenu
                 label="More deck actions"
                 items={[
-                  isMobile && { label: 'Play a match', hint: 'Score, clock and siding', onSelect: () => setPlaying(true) },
+                  isMobile && { label: 'Play a match', hint: 'Score, clock and siding', onSelect: startPlay },
+                  !activeEvent && { label: 'Start an event', hint: 'Tournaments', onSelect: () => onOpenEvents?.(active.id) },
                   isMobile && R.playtest && { label: 'Playtest', hint: 'Sample hands', onSelect: () => setPlaytest({ list: active, name: active.name }) },
                   isMobile && 'divider',
                   canShare && { label: active.shared ? 'Stop sharing with friends' : 'Share with friends', onSelect: toggleShare },
@@ -3148,7 +3140,7 @@ export default function DeckBuilder({
               buildName={buildName}
               sidingFor={sidingFor}
               renderOppNote={renderOppNote}
-              onPlay={() => setPlaying(true)}
+              onPlay={startPlay}
               onPractice={() => setPractice(true)}
               practiceCount={practicePlans.length}
               onPlanSiding={(opp) => {
@@ -3308,8 +3300,9 @@ export default function DeckBuilder({
               <div className="db-matches">
                 <div className="db-match-summary">
                   <div className="db-record">
-                    <b className="ok">{mWins}</b><span className="db-record-sep">–</span><b className="bad">{mLosses}</b>
-                    {matches.length > 0 && <span className="db-record-pct">{mWinPct}%</span>}
+                    <b className="ok">{record.w}</b><span className="db-record-sep">–</span><b className="bad">{record.l}</b>
+                    {record.d > 0 && <><span className="db-record-sep">–</span><b title="Draws">{record.d}</b></>}
+                    {winPct(record) != null && <span className="db-record-pct">{winPct(record)}%</span>}
                   </div>
                   <div className="db-record-dice">Dice roll <b>{mDiceWins}</b>–<b>{mDiceLosses}</b></div>
                   {identityCards.length > 0 && <div className="db-record-legend">as {identityCards.map(c => c.name).join(' · ')}</div>}
@@ -3321,24 +3314,14 @@ export default function DeckBuilder({
                     return (
                       <>
                         <span className="db-event-dot" aria-hidden="true" />
-                        <span className="db-event-name"><b>{activeEvent.name}</b> · round {r.n + 1} next · <b className="ok">{r.w}</b>–<b className="bad">{r.l}</b></span>
+                        <span className="db-event-name"><b>{activeEvent.name}</b> · round {r.n + 1} next · <b className="ok">{r.w}</b>–<b className="bad">{r.l}</b>{r.d > 0 && <>–<b title="Draws">{r.d}</b></>}</span>
                         <button className="btn" onClick={endEvent}>End event</button>
                       </>
                     );
                   })() : (
-                    <>
-                      <input
-                        className="db-event-input"
-                        value={eventName}
-                        onChange={(e) => setEventName(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === 'Enter') startEvent(); }}
-                        placeholder="Event name (Nexus Night, regional…)"
-                        aria-label="Event name"
-                      />
-                      <button className="btn" onClick={startEvent}>Start event</button>
-                    </>
+                    <span className="db-event-name">Playing a tournament? <button className="btn-link" onClick={() => onOpenEvents?.(active.id)}>{events.length ? `Start an event or see this deck's ${events.length}` : 'Start an event with this deck'}</button></span>
                   )}
-                  <button className="btn primary db-track-btn" onClick={() => setPlaying(true)}>Play a match</button>
+                  <button className="btn primary db-track-btn" onClick={() => startPlay()}>Play a match</button>
                 </div>
                 {activeEvent && <p className="db-siding-scope-hint">Matches you log now count as rounds of <b>{activeEvent.name}</b>.</p>}
 
@@ -3350,6 +3333,7 @@ export default function DeckBuilder({
                   <div className="seg">
                     <button className={mResult === 'W' ? 'active' : ''} onClick={() => setMResult('W')}>Win</button>
                     <button className={mResult === 'L' ? 'active' : ''} onClick={() => setMResult('L')}>Loss</button>
+                    <button className={mResult === 'D' ? 'active' : ''} onClick={() => setMResult('D')}>Draw</button>
                   </div>
                   <div className="seg">
                     <span className="seg-label">Roll</span>
@@ -3368,31 +3352,6 @@ export default function DeckBuilder({
                 </div>
                 {renderOppNote(mOpp, true)}
 
-                {events.filter(e => e.id !== activeEvent?.id).length > 0 && (
-                  <details className="db-event-history">
-                    <summary>Events · {events.filter(e => e.id !== activeEvent?.id).length}</summary>
-                    <ul>
-                      {[...events].reverse().filter(e => e.id !== activeEvent?.id).map(e => {
-                        const r = eventRecord(e.id);
-                        return (
-                          <li key={e.id}>
-                            <span className="db-event-name"><b>{e.name}</b> · {new Date(e.ts).toLocaleDateString()}</span>
-                            <span className="db-event-rec"><b className="ok">{r.w}</b>–<b className="bad">{r.l}</b></span>
-                            <span className="db-event-rounds">
-                              {r.ms.map(m => (
-                                <span key={m.id} className={`db-event-round ${m.result === 'W' ? 'win' : 'loss'}`} title={`Round ${m.round}: ${m.result === 'W' ? 'win' : 'loss'} vs ${cardById.get(m.oppLegendId)?.name ?? '?'}`}>
-                                  {m.result}
-                                </span>
-                              ))}
-                            </span>
-                            <button className="db-match-del" onClick={() => deleteEvent(e.id)} title="Delete event (its matches stay)" aria-label={`Delete event ${e.name}`}>×</button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </details>
-                )}
-
                 {matches.length > 0 && (
                   <div className="db-match-list">
                     {[...matches].reverse().map(m => {
@@ -3408,7 +3367,7 @@ export default function DeckBuilder({
                             {m.eventId && events.some(e => e.id === m.eventId) && (
                               <span className="db-match-event">R{m.round} · {events.find(e => e.id === m.eventId).name}</span>
                             )}
-                            {m.games && <span className="db-match-meta">games {m.games.split('').filter(g => g === 'W').length}–{m.games.split('').filter(g => g !== 'W').length}</span>}
+                            {m.games && <span className="db-match-meta">games {gamesText(m.games)}</span>}
                             {m.note && <span className="db-match-meta">{m.note}</span>}
                             {(m.score || m.turns || m.durationMs >= 30000) && (
                               <span className="db-match-meta">
@@ -3424,7 +3383,7 @@ export default function DeckBuilder({
                               return parts.length > 0 && <span key={i} className="db-match-game">{m.games ? `Game ${i + 1}: ` : ''}{parts.join(' · ')}</span>;
                             })}
                           </span>
-                          <span className={`db-match-badge ${m.result === 'W' ? 'win' : 'loss'}`}>{m.result === 'W' ? 'Win' : 'Loss'}</span>
+                          <span className={`db-match-badge ${RESULT_CLASS[m.result]}`}>{RESULT_NAME[m.result]}</span>
                           {m.dice && <span className={`db-match-roll ${m.dice === 'W' ? 'win' : 'loss'}`}>roll {m.dice}</span>}
                           <span className="db-match-date">{fmtLogTime(m.ts)}</span>
                           <button className="db-match-del" onClick={() => deleteMatch(m.id)} title="Delete match">×</button>
@@ -3643,7 +3602,7 @@ export default function DeckBuilder({
           <OverflowMenu
             className={`up${['matchups', 'details'].includes(view) ? ' active' : ''}`} label="More views" trigger="More"
             items={[
-              { label: 'Play a match', onSelect: () => setPlaying(true) },
+              { label: 'Play a match', onSelect: () => startPlay() },
               { label: 'Matchups', onSelect: () => goTo('matchups') },
               { label: 'Details, siding and notes', onSelect: () => goTo('details') },
               'divider',
@@ -3733,7 +3692,7 @@ export default function DeckBuilder({
           cardById={cardById} onClose={() => setPractice(false)}
         />
       )}
-      {playing && (
+      {playing?.deckId === active.id && (
         <PlayScreen
           deckId={active.id} deckName={active.name} me={identityCards[0] ? artOf(identityCards[0]) : null}
           legendCards={legendCards} cardById={cardById} matches={matches} scoreToWin={R.scoreToWin ?? 8}
@@ -3742,7 +3701,7 @@ export default function DeckBuilder({
           sidingFor={sidingFor} renderOppNote={(id) => renderOppNote(id, true)}
           gameId={game.id} live={live} event={activeEvent} rounds={activeEvent ? eventRecord(activeEvent.id).ms : []}
           onStartEvent={startEvent} onEndEvent={endEvent} onSave={saveMatch}
-          onOpenCard={onOpenModal} onClose={() => setPlaying(false)}
+          onOpenCard={onOpenModal} onClose={closePlay}
         />
       )}
       {playtest && R.playtest && (

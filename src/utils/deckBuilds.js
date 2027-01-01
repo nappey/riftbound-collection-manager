@@ -16,6 +16,7 @@
 // into its node first, then copies the target's list into the zones.
 
 import { isBattlefield } from './playset';
+import { addResult, recordText } from './matchups';
 
 export const NODE_W = 248;
 export const NODE_H = 164;
@@ -276,7 +277,7 @@ export function treeInsights(nodes, lists, { mainMax, records = new Map(), count
     tested.sort((a, b) => b.r.pct - a.r.pct || (b.r.w + b.r.l) - (a.r.w + a.r.l));
     const top = tested[0];
     const avg = Math.round(tested.reduce((s, x) => s + x.r.pct, 0) / tested.length);
-    if (top.r.pct > avg) out.push({ kind: 'best', tone: 'good', text: `${name(top.b)} wins ${top.r.pct}% (${top.r.w}–${top.r.l}) — your tested builds average ${avg}%.`, nodeIds: [top.b.id] });
+    if (top.r.pct > avg) out.push({ kind: 'best', tone: 'good', text: `${name(top.b)} wins ${top.r.pct}% (${recordText(top.r)}) — your tested builds average ${avg}%.`, nodeIds: [top.b.id] });
   }
   for (const b of active) {
     if (b.status === 'ready' && !records.get(b.id)) out.push({ kind: 'untested', tone: 'info', text: `${name(b)} is marked Ready but has no matches logged.`, nodeIds: [b.id] });
@@ -420,7 +421,7 @@ export function cardWinRates(nodes, lists, matches, { minGames = 3, minGap = 10 
       const has = (lists.get(m.buildId)?.main?.[id] ?? 0) > 0;
       const r = has ? w : wo;
       if (has) withIds.add(m.buildId);
-      if (m.result === 'W') r.w += 1; else r.l += 1;
+      if (m.result !== 'D') addResult(r, m.result); // draws say nothing about a card either way
     }
     const nW = w.w + w.l, nWo = wo.w + wo.l;
     if (nW < minGames || nWo < minGames) continue;
@@ -453,7 +454,7 @@ export function treeText(nodes, lists, { deckName, decklistFor, nameOf, records 
     const bits = [];
     if (n.status) bits.push(statusLabel[n.status] ?? n.status);
     const r = records.get(n.id);
-    if (r) bits.push(`${r.w}-${r.l}`);
+    if (r) bits.push(recordText(r, '-'));
     lines.push(rule(`${n.kind === 'core' ? 'CORE · ' : ''}${n.name || 'Untitled'}${bits.length ? ` (${bits.join(', ')})` : ''}`));
     if (parents.length) lines.push(`Branches from: ${parents.map(p => p.name).join(', ')}`);
     if (n.notes?.trim()) lines.push(`Notes: ${n.notes.trim().replace(/\n+/g, ' / ')}`);

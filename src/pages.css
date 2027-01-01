@@ -411,6 +411,7 @@
 .db-match-opp { font-size: 13px; color: var(--text-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .db-match-badge { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 5px; }
 .db-match-badge.win { color: var(--ok); background: oklch(0.74 0.14 155 / 0.14); }
+.db-match-badge.draw { color: var(--text-0); background: var(--bg-3); }
 .db-match-badge.loss { color: var(--miss); background: oklch(0.62 0.14 25 / 0.14); }
 .db-match-roll { font-variant-numeric: tabular-nums; font-size: 11px; }
 .db-match-roll.win { color: var(--ok); } .db-match-roll.loss { color: var(--text-3); }

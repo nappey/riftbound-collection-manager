@@ -596,23 +596,13 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
 /* Events */
 .db-wrap .db-event { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--border-1); margin-bottom: 8px; }
 .db-wrap .db-event.live { border-style: solid; border-color: var(--accent-line); background: var(--accent-soft); }
-.db-wrap .db-event-input { flex: 1; min-width: 180px; background: var(--bg-2); color: var(--text-0); border: 1px solid var(--border-1); border-radius: 8px; padding: 6px 10px; }
 .db-wrap .db-event-name { flex: 1; color: var(--text-1); }
 .db-wrap .db-event-name b { color: var(--text-0); }
-.db-wrap .db-event b.ok, .db-wrap .db-event-history b.ok { color: var(--ok); }
-.db-wrap .db-event b.bad, .db-wrap .db-event-history b.bad { color: var(--miss); }
+.db-wrap .db-event b.ok { color: var(--ok); }
+.db-wrap .db-event b.bad { color: var(--miss); }
 .db-wrap .db-event-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--miss); box-shadow: 0 0 0 0 var(--miss); animation: db-live 1.6s infinite; }
 @keyframes db-live { 70% { box-shadow: 0 0 0 7px transparent; } }
 .db-wrap .db-track-btn { margin-left: auto; }
-.db-wrap .db-event-history { margin: 8px 0; }
-.db-wrap .db-event-history summary { cursor: pointer; color: var(--text-1); font-weight: 600; }
-.db-wrap .db-event-history ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
-.db-wrap .db-event-history li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--bg-2); }
-.db-wrap .db-event-rec { font-variant-numeric: tabular-nums; }
-.db-wrap .db-event-rounds { display: flex; gap: 3px; }
-.db-wrap .db-event-round { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; font-size: 12px; font-weight: 800; color: #fff; }
-.db-wrap .db-event-round.win { background: var(--ok); color: oklch(0.2 0.03 155); }
-.db-wrap .db-event-round.loss { background: var(--miss); }
 .db-wrap .db-match-event { margin-left: 6px; padding: 1px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--text-0); font-size: 12px; font-weight: 700; }
 .db-wrap .db-match-game { display: block; margin-top: 2px; color: var(--text-2); font-size: 12px; white-space: normal; font-variant-numeric: tabular-nums; }
 .db-wrap .db-match-meta { margin-left: 8px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -786,7 +776,8 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
 
 /* ── Health bar: every deck requirement on one line, always in view ── */
 .db-wrap { scroll-margin-top: 80px; }
-.web-app 
+
+/* Matchups too */
 .db-wrap.view-matchups > .db-deck-panel { display: none; }
 .db-wrap.view-matchups { grid-template-columns: minmax(0, 1fr); }
 

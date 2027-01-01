@@ -12,6 +12,7 @@ import path from 'node:path';
 import { loadCardData, loadPrices } from '../src/games/riftboundData.js';
 import { addDay, validHistory } from '../src/utils/priceHistory.js';
 import { embedIndex } from '../src/utils/deckEmbed.js';
+import { eventQueries } from './event-queries.mjs';
 
 const outDir = path.resolve(process.argv[2] ?? 'dist-web/data');
 const TCGCSV_BASE = 'https://tcgcsv.com/tcgplayer/89';
@@ -97,5 +98,6 @@ const today = new Date().toISOString().slice(0, 10);
 await writeFile(path.join(outDir, 'price-history.json'), JSON.stringify(Object.keys(prices).length ? addDay(history, today, prices) : history));
 // Set Entry re-keys counts saved under riftcodex's ids with this.
 await writeFile(path.join(outDir, 'legacy-ids.json'), await readFile(new URL('../src/games/riftboundLegacyIds.json', import.meta.url)));
+await writeFile(path.join(outDir, 'event-queries.json'), JSON.stringify(await eventQueries()));
 await writeFile(path.join(outDir, 'meta.json'), JSON.stringify(meta));
 console.log(`Wrote ${meta.cards} cards, ${meta.prices} prices to ${outDir} in ${((Date.now() - started) / 1000).toFixed(1)}s`);

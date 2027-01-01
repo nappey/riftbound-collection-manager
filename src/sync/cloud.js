@@ -8,13 +8,12 @@
 // Free-tier care (5 GB egress a month): reads check the small saved_at column
 // first and only download a snapshot when it changed.
 import { createClient } from '@supabase/supabase-js';
+import * as project from './supabaseProject';
 import { STATUSES } from '../utils/deckBuilds';
 import { cleanLive, LIVE_HOURS } from '../utils/liveMatch';
 
-// Public values — the publishable key only allows what the row-level security
-// rules in schema.sql permit. Never put the service_role key here.
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? 'https://wubjlzegddcghzudqulp.supabase.co';
-const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? 'sb_publishable_Ptco7XVAUzP_YIN5v4yfvQ_Oa_kuvSL';
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? project.SUPABASE_URL;
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? project.SUPABASE_KEY;
 
 // Linked-account marker: which account this browser's local data belongs to,
 // so the first sign-in on a browser asks before mixing two sets of data.
@@ -299,6 +298,14 @@ export const cloudApi = supabase && {
   async choose() { await signInWithDiscord(); return null; },
   async disable() { await signOut(); cache = { userId: null, savedAt: null, text: null }; friendCache.clear(); return { path: null, csvCopy: false }; },
   async setCsvCopy() { return this.getConfig(); },
+
+  // The week's events teammates are signed up for, from the site's own server (functions/events.js).
+  async teamEvents() {
+    const { data } = await supabase.auth.getSession();
+    const res = await fetch('/events', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token}` } });
+    if (!res.ok) throw new Error(`events: HTTP ${res.status}`);
+    return res.json();
+  },
 };
 
 // ── Membership ─────────────────────────────────────────────────

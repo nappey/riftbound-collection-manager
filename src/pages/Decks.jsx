@@ -5,7 +5,7 @@ import DeckCheck from './DeckCheck';
 // against your collection. The navigation picks which (`mode`).
 export default function Decks({
   allCards, collection, foilCollection, prices, pricesLoading,
-  decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed,
+  decks, setDecks, onOpenModal, newDeckLegend, onNewDeckConsumed, openDeck, onOpenDeckConsumed, onOpenEvents,
   sharedDeck, onSharedDeckConsumed, cardModalProps,
   // Signed-in website: friends' collections for the Missing list, and the Share toggle.
   friends, canShare = false, live,
@@ -33,6 +33,7 @@ export default function Decks({
           onNewDeckConsumed={onNewDeckConsumed}
           openDeck={openDeck}
           onOpenDeckConsumed={onOpenDeckConsumed}
+          onOpenEvents={onOpenEvents}
           sharedDeck={sharedDeck}
           onSharedDeckConsumed={onSharedDeckConsumed}
           ownership={ownership}

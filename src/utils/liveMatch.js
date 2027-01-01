@@ -1,21 +1,20 @@
 // What the team sees of an event being played: one small status per person,
 // built from the play screen's match (utils/playMatch.js).
-import { phase, series } from './playMatch';
+import { tally } from './matchups';
+import { outcome, phase, series } from './playMatch';
 
 export const LIVE_HOURS = 3; // matches schema.sql: older than this, nobody sees it
 
-const rec = (rounds) => {
-  const wins = rounds.filter(r => r.result === 'W').length;
-  return { wins, losses: rounds.length - wins };
-};
-
 /** The status to share. `m` is the match on the play screen, or null between rounds. */
 export function liveStatus({ gameId, event, rounds, legendId, m }) {
+  // A match that stopped early counts as played: the row only knows won games.
+  if (m?.ended) return liveStatus({ gameId, event, rounds: [...rounds, { result: outcome(m) }], legendId, m: null });
   const at = m ? phase(m) : 'pick';
+  const { w, l } = tally(rounds);
   const on = at !== 'pick';
   return {
-    gameId, event: event.name.slice(0, 80), round: Math.min(99, rounds.length + 1), ...rec(rounds), legendId: legendId ?? null,
-    oppId: on ? m.opp : null, bestOf: on ? m.bestOf : 3, games: on ? m.games.map(g => g.r).join('') : '',
+    gameId, event: event.name.slice(0, 80), round: Math.min(99, rounds.length + 1), wins: w, losses: l, legendId: legendId ?? null,
+    oppId: on ? m.opp : null, bestOf: on ? m.bestOf : 3, games: on ? m.games.map(g => g.r).filter(r => r !== 'D').join('').slice(0, 3) : '',
     playing: at === 'play',
     me: at === 'play' ? m.game.me : 0, them: at === 'play' ? m.game.them : 0, turn: at === 'play' ? Math.min(999, m.game.turn) : 1,
   };
@@ -25,9 +24,10 @@ const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : lo);
 const id = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : null);
 /** A live_matches row, written by someone else's browser → only safe values. */
 export function cleanLive(r) {
+  const round = int(r.round, 1, 99), wins = int(r.wins, 0, 99), losses = int(r.losses, 0, 99);
   return {
     userId: r.user_id, gameId: id(r.game_id), event: typeof r.event_name === 'string' ? r.event_name.slice(0, 80) : '',
-    round: int(r.round, 1, 99), wins: int(r.wins, 0, 99), losses: int(r.losses, 0, 99),
+    round, wins, losses, draws: Math.max(0, round - 1 - wins - losses), // rounds played that were neither
     legendId: id(r.legend_id), oppId: id(r.opp_id), bestOf: r.best_of === 1 ? 1 : 3,
     games: /^[WL]{0,3}$/.test(r.games) ? r.games : '', playing: r.playing === true && !!id(r.opp_id),
     me: int(r.me, 0, 99), them: int(r.them, 0, 99), turn: int(r.turn, 1, 999), at: Date.parse(r.updated_at) || 0,

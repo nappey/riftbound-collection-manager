@@ -314,6 +314,7 @@ export function SyncProvider({ children }) {
     user: config?.user ?? null,
     // Website: signed in AND in the Discord server (only members sync and see the team).
     member: !!config?.member,
+    teamEvents: api?.teamEvents ?? null,
     config, status, error, lastSyncAt, dataVersion, backupAvailable, pendingChoice, displayName, friends,
     startupDone, dataReplaced,
     scheduleSave, syncNow: reconcile, chooseFile, resolveChoice, disable, setCsvCopy, undoLastLoad, setCsvWriter,

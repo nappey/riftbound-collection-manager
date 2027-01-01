@@ -2,6 +2,7 @@ import CardImg from '../components/CardImg';
 import Avatar from '../components/Avatar';
 import { timeAgo } from '../sync/timeAgo';
 import { liveStage } from '../utils/liveMatch';
+import { recordText } from '../utils/matchups';
 import './liveMatches.css';
 
 // Teammates at an event right now: their opponent and the score as it changes.
@@ -34,7 +35,7 @@ export function LiveMatch({ live, person, isMe, cardById, now, onOpen }) {
       <span className="lv-top">
         <Avatar name={person.name} src={person.avatar} size={36} />
         <span className="lv-who"><b>{person.name}{isMe && <span className="fr-you">You</span>}</b><span>{live.event} · Round {live.round}</span></span>
-        <span className="lv-record" title="Rounds won and lost"><b>{live.wins}–{live.losses}</b><span>record</span></span>
+        <span className="lv-record" title={`Rounds won and lost${live.draws ? ', then drawn' : ''}`}><b>{recordText({ w: live.wins, l: live.losses, d: live.draws })}</b><span>record</span></span>
       </span>
       <span className={`lv-board${opp || live.oppId ? '' : ' alone'}`}>
         <Side card={mine} label={shortName(mine)} points={playing ? live.me : null} won={playing && live.me > live.them} />

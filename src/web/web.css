@@ -54,3 +54,6 @@
 .web-offline { padding: 3px 10px; border-radius: 5px; border: 1px solid var(--warn); color: var(--text-0); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .web-offline::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--warn); }
 .web-main:focus { outline: none; }
+
+/* Decks / Tournaments */
+.web-tabs { width: max-content; max-width: 100%; margin-bottom: 16px; }

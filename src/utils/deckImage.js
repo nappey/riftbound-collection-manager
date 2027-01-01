@@ -4,6 +4,7 @@
 // packaged/Electron app, main.cjs injects CORS headers so the canvas stays
 // clean and can be exported.
 
+import { recordText } from './matchups';
 import { diffLists, countZone, countMain, tagHue } from './deckBuilds';
 
 const BG = '#0f0f17';
@@ -2278,7 +2279,7 @@ export async function exportBuildMapImage({ deckName, nodes, lists, records = ne
   });
   const tx = identity.length ? hx + 40 : P;
   const builds = graph.filter(n => n.kind === 'build');
-  const tot = [...records.values()].reduce((a, r) => ({ w: a.w + r.w, l: a.l + r.l }), { w: 0, l: 0 });
+  const tot = [...records.values()].reduce((a, r) => ({ w: a.w + r.w, l: a.l + r.l, d: a.d + (r.d ?? 0) }), { w: 0, l: 0, d: 0 });
   const core = graph.find(n => n.kind === 'core');
   const ty = paintTitle(ctx, {
     x: tx, y: P - 4, w: W - P - tx,
@@ -2290,7 +2291,7 @@ export async function exportBuildMapImage({ deckName, nodes, lists, records = ne
   const facts = [
     `${builds.length} build${builds.length === 1 ? '' : 's'}`,
     core ? `core ${countMain(lists.get(core.id)?.main, cardById)} cards` : null,
-    tot.w + tot.l ? `${tot.w}–${tot.l} logged (${Math.round((tot.w / (tot.w + tot.l)) * 100)}%)` : null,
+    tot.w + tot.l ? `${recordText(tot)} logged (${Math.round((tot.w / (tot.w + tot.l)) * 100)}%)` : null,
     notes.length ? `${notes.length} note${notes.length === 1 ? '' : 's'}` : null,
   ].filter(Boolean);
   ctx.font = '600 13px "Geist Mono", monospace';
@@ -2388,7 +2389,7 @@ export async function exportBuildMapImage({ deckName, nodes, lists, records = ne
       ctx.font = '700 12px "Geist Mono", monospace';
       ctx.textAlign = 'right';
       ctx.fillStyle = rec.pct >= 50 ? colors.ok : colors.warn;
-      ctx.fillText(`${rec.w}–${rec.l} · ${rec.pct}%`, x + w, y + 4);
+      ctx.fillText(`${recordText(rec)} · ${rec.pct}%`, x + w, y + 4);
       ctx.textAlign = 'left';
     }
     y += 26;

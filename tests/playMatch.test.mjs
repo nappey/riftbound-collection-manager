@@ -61,3 +61,52 @@ test('legends you have faced most come first', () => {
   const ls = [card('1', 'Ahri'), card('2', 'Jinx'), card('3', 'Annie')];
   assert.deepEqual(P.byFaced(ls, [{ oppLegendId: '2' }]).map(x => x.card.name), ['Jinx', 'Ahri', 'Annie']);
 });
+
+const MIN = 60000;
+const timed = (bestOf, minutes = 60) => P.startGame({ ...P.freshMatch(bestOf, minutes), opp: 'leg' }, 1000);
+
+test('the round clock starts with game 1, keeps going between games, pauses, and can be matched to the wall', () => {
+  let m = timed(3);
+  assert.equal(P.clockLeft(m, 1000 + 10 * MIN), 50 * MIN);
+  m = P.startGame(P.endGame(m, 'W', 1000 + 10 * MIN), 1000 + 15 * MIN);
+  assert.equal(P.clockLeft(m, 1000 + 20 * MIN), 40 * MIN);
+  m = P.nudgeClock(P.runClock(m, false, 1000 + 20 * MIN), -MIN);
+  assert.equal(P.clockLeft(m, 1e12), 39 * MIN);
+  assert.equal(P.timeUp(P.runClock(m, true, 5), 5 + 39 * MIN), true);
+  assert.equal(P.clockLeft(P.startGame(P.freshMatch(3)), 5), null, 'no clock unless asked for');
+});
+
+test('after time no new game starts: more games wins it, level is a draw', () => {
+  const late = 1000 + 61 * MIN;
+  let m = P.endGame(timed(3), 'W', 1000 + 30 * MIN);
+  assert.equal(P.phase(m), 'ready');
+  m = P.startGame(m, 1000 + 31 * MIN);
+  assert.equal(P.outcome(P.endGame(m, 'D', late)), 'W', '1–0 with a drawn game 2');
+  const level = P.endGame(m, 'L', late);
+  assert.deepEqual([P.phase(level), P.outcome(level)], ['done', 'D']);
+  assert.deepEqual([P.toRecord(level, 'D').games, P.toRecord(level, 'D').result], ['WL', 'D']);
+  const back = P.undoGame(level);
+  assert.deepEqual([P.phase(back), back.games.length], ['play', 1]);
+});
+
+test('a drawn game before time does not end a best of three, but ends a single game', () => {
+  const m = P.endGame(timed(3), 'D', 2000);
+  assert.equal(P.phase(m), 'ready');
+  const one = P.endGame(P.score(start(1), 'me', 5, 8, 1), 'D', 2);
+  assert.equal(P.outcome(one), 'D');
+  assert.deepEqual(P.toRecord(one, 'D').score, [5, 0]);
+});
+
+test('ending a match by hand can be undone without losing the game under way', () => {
+  const m = P.score(timed(3), 'me', 4, 8, 2000);
+  const ended = P.endMatch(m, 'D', 3000);
+  assert.equal(P.phase(ended), 'done');
+  assert.equal(P.undoGame(ended).game.me, 4);
+  assert.equal(P.endMatch(P.score(start(1), 'me', 5, 8, 1), 'W', 2).games[0].me, 5, 'a single game keeps its score');
+});
+
+test('the clock and a drawn ending survive a reload', () => {
+  const m = P.endMatch(P.endGame(timed(3), 'D', 2000), 'D', 3000);
+  const back = P.readMatch(P.writeMatch(null, 'a', m), 'a');
+  assert.deepEqual([back.clock, back.ended, back.games[0].r], [m.clock, { r: 'D', withGame: false }, 'D']);
+});

@@ -21,6 +21,8 @@ export const DECK_LAYOUT_KEY = 'card-manager-deck-layout';
 export const DISPLAY_PREFS_KEY = 'card-manager-display-prefs';
 // The tournament round being played, per device, so a reload doesn't lose it.
 export const TOURNAMENT_KEY = 'card-manager-tournament-round';
+// Minutes on the round clock at events (0 = no clock), per device.
+export const ROUND_MINUTES_KEY = 'card-manager-round-minutes';
 // Set to '1' to keep events you play from showing live to the team, per device.
 export const LIVE_HIDDEN_KEY = 'card-manager-live-hidden';
 

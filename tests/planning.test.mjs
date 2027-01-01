@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { card, load } from './helper.mjs';
 
-const { matchupBoard, tone, seriesState, deckRecord } = await load('/src/utils/matchups.js');
+const { matchupBoard, tone, seriesState, deckRecord, recordText, winPct } = await load('/src/utils/matchups.js');
 const { compareZone, averageCost } = await load('/src/utils/compareLists.js');
 const { deckWants, buyList, contested, moveList } = await load('/src/utils/deckPlanner.js');
 const { parseQuickAdd, findQuickCard } = await load('/src/utils/quickAdd.js');
@@ -44,8 +44,18 @@ test('best of three ends at two wins; deck record knows the last game', () => {
   assert.equal(seriesState(['W', 'L'], 3).winner, null);
   assert.equal(seriesState(['W', 'L', 'L'], 3).winner, 'L');
   assert.equal(seriesState(['W'], 1).winner, 'W');
-  assert.deepEqual(deckRecord({ matches: [m('W', 'x', null, 5), m('L', 'x', null, 9)] }), { w: 1, l: 1, n: 2, last: 9 });
+  assert.deepEqual(deckRecord({ matches: [m('W', 'x', null, 5), m('L', 'x', null, 9)] }), { w: 1, l: 1, d: 0, n: 2, last: 9 });
   assert.equal(deckRecord({}).last, null);
+});
+
+test('draws are kept apart from losses, and leave the win rate alone', () => {
+  const all = matchupBoard([m('W', 'vi', null), m('D', 'vi', null), m('D', 'vi', null)]).all;
+  assert.deepEqual([all.total.w, all.total.l, all.total.d], [1, 0, 2]);
+  assert.equal(winPct(all.total), 100);
+  assert.equal(recordText(all.total), '1–0–2');
+  assert.equal(recordText({ w: 2, l: 1, d: 0 }), '2–1');
+  assert.equal(tone(matchupBoard([m('D', 'vi'), m('D', 'vi'), m('D', 'vi')]).all.total), 'even');
+  assert.equal(seriesState(['D', 'W'], 3).winner, null);
 });
 
 test('comparing lists splits shared copies from extras', () => {
