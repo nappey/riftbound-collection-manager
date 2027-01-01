@@ -942,13 +942,14 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
 /* Deck panel */
 .db-wrap .db-deck-panel { gap: 14px; }
 
-/* Legend and champion: side-by-side banners cut from the cards' own art */
+/* Legend and champion: side-by-side banners, shaped to show the whole art
+   window of the card (its top half) with the name over the bottom edge */
 .db-wrap .db-heroes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.db-wrap .db-hero { position: relative; height: 136px; min-width: 0; border-radius: 12px; overflow: hidden; background: var(--bg-2); }
+.db-wrap .db-hero { position: relative; aspect-ratio: 4 / 3; min-width: 0; border-radius: 12px; overflow: hidden; background: var(--bg-2); }
 .db-wrap .db-hero-main { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
-.db-wrap .db-hero-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 21%; transform: scale(1.1); transition: transform .3s ease; }
-.db-wrap .db-hero:hover .db-hero-main img { transform: scale(1.15); }
-.db-wrap .db-hero-main::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(180deg, transparent 25%, oklch(0 0 0 / .55) 58%, oklch(0 0 0 / .94) 80%); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .1); }
+.db-wrap .db-hero-main img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 7%; transform: scale(1.04); transition: transform .3s ease; }
+.db-wrap .db-hero:hover .db-hero-main img { transform: scale(1.08); }
+.db-wrap .db-hero-main::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(0deg, oklch(0 0 0 / .92) 18px, oklch(0 0 0 / .62) 58px, transparent 104px); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .1); }
 .db-wrap .db-hero-main:focus-visible { outline: none; }
 .db-wrap .db-hero-main:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent-hi); }
 .db-wrap .db-hero-text { position: absolute; z-index: 1; left: 12px; right: 44px; bottom: 10px; display: grid; line-height: 1.25; }
@@ -968,19 +969,29 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
   .db-wrap .db-hero-acts { opacity: 0; transition: opacity .12s; }
   .db-wrap .db-hero:is(:hover, :focus-within) .db-hero-acts { opacity: 1; }
 }
-.db-wrap .db-hero.empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 10px 12px; border: 1.5px dashed var(--border-1); background: none; color: var(--text-0); font: inherit; text-align: left; cursor: pointer; }
+.db-wrap .db-hero.empty { aspect-ratio: auto; min-height: 116px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: 10px 12px; border: 1.5px dashed var(--border-1); background: none; color: var(--text-0); font: inherit; text-align: left; cursor: pointer; }
 .db-wrap .db-hero.empty small { font-size: 12px; color: var(--text-2); }
 .db-wrap .db-hero.empty b { font-size: 14px; font-weight: 600; }
 .db-wrap .db-hero.empty:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .db-wrap .db-hero.empty:disabled { cursor: default; color: var(--text-2); }
 .db-wrap .db-heroes-bonus { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-.db-wrap .db-heroes .db-heroes-bonus .db-hero { height: 88px; }
+.db-wrap .db-heroes .db-heroes-bonus .db-hero { aspect-ratio: auto; min-height: 0; height: 88px; }
+.db-wrap .db-heroes-bonus .db-hero-main img { object-position: center 21%; }
+.db-wrap .db-heroes-bonus .db-hero-main::after { background: linear-gradient(0deg, oklch(0 0 0 / .92) 14px, transparent 60px); }
 .db-wrap .db-heroes-bonus :is(.db-hero-text b, .db-hero.empty b) { font-size: 13px; }
 .db-wrap .db-heroes-bonus .db-hero-text :is(small, span) { display: none; }
 .db-wrap .db-heroes-bonus h3 { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .db-wrap .db-heroes-bonus h3 span { font-variant-numeric: tabular-nums; color: var(--text-0); }
-@media (max-width: 1100px) { .db-wrap .db-hero { height: 116px; } .db-wrap .db-hero-text b { font-size: 15px; } }
-@media (max-width: 720px) { .db-wrap .db-hero-btn, .db-wrap .db-art.hero .db-art-btn { height: 34px; min-width: 34px; } .db-wrap .db-hero { height: 128px; } }
+@media (max-width: 1100px) { .db-wrap .db-hero-text b { font-size: 15px; } }
+@media (max-width: 720px) { .db-wrap .db-hero-btn, .db-wrap .db-art.hero .db-art-btn { height: 34px; min-width: 34px; } }
+/* Phones always show the buttons, so they go under the art instead of over it */
+@media (max-width: 720px) {
+  .db-wrap .db-heroes > .db-hero:not(.empty) { aspect-ratio: auto; }
+  .db-wrap .db-heroes > .db-hero > .db-hero-main { display: block; position: relative; inset: auto; aspect-ratio: 8 / 7; overflow: hidden; border-radius: 12px 12px 0 0; }
+  .db-wrap .db-heroes > .db-hero > .db-hero-acts { position: static; padding: 6px; opacity: 1; }
+  .db-wrap .db-heroes > .db-hero > .db-hero-acts :is(.db-hero-btn, .db-art-btn) { background: var(--bg-3); color: var(--text-0); }
+  .db-wrap .db-heroes > .db-hero > .db-hero-acts > .db-hero-btn:not(.sq) { flex: 1; }
+}
 @media (prefers-reduced-motion: reduce) { .db-wrap .db-hero-main img { transition: none; } }
 .db-wrap .db-panel-bar { display: flex; align-items: center; gap: 6px; }
 .db-wrap .db-panel-bar .btn { height: 34px; padding: 0 12px; font-size: 13px; }
