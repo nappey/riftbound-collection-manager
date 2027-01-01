@@ -21,6 +21,8 @@ const PAGE_ICONS = {
 };
 PAGE_ICONS['friends-home'] = PAGE_ICONS.friends;
 PAGE_ICONS['friends-decks'] = PAGE_ICONS.decks;
+PAGE_ICONS['friends-borrow'] = PAGE_ICONS.trade;
+PAGE_ICONS['friends-wanted'] = icon(<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>);
 
 function Item({ id, label, badge, active, collapsed, onSelect }) {
   return (

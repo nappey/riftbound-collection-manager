@@ -31,10 +31,20 @@ export function usePlace(name, initial, valid) {
   return [value, setValue];
 }
 
+/** Set a place on a page that isn't open yet, so it opens there (a deck, a member). */
+export function setPlace(name, value) {
+  write(PREFIX + name, value);
+}
+
 const scroller = () => {
   const el = document.querySelector('.content');
   return el && el.scrollHeight > el.clientHeight + 1 ? el : document.scrollingElement;
 };
+
+/** Start a newly opened page from its top. */
+export function scrollToTop() {
+  scroller()?.scrollTo({ top: 0, behavior: 'instant' });
+}
 
 // Where the page was scrolled before this load, until it's been put back.
 let pending = typeof window === 'undefined' ? null : read(SCROLL);

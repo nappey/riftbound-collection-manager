@@ -3,9 +3,7 @@ import { useSync } from '../sync/SyncContext';
 import { useGame } from '../games/GameContext';
 import { useSocial } from './SocialContext';
 import { countPosts } from '../sync/cloud';
-import { ownedTotal } from '../utils/analysis';
-import { timeAgo } from '../sync/timeAgo';
-import Avatar from '../components/Avatar';
+import DeckTile from './DeckTile';
 import DeckWorkspace from './DeckWorkspace';
 import TeamGate from './TeamGate';
 import './social.css';
@@ -14,20 +12,6 @@ import { usePlace } from '../hooks/usePlace';
 // Team → Decks: every deck you or a teammate chose to share, with how much of
 // it you already own. Each opens as a workspace (DeckWorkspace.jsx) where the
 // team comments on it and suggests cards.
-
-const legendOf = (d) => d.legendIds?.[0] ?? d.legendId ?? null;
-
-function deckStats(deck, cardById, collection, foilCollection) {
-  let have = 0, need = 0;
-  for (const [id, qty] of Object.entries(deck.main ?? {})) {
-    const card = cardById.get(id);
-    if (!card || qty <= 0) continue;
-    need += qty;
-    const own = Math.min(qty, ownedTotal(card, collection, foilCollection));
-    have += own;
-  }
-  return { have, need };
-}
 
 export default function SharedDecks({ me, myDecks, allCards, collection, foilCollection, onOpenModal, onCopyDeck, onOpenDeck, onUpdateDeck }) {
   const sync = useSync();
@@ -114,35 +98,13 @@ export default function SharedDecks({ me, myDecks, allCards, collection, foilCol
         </div>
       ) : (
         <ul className="sd-grid">
-          {shown.map((entry) => {
-            const { deck, owner } = entry;
-            const legend = cardById.get(legendOf(deck));
-            const art = (deck.arts?.[legend?.id] && cardById.get(deck.arts[legend.id])?.media?.image_url) || legend?.media?.image_url;
-            const stats = deckStats(deck, cardById, collection, foilCollection);
-            const n = counts.get(keyOf(entry));
-            const pct = stats.need ? Math.round((stats.have / stats.need) * 100) : 0;
-            return (
-              <li key={`${owner.id}-${deck.id}`}>
-                <button className="sd-card" onClick={() => setOpen(keyOf(entry))}>
-                  <span className="sd-art">{art && <img src={art} alt="" loading="lazy" />}</span>
-                  <span className="sd-body">
-                    <b className="sd-name">{deck.name || 'Untitled deck'}</b>
-                    <span className="sd-owner"><Avatar name={owner.name} src={owner.avatar} size={20} /> {isMine(owner) ? 'You' : owner.name} · {timeAgo(deck.updatedAt ?? owner.savedAt, now)}</span>
-                    <span className="sd-meter" aria-label={`You own ${stats.have} of ${stats.need} cards`}>
-                      <span style={{ width: `${pct}%` }} />
-                    </span>
-                    <span className="sd-own muted">You own {stats.have}/{stats.need}{legend ? ` · ${legend.name}` : ''}</span>
-                    {n && (n.comments > 0 || n.open > 0) && (
-                      <span className="sd-talk">
-                        {n.comments > 0 && <span>{n.comments} comment{n.comments === 1 ? '' : 's'}</span>}
-                        {n.open > 0 && <b>{n.open} open suggestion{n.open === 1 ? '' : 's'}</b>}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
+          {shown.map((entry) => (
+            <DeckTile
+              key={keyOf(entry)} deck={entry.deck} owner={entry.owner} isMine={isMine(entry.owner)} cardById={cardById}
+              collection={collection} foilCollection={foilCollection} talk={counts.get(keyOf(entry))} now={now}
+              onOpen={() => setOpen(keyOf(entry))}
+            />
+          ))}
         </ul>
       )}
     </div>

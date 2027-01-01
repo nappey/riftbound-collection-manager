@@ -1,4 +1,4 @@
-/* Friends hub: Home and shared decks. */
+/* Team pages: members, profiles, shared decks, borrowing and the wanted board. */
 
 .fr-page { display: flex; flex-direction: column; gap: 16px; max-width: 1180px; }
 .fr-page .muted { color: var(--text-3); }
@@ -34,21 +34,69 @@
 .fr-feed-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .fr-feed-head .muted { font-size: 12px; }
 .fr-feed-line { color: var(--text-1); }
-.fr-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; vertical-align: middle; }
-.fr-chip {
-  font: inherit; font-size: 12px; min-height: 28px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
-  background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-1);
-}
-.fr-chip:hover { border-color: var(--border-1); color: var(--text-0); }
-.fr-chip b { font-weight: 600; color: var(--text-0); }
+.fr-thumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.fr-thumb { position: relative; width: 52px; height: 73px; padding: 2px; border: 0; border-radius: 5px; overflow: hidden; background: var(--bg-3); color: var(--text-1); font-size: 10px; cursor: pointer; }
+.fr-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fr-thumb:hover img { filter: brightness(1.12); }
+.fr-thumb b { position: absolute; right: 3px; bottom: 3px; min-width: 18px; padding: 1px 4px; border-radius: 4px; background: oklch(0 0 0 / .82); color: #fff; font-size: 11px; }
 
-/* Friends list */
-.fr-people { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.fr-person { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-0); }
-.fr-person:first-child { border-top: 0; }
-.fr-person-body { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+/* Members */
+.tm-calls { display: flex; flex-wrap: wrap; gap: 10px; }
+.tm-calls button { flex: 1 1 280px; padding: 12px 16px; text-align: left; font: inherit; font-size: 13px; color: var(--text-0); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--radius-lg); cursor: pointer; }
+.tm-calls button:hover { border-color: var(--accent); }
+.tm-calls b { font-size: 16px; }
+.tm-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.tm-grid li { display: flex; }
+.tm-card { width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 14px; text-align: left; font: inherit; color: inherit; background: var(--bg-1); border: 1px solid var(--border-0); border-radius: var(--radius-lg); cursor: pointer; }
+.tm-card:hover { border-color: var(--border-1); }
+.tm-card:focus-visible, .tm-calls button:focus-visible, .fr-thumb:focus-visible, .tc-person:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tm-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.tm-body > b { font-size: 14px; overflow-wrap: anywhere; }
+
+/* A member's profile */
+.mp-top { display: flex; align-items: center; gap: 16px; }
+.mp-top h1 { margin: 0 0 2px; font-size: 24px; overflow-wrap: anywhere; }
+.mp-top p { margin: 0; font-size: 13px; }
+.mp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.mp-head h2 { margin: 0 auto 0 0; }
+.mp-head h2 .muted { margin-left: 4px; font-weight: 400; }
+.mp-head .settings-input { width: auto; flex: 0 1 180px; min-width: 0; }
+.mp-swaps { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.mp-side { min-width: 0; }
+.mp-side h3 { margin: 0 0 10px; font-size: 13px; }
+.mp-side h3 span { margin-left: 4px; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.mp-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.mp-sets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
+.mp-sets li { display: flex; flex-direction: column; gap: 5px; }
+.mp-sets .muted { font-size: 12px; }
+
+/* Team card pictures */
+.tc-tag { position: absolute; left: 5px; top: 5px; padding: 2px 6px; border-radius: 5px; background: var(--ok); color: oklch(.15 .02 0); font-size: 11px; font-weight: 700; }
+.tc-sub { font-size: 12px; line-height: 1.3; color: var(--text-2); overflow-wrap: anywhere; }
+.tc-sub.ok { color: var(--ok); }
+.tc-sub.ask { color: var(--warn); }
+.tc-more { margin-top: 14px; }
+.tc-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--text-0); text-align: left; cursor: pointer; }
+.tc-person:hover { text-decoration: underline; }
+.tc-person.small { gap: 5px; font-size: 12px; font-weight: 400; min-height: 24px; }
+.wn-who { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.wn .dk-tiles { --dk-w: 140px; gap: 18px 14px; grid-auto-flow: dense; }
+.fr-head .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.fr-head .seg button { flex: none; white-space: nowrap; }
+
+/* Borrowing */
+.bw-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; font-size: 13px; }
+.bw-pick label { display: flex; align-items: center; gap: 8px; }
+.bw-pick select { width: auto; max-width: 260px; }
+.bw-check { min-height: 32px; cursor: pointer; }
+.bw-sum { flex-basis: 100%; margin: 0; font-size: 15px; color: var(--text-1); }
+.bw-sum b { color: var(--text-0); }
+@media (max-width: 900px) {
+  .mp-swaps, .mp-cols { grid-template-columns: minmax(0, 1fr); }
+  .mp-head h2 { flex-basis: 100%; }
+  .mp-head .settings-input { flex: 1 1 130px; }
+}
 .fr-you { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; }
-.fr-person-body .muted { font-size: 12px; }
 .fr-match { font-size: 12px; color: var(--ok); }
 
 /* Friend manager (Settings + Home) */

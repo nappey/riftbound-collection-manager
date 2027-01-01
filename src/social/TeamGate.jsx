@@ -27,7 +27,7 @@ export default function TeamGate({ title = 'Team' }) {
             <ul className="fr-hero-points">
               <li>See who on the team owns the cards your deck still needs</li>
               <li>Share decks and copy each other's lists</li>
-              <li>Send trade requests and keep track of them</li>
+              <li>Find swaps and see what everyone is looking for</li>
             </ul>
           </>
         ) : sync.config?.memberExpired ? (

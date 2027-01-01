@@ -22,6 +22,8 @@ import Settings from './pages/Settings';
 import Friends from './pages/Friends';
 import FriendsHome from './social/FriendsHome';
 import SharedDecks from './social/SharedDecks';
+import BorrowPage from './social/BorrowPage';
+import WantedPage from './social/WantedPage';
 import AuthGate from './social/AuthGate';
 import { cloudApi, sharedDecks } from './sync/cloud';
 import ThemeBackdrop from './components/ThemeBackdrop';
@@ -49,7 +51,7 @@ import { IS_SITE, loadSiteCards, loadSitePrices } from './web/siteData';
 import './App.css';
 import './pages.css';
 import { searcher } from './utils/search';
-import { useKeepScroll, usePlace } from './hooks/usePlace';
+import { scrollToTop, setPlace, useKeepScroll, usePlace } from './hooks/usePlace';
 
 const IS_ELECTRON = typeof window !== 'undefined' && window.__electron__?.isElectron;
 // tcgcsv (prices) is hit directly in Electron,
@@ -195,7 +197,7 @@ const NAV = [
   CLOUD
     ? { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['merchant', 'Merchant']] }
     : { id: 'trade', label: 'Trade', pages: [['trade', 'Binder'], ['friends', 'Friends'], ['merchant', 'Merchant']] },
-  ...(CLOUD ? [{ id: 'friends', label: 'Team', pages: [['friends-home', 'Members'], ['friends-decks', 'Shared Decks']] }] : []),
+  ...(CLOUD ? [{ id: 'friends', label: 'Team', pages: [['friends-home', 'Members'], ['friends-decks', 'Shared Decks'], ['friends-borrow', 'Borrow'], ['friends-wanted', 'Wanted']] }] : []),
 ];
 const SETTINGS_NAV = { id: 'settings', label: 'Settings', pages: [['settings', 'Settings']] };
 const RAIL_KEY = 'card-manager-rail'; // sidebar width, per device
@@ -339,6 +341,7 @@ function GameApp({ game }) {
   // Last page visited in each group, so clicking a group tab returns there.
   const [lastPage, setLastPage] = usePlace('last-pages', {});
   const setTab = useCallback((page) => {
+    scrollToTop();
     setTabState(page);
     const g = navGroupOf(page);
     if (g) setLastPage(lp => (lp[g.id] === page ? lp : { ...lp, [g.id]: page }));
@@ -480,6 +483,15 @@ function GameApp({ game }) {
     id: syncUser.id, name: syncUser.name || 'You', avatar: syncUser.avatar, savedAt: lastSyncAt,
     games: { [game.id]: { collection, foil: foilCollection, decks: sharedDecks(decks) } },
   } : null), [syncUser, lastSyncAt, game.id, collection, foilCollection, decks]);
+  // You next to the teammates in `people`, for swaps, borrowing and the wanted board.
+  const myPerson = useMemo(() => (syncUser ? {
+    id: syncUser.id, name: syncUser.name || 'You', avatar: syncUser.avatar,
+    collection, foil: foilCollection, lf: lookingFor, uft: upForTrade,
+  } : null), [syncUser, collection, foilCollection, lookingFor, upForTrade]);
+  const teamCardById = useMemo(() => new Map(allCards.map((c) => [c.id, c])), [allCards]);
+  const teamPrintings = useCallback((card) => printingsOf(card, printingIndex, promoMap), [printingIndex, promoMap]);
+  const openMember = useCallback((id) => { setPlace('team-member', id); setTab('friends-home'); }, [setTab]);
+  const openSharedDeck = useCallback((ownerId, deckId) => { setPlace('shared-deck', `${ownerId}/${deckId}`); setTab('friends-decks'); }, [setTab]);
   const ownersOf = useCallback(
     (card) => (people.length ? cardOwners(people, printingsOf(card, printingIndex, promoMap)) : null),
     [people, printingIndex, promoMap],
@@ -927,11 +939,22 @@ function GameApp({ game }) {
             ) : tab === 'friends-home' ? (
               <FriendsHome
                 me={me}
+                mine={myPerson}
+                people={people}
                 allCards={allCards}
-                lookingFor={lookingFor}
+                cardById={teamCardById}
+                prices={prices}
                 onOpenModal={setModalCard}
-                onNavigate={setTab}
+                onOpenDeck={openSharedDeck}
+                onOpenWanted={(filter) => { setPlace('wanted-filter', filter); setTab('friends-wanted'); }}
               />
+            ) : tab === 'friends-borrow' ? (
+              <BorrowPage
+                decks={decks} people={people} mine={myPerson} cardById={teamCardById} printingsFor={teamPrintings}
+                onOpenModal={setModalCard} onOpenMember={openMember}
+              />
+            ) : tab === 'friends-wanted' ? (
+              <WantedPage people={people} mine={myPerson} cardById={teamCardById} onOpenModal={setModalCard} onOpenMember={openMember} />
             ) : tab === 'friends-decks' ? (
               <SharedDecks
                 me={me}

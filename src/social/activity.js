@@ -1,6 +1,6 @@
-// "What's new with your friends", worked out in the browser: each friend's
+// "What's new with your team", worked out in the browser: each friend's
 // shared copy is compared with a small summary saved the last time you looked
-// at Friends → Home. Nothing extra is stored online.
+// at Team → Members. Nothing extra is stored online.
 import { ownedTotal } from '../utils/analysis';
 
 const KEY = 'card-manager-friend-activity';
@@ -59,9 +59,9 @@ export function friendActivity(friends, gameId, cardById) {
       const top = (list) => list.sort((a, b) => b.n - a.n).slice(0, MAX_ITEMS);
       out.push({
         friend, first: false,
-        added: top(added), addedTotal: added.reduce((s, a) => s + a.n, 0),
+        added: top(added), addedKinds: added.length, addedTotal: added.reduce((s, a) => s + a.n, 0),
         removed: top(removed), removedTotal: removed.reduce((s, a) => s + a.n, 0),
-        wants: wants.slice(0, MAX_ITEMS), spares: spares.slice(0, MAX_ITEMS), newDecks, updatedDecks,
+        wants: wants.slice(0, MAX_ITEMS), spares: spares.slice(0, MAX_ITEMS), wantsTotal: wants.length, sparesTotal: spares.length, newDecks, updatedDecks,
       });
     }
   }
