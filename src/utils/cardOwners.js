@@ -7,8 +7,8 @@ import { cardTarget, ownedTotal } from './analysis';
 const NONE = {};
 
 /**
- * `people`: [{ id, name, collection, foil, lf, uft }], card ids already current.
- * → { owners: [{ id, name, total, printings: [{ card, normal, foil }], spare, uft }], wantedBy: [{ id, name }] }
+ * `people`: [{ id, name, avatar?, collection, foil, lf, uft }], card ids already current.
+ * → { owners: [{ id, name, avatar, total, printings: [{ card, normal, foil }], spare, uft }], wantedBy: [{ id, name }] }
  * Owners with the most copies come first.
  */
 export function cardOwners(people, printings) {
@@ -26,7 +26,7 @@ export function cardOwners(people, printings) {
       total += n + f;
       spare += Math.max(0, ownedTotal(card, collection, foil) - cardTarget(card));
     }
-    if (total > 0) owners.push({ id: p.id, name: p.name, total, printings: rows, spare, uft: rows.some((r) => uft[r.card.id]) });
+    if (total > 0) owners.push({ id: p.id, name: p.name, avatar: p.avatar ?? null, total, printings: rows, spare, uft: rows.some((r) => uft[r.card.id]) });
     if (printings.some((c) => lf[c.id])) wantedBy.push({ id: p.id, name: p.name });
   }
   owners.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));

@@ -5,24 +5,12 @@ import { useSocial } from './SocialContext';
 import { timeAgo } from '../sync/timeAgo';
 import { ownedTotal, cardTarget } from '../utils/analysis';
 import { friendActivity, markSeen } from './activity';
+import Avatar from '../components/Avatar';
 import TeamGate from './TeamGate';
 import './social.css';
 
 // Team → Home: cards you want that someone can spare, what changed since last
 // time, and everyone at a glance. Clicking a card shows who has it. Website only (signed in with Discord, member of the server).
-
-const initials = (name) => (name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-
-export function Avatar({ name, size = 32 }) {
-  // A stable hue per name, so each friend keeps their colour everywhere.
-  let h = 0;
-  for (const ch of name || '') h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return (
-    <span className="fr-avatar" style={{ '--h': h, width: size, height: size, fontSize: size * 0.38 }} aria-hidden="true">
-      {initials(name)}
-    </span>
-  );
-}
 
 function CardChips({ ids, cardById, onOpenModal, counts }) {
   return (
@@ -92,7 +80,7 @@ export default function FriendsHome({ me, allCards, lookingFor, onOpenModal, onN
 
   // Everyone in the server who has signed in, you first; their data once they've synced.
   const others = social.members;
-  const members = me ? [{ id: me.id, name: me.name }, ...others] : others;
+  const members = me ? [{ id: me.id, name: me.name, avatar: me.avatar }, ...others] : others;
   const everyone = me ? [me, ...friends] : friends;
   const dataOf = new Map(everyone.map((f) => [f.id, f]));
   const sharedDeckCount = everyone.reduce((n, f) => n + (f.games?.[game.id]?.decks?.length ?? 0), 0);
@@ -128,7 +116,7 @@ export default function FriendsHome({ me, allCards, lookingFor, onOpenModal, onN
               <ol className="fr-feed">
                 {activity.map((a) => (
                   <li key={a.friend.id} className="fr-feed-item">
-                    <Avatar name={a.friend.name} />
+                    <Avatar name={a.friend.name} src={a.friend.avatar} />
                     <div className="fr-feed-body">
                       <div className="fr-feed-head">
                         <b>{a.friend.name}</b>
@@ -183,7 +171,7 @@ export default function FriendsHome({ me, allCards, lookingFor, onOpenModal, onN
                   const m = matches.byFriend.get(f.id) ?? 0;
                   return (
                     <li key={f.id} className="fr-person">
-                      <Avatar name={f.name} size={36} />
+                      <Avatar name={mem.name} src={mem.avatar} size={36} />
                       <div className="fr-person-body">
                         <b>{mem.name}{isMe && <span className="fr-you">You</span>}</b>
                         <span className="muted">

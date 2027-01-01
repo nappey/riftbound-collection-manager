@@ -61,11 +61,12 @@ export function setDisplayName(name) {
 
 // A friend's sync file → { id, name, savedAt, games }, or null if it isn't one.
 // Unnamed files fall back to the file name ("card-manager-alex.json" → "alex").
-export function parseFriend({ file, text }) {
+// `name` and `avatar` come from Discord on the website; a sync folder has neither.
+export function parseFriend({ file, text, name, avatar = null }) {
   const snap = parseSnapshot(text);
   if (!snap) return null;
   const fromFile = file.replace(/\.json$/i, '').replace(/^card-manager-?/i, '') || file;
-  return { id: file, name: snap.owner?.name?.trim() || fromFile, savedAt: snap.savedAt, deviceId: snap.deviceId, games: snap.games };
+  return { id: file, name: name || snap.owner?.name?.trim() || fromFile, avatar, savedAt: snap.savedAt, deviceId: snap.deviceId, games: snap.games };
 }
 
 export function getDeviceId() {

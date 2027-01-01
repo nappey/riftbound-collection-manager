@@ -72,3 +72,14 @@ test('builds and posts from other people are cleaned', () => {
   assert.equal(p.body.length, 1000);
   assert.deepEqual([p.cards, p.status, p.at], [{ main: { c: -2 }, sideboard: {} }, 'open', 0]);
 });
+
+test('teammates show as their Discord name and picture, never an account id', async () => {
+  const { parseFriend } = await load('/src/sync/snapshot.js');
+  const { discordPicture } = await load('/src/sync/cloud.js');
+  const text = JSON.stringify({ app: 'card-manager', format: 1, savedAt: 1, deviceId: 'd', owner: { name: 'typed' }, games: {} });
+  const f = parseFriend({ file: '0b0e-uuid', text, name: 'Alex', avatar: 'pic' });
+  assert.deepEqual([f.id, f.name, f.avatar], ['0b0e-uuid', 'Alex', 'pic']);
+  assert.equal(parseFriend({ file: 'card-manager-sam.json', text }).name, 'typed', 'sync folders still use the typed name');
+  assert.equal(discordPicture('https://cdn.discordapp.com/avatars/1/a_b.png'), 'https://cdn.discordapp.com/avatars/1/a_b.png?size=128');
+  for (const bad of [null, 'https://evil.example/a.png', 'https://cdn.discordapp.com.evil.example/a.png', 'javascript:alert(1)']) assert.equal(discordPicture(bad), null);
+});

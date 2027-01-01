@@ -470,15 +470,14 @@ function GameApp({ game }) {
   const people = useMemo(() => friends.map((f) => {
     const g = f.games?.[game.id] ?? {};
     const re = (v) => remapKeys(v ?? {}, idMap);
-    return { id: f.id, name: f.name, collection: re(g.collection), foil: re(g.foil), lf: re(g.lf), uft: re(g.uft) };
+    return { id: f.id, name: f.name, avatar: f.avatar, collection: re(g.collection), foil: re(g.foil), lf: re(g.lf), uft: re(g.uft) };
   }), [friends, game.id, idMap]);
   // You, in the same shape as a teammate, for the Team pages. Read from this
   // device, so a deck shows up there as soon as you share it.
-  const myName = social?.profile?.display_name || syncUser?.name || 'You';
   const me = useMemo(() => (syncUser ? {
-    id: syncUser.id, name: myName, savedAt: lastSyncAt,
+    id: syncUser.id, name: syncUser.name || 'You', avatar: syncUser.avatar, savedAt: lastSyncAt,
     games: { [game.id]: { collection, foil: foilCollection, decks: sharedDecks(decks) } },
-  } : null), [syncUser, myName, lastSyncAt, game.id, collection, foilCollection, decks]);
+  } : null), [syncUser, lastSyncAt, game.id, collection, foilCollection, decks]);
   const ownersOf = useCallback(
     (card) => (people.length ? cardOwners(people, printingsOf(card, printingIndex, promoMap)) : null),
     [people, printingIndex, promoMap],

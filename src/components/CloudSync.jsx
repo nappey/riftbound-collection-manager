@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSync } from '../sync/SyncContext';
 import { timeAgo } from '../sync/timeAgo';
 import { signInWithDiscord } from '../sync/cloud';
+import Avatar from './Avatar';
 
 // Settings → Sync on the website: Discord sign-in and sync status.
 // (The desktop app's folder-based version is SyncSection in Settings.jsx.)
@@ -16,7 +17,7 @@ const STATUS_LABEL = {
 
 export default function CloudSync() {
   const sync = useSync();
-  const { status, error, lastSyncAt, backupAvailable, pendingChoice, displayName, user } = sync;
+  const { status, error, lastSyncAt, backupAvailable, pendingChoice, user } = sync;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 15000);
@@ -58,7 +59,7 @@ export default function CloudSync() {
         <div className="settings-row">
           <span className="settings-label">Signed in</span>
           <span className="cloud-user">
-            {user.avatar && <img className="cloud-avatar" src={user.avatar} alt="" referrerPolicy="no-referrer" />}
+            <Avatar name={user.name} src={user.avatar} size={24} />
             {user.name || 'Discord account'}
           </span>
         </div>
@@ -87,20 +88,9 @@ export default function CloudSync() {
       <div className="settings-row">
         <span className="settings-label">Signed in</span>
         <span className="cloud-user">
-          {user.avatar && <img className="cloud-avatar" src={user.avatar} alt="" referrerPolicy="no-referrer" />}
+          <Avatar name={user.name} src={user.avatar} size={24} />
           {user.name || 'Discord account'}
         </span>
-      </div>
-
-      <div className="settings-row">
-        <span className="settings-label">Your name</span>
-        <input
-          className="settings-input"
-          value={displayName}
-          maxLength={40}
-          placeholder={user.name || 'Shown to the team, e.g. Alex'}
-          onChange={(e) => sync.setDisplayName(e.target.value)}
-        />
       </div>
 
       {pendingChoice && !pendingChoice.empty && (
@@ -143,8 +133,8 @@ export default function CloudSync() {
       </div>
 
       <p className="settings-note small">
-        The team sees your collection, trade lists and the decks you share, never changes them. Everything else stays
-        private. More on the <b>Team</b> tab.
+        The team sees your Discord name and picture (updated when you sign in), your collection, your trade lists and
+        the decks you share. They can never change them. Everything else stays private. More on the <b>Team</b> tab.
       </p>
     </>
   );

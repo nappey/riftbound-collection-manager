@@ -8,7 +8,7 @@
 -- copy and can trade with each other; anyone else who signs in sees nothing
 -- and can't save anything.
 --
--- profiles       one per signed-in user: display name + whether they're a member
+-- profiles       one per signed-in user: Discord name and picture + whether they're a member
 -- user_data      one per user: the same snapshot the desktop sync file held
 --                (every game's collection, decks, trade lists…), last change wins.
 --                Only its owner can read it.
@@ -38,6 +38,11 @@ create table if not exists public.profiles (
 );
 alter table public.profiles add column if not exists member boolean not null default false;
 alter table public.profiles add column if not exists member_checked_at timestamptz;
+-- Name and picture come from Discord: verify_membership sets both at each sign-in.
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles drop constraint if exists avatar_from_discord;
+alter table public.profiles add constraint avatar_from_discord
+  check (avatar_url ~ '^https://cdn\.discordapp\.com/[A-Za-z0-9_./-]+$' and char_length(avatar_url) <= 300);
 
 create table if not exists public.user_data (
   user_id uuid primary key references auth.users on delete cascade,
@@ -187,6 +192,11 @@ begin
   if who is null or my_discord is null or who ->> 'id' is distinct from my_discord then
     return public.is_member();
   end if;
+  update public.profiles set
+    display_name = left(coalesce(nullif(btrim(who ->> 'global_name'), ''), nullif(who ->> 'username', ''), display_name), 60),
+    avatar_url = case when who ->> 'avatar' ~ '^[A-Za-z0-9_]{1,80}$'
+      then 'https://cdn.discordapp.com/avatars/' || my_discord || '/' || (who ->> 'avatar') || '.png' end
+  where id = me;
   servers := private.discord_get('/users/@me/guilds', provider_token);
   if servers is null or jsonb_typeof(servers) <> 'array' then return public.is_member(); end if;
   ok := exists (select 1 from jsonb_array_elements(servers) g where g ->> 'id' = server);
@@ -262,6 +272,16 @@ begin
 end;
 $$;
 
+-- People who signed in before pictures were added (or had typed their own name):
+-- take both from the Discord account Supabase Auth has on record.
+update public.profiles p set
+  display_name = left(coalesce(nullif(btrim(i.identity_data -> 'custom_claims' ->> 'global_name'), ''),
+    nullif(i.identity_data ->> 'full_name', ''), nullif(i.identity_data ->> 'name', ''), p.display_name), 60),
+  avatar_url = case when i.identity_data ->> 'avatar_url' ~ '^https://cdn\.discordapp\.com/[A-Za-z0-9_./-]{1,250}$'
+    then i.identity_data ->> 'avatar_url' end
+from auth.identities i
+where i.user_id = p.id and i.provider = 'discord';
+
 -- Trade status changes: the recipient accepts or declines a pending request;
 -- the sender cancels one; either side marks an accepted one completed.
 create or replace function public.set_trade_status(trade uuid, new_status text)
@@ -319,11 +339,7 @@ drop policy if exists "profiles read" on public.profiles;
 create policy "profiles read" on public.profiles for select to authenticated
   using (id = (select auth.uid()) or public.team_member(id));
 drop policy if exists "profiles insert own" on public.profiles;
-create policy "profiles insert own" on public.profiles for insert to authenticated
-  with check (id = (select auth.uid()));
 drop policy if exists "profiles update own" on public.profiles;
-create policy "profiles update own" on public.profiles for update to authenticated
-  using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
 -- Full data: only its owner. Saving needs membership (keeps strangers from
 -- using the free plan's storage); reading and deleting your own always works.
@@ -389,11 +405,9 @@ create policy "posts delete" on public.deck_posts for delete to authenticated
 revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts from anon;
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select, insert, update, delete on public.shared_data to authenticated;
--- The client may set only its display name; membership is set by verify_membership.
+-- Read only: names, pictures and membership are set by the database, from Discord.
 grant select on public.profiles to authenticated;
 revoke insert, update, delete on public.profiles from authenticated;
-grant insert (id, display_name) on public.profiles to authenticated;
-grant update (display_name) on public.profiles to authenticated;
 revoke update on public.trade_requests from authenticated;
 grant select, delete on public.trade_requests to authenticated;
 revoke insert on public.trade_requests from authenticated;

@@ -36,6 +36,12 @@ const discordName = (user) => {
   return m.custom_claims?.global_name || m.full_name || m.name || '';
 };
 
+// Only pictures served by Discord itself are ever loaded.
+export function discordPicture(url) {
+  if (typeof url !== 'string' || !/^https:\/\/cdn\.discordapp\.com\/[\w./-]+$/.test(url)) return null;
+  return `${url}?size=128`;
+}
+
 // ── Sign-in ────────────────────────────────────────────────────
 
 export async function signInWithDiscord() {
@@ -173,7 +179,6 @@ export function cleanShared(snap) {
 
 let cache = { userId: null, savedAt: null, text: null };   // own snapshot
 const friendCache = new Map();                              // userId → { savedAt, text }
-let lastName = null;
 
 export const cloudApi = supabase && {
   cloud: true,
@@ -182,7 +187,7 @@ export const cloudApi = supabase && {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user) return { path: null, csvCopy: false };
-    const info = { csvCopy: false, user: { id: user.id, name: discordName(user), avatar: user.user_metadata?.avatar_url ?? null } };
+    const info = { csvCopy: false, user: { id: user.id, name: discordName(user), avatar: discordPicture(user.user_metadata?.avatar_url) } };
     let check;
     try { check = await checkMembership(data.session); } catch (e) { return { ...info, path: null, member: false, memberError: e?.message ?? String(e) }; }
     // Not in the server (or the 30-day check ran out): signed in, but no syncing and no team.
@@ -226,12 +231,6 @@ export const cloudApi = supabase && {
     if (full.error) throw full.error;
     if (shared.error) throw shared.error;
     cache = { userId: user.id, savedAt: snap.savedAt, text };
-    // The team sees this name in the member list and on cards.
-    const name = snap.owner?.name?.trim();
-    if (name && name !== lastName) {
-      const res = await supabase.from('profiles').update({ display_name: name.slice(0, 60) }).eq('id', user.id);
-      if (!res.error) lastName = name;
-    }
   },
 
   // Page closing: a fire-and-forget save that outlives the page. Browsers cap
@@ -264,12 +263,15 @@ export const cloudApi = supabase && {
     }
   },
 
-  // → [{ file: userId, text }] for every other member with saved data
-  // (their trimmed shared copy; row-level security returns only members').
+  // → [{ file: userId, text, name, avatar }] for every other member with saved data
+  // (their trimmed shared copy; row-level security returns only members'). Names
+  // and pictures are Discord's, from their profile.
   async readFriends() {
     const user = await currentUser();
     if (!user) return [];
-    const heads = await supabase.from('shared_data').select('user_id, saved_at').neq('user_id', user.id);
+    const [heads, members] = await Promise.all([
+      supabase.from('shared_data').select('user_id, saved_at').neq('user_id', user.id), listMembers(),
+    ]);
     if (heads.error) throw heads.error;
     const stale = heads.data.filter((h) => friendCache.get(h.user_id)?.savedAt !== h.saved_at).map((h) => h.user_id);
     if (stale.length) {
@@ -279,7 +281,8 @@ export const cloudApi = supabase && {
     }
     const ids = new Set(heads.data.map((h) => h.user_id));
     for (const id of friendCache.keys()) if (!ids.has(id)) friendCache.delete(id);
-    return [...friendCache].map(([id, f]) => ({ file: id, text: f.text }));
+    const people = new Map(members.map((m) => [m.id, m]));
+    return [...friendCache].map(([id, f]) => ({ file: id, text: f.text, name: people.get(id)?.name ?? NO_NAME, avatar: people.get(id)?.avatar ?? null }));
   },
 
   // Another device saved: checked on a timer while the page is visible.
@@ -318,21 +321,19 @@ async function checkMembership(session) {
 
 // ── Profile + team ─────────────────────────────────────────────
 
-export async function getMyProfile() {
-  const user = await currentUser();
-  if (!user) return null;
-  const { data, error } = await supabase.from('profiles').select('display_name, member').eq('id', user.id).maybeSingle();
-  if (error) throw error;
-  return data;
-}
+const NO_NAME = 'Team member'; // never an account id
 
-/** Everyone else in the server who has signed in → [{ id, name }] */
+/** Everyone else in the server who has signed in, as Discord knows them → [{ id, name, avatar }] */
 export async function listMembers() {
   const user = await currentUser();
   if (!user) return [];
-  const { data, error } = await supabase.from('profiles').select('id, display_name').eq('member', true).neq('id', user.id);
+  const read = (fields) => supabase.from('profiles').select(fields).eq('member', true).neq('id', user.id);
+  let { data, error } = await read('id, display_name, avatar_url');
+  // 42703: schema.sql hasn't been re-run since pictures were added.
+  if (error?.code === '42703') ({ data, error } = await read('id, display_name'));
   if (error) throw error;
-  return data.map((r) => ({ id: r.id, name: r.display_name || 'Unnamed' })).sort((a, b) => a.name.localeCompare(b.name));
+  return data.map((r) => ({ id: r.id, name: r.display_name || NO_NAME, avatar: discordPicture(r.avatar_url) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── Comments and card suggestions on shared decks ──────────────

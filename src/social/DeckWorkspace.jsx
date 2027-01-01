@@ -9,7 +9,7 @@ import { isBattlefield } from '../utils/playset';
 import { ownedTotal } from '../utils/analysis';
 import { timeAgo } from '../sync/timeAgo';
 import OverflowMenu from '../components/OverflowMenu';
-import { Avatar } from './FriendsHome';
+import Avatar from '../components/Avatar';
 
 // One shared deck as a place to work on it together: its builds and lists, and
 // next to them comments and card suggestions. Anyone on the team can post; only
@@ -53,7 +53,7 @@ function Changes({ rows, checked, onOpenModal }) {
 }
 
 export default function DeckWorkspace({
-  entry, isMine, myDeck, cardById, allCards, collection, foilCollection, onBack, onCopy, onEdit, onUpdateDeck, onOpenModal,
+  entry, me, isMine, myDeck, cardById, allCards, collection, foilCollection, onBack, onCopy, onEdit, onUpdateDeck, onOpenModal,
 }) {
   const game = useGame();
   const R = game.deck;
@@ -198,11 +198,8 @@ export default function DeckWorkspace({
     social.refresh();
   });
 
-  function nameOf(id) {
-    if (id === social.userId) return 'You';
-    if (id === owner.id) return owner.name;
-    return social.members.find((m) => m.id === id)?.name ?? 'Former member';
-  }
+  const person = (id) => [me, owner, ...social.members].find((m) => m?.id === id) ?? { name: 'Former member' };
+  const nameOf = (id) => (id === social.userId ? 'You' : person(id).name);
 
   const legend = identityCards[0];
   const mainCount = (m) => Object.entries(m ?? {}).reduce((n, [id, q]) => (cardById.get(id) && isBattlefield(cardById.get(id)) ? n : n + q), 0);
@@ -259,8 +256,8 @@ export default function DeckWorkspace({
       <div className="fr-head">
         <div>
           <h1 ref={headRef} tabIndex={-1}>{deck.name || 'Untitled deck'}</h1>
-          <p className="muted">
-            {isMine ? 'Your deck' : `${owner.name}'s deck`}{legend ? ` · ${legend.name}` : ''} · edited {timeAgo(deck.updatedAt ?? owner.savedAt, now)}
+          <p className="muted ws-owner">
+            <Avatar name={owner.name} src={owner.avatar} size={20} /> {isMine ? 'Your deck' : `${owner.name}'s deck`}{legend ? ` · ${legend.name}` : ''} · edited {timeAgo(deck.updatedAt ?? owner.savedAt, now)}
           </p>
         </div>
         <div className="fr-head-actions">
@@ -369,7 +366,7 @@ export default function DeckWorkspace({
                 const canDelete = isMine || p.authorId === social.userId;
                 return (
                   <li key={p.id} className="ws-post">
-                    <Avatar name={p.authorId === social.userId ? social.profile?.display_name ?? '' : nameOf(p.authorId)} size={28} />
+                    <Avatar name={person(p.authorId).name} src={person(p.authorId).avatar} size={28} />
                     <div className="ws-post-body">
                       <div className="ws-post-head">
                         <b>{nameOf(p.authorId)}</b>

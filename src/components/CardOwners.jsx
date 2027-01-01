@@ -1,3 +1,4 @@
+import Avatar from './Avatar';
 import { printingLabel } from '../utils/printings';
 
 const copies = ({ normal, foil }) => [normal && `${normal} normal`, foil && `${foil} foil`].filter(Boolean).join(' + ');
@@ -12,6 +13,7 @@ export default function CardOwners({ owners, wantedBy }) {
           {owners.map((o) => (
             <li key={o.id}>
               <span className="card-owner-qty">{o.total}</span>
+              <Avatar name={o.name} src={o.avatar} size={28} />
               <span className="card-owner-text">
                 <b>{o.name}</b>
                 <span>{o.printings.map((p) => `${printingLabel(p.card)}: ${copies(p)}`).join(', ')}</span>

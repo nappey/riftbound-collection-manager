@@ -5,7 +5,7 @@ import { useSocial } from './SocialContext';
 import { countPosts } from '../sync/cloud';
 import { ownedTotal } from '../utils/analysis';
 import { timeAgo } from '../sync/timeAgo';
-import { Avatar } from './FriendsHome';
+import Avatar from '../components/Avatar';
 import DeckWorkspace from './DeckWorkspace';
 import TeamGate from './TeamGate';
 import './social.css';
@@ -71,6 +71,7 @@ export default function SharedDecks({ me, myDecks, allCards, collection, foilCol
       <DeckWorkspace
         key={open}
         entry={openEntry}
+        me={me}
         isMine={isMine(openEntry.owner)}
         myDeck={isMine(openEntry.owner) ? myDecks.find((d) => d.id === openEntry.deck.id) : null}
         cardById={cardById}
@@ -125,7 +126,7 @@ export default function SharedDecks({ me, myDecks, allCards, collection, foilCol
                   <span className="sd-art">{art && <img src={art} alt="" loading="lazy" />}</span>
                   <span className="sd-body">
                     <b className="sd-name">{deck.name || 'Untitled deck'}</b>
-                    <span className="sd-owner"><Avatar name={owner.name} size={20} /> {isMine(owner) ? 'You' : owner.name} · {timeAgo(deck.updatedAt ?? owner.savedAt, now)}</span>
+                    <span className="sd-owner"><Avatar name={owner.name} src={owner.avatar} size={20} /> {isMine(owner) ? 'You' : owner.name} · {timeAgo(deck.updatedAt ?? owner.savedAt, now)}</span>
                     <span className="sd-meter" aria-label={`You own ${stats.have} of ${stats.need} cards`}>
                       <span style={{ width: `${pct}%` }} />
                     </span>
