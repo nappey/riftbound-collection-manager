@@ -2306,16 +2306,19 @@ export default function DeckBuilder({
     );
   }
 
-  // One legend or champion as a banner of its own art. Click it for the card;
-  // the corner buttons change it, pick another printing or take it off.
+  // One legend or champion. Clicking it changes it (a bonus legend, which has
+  // no change step, opens its card); the corner buttons do the rest. The legend
+  // and champion sit on the backdrop art; bonus legends carry their own art.
   function renderHero(card, { label, onChange, onRemove, removeLabel }) {
     const [name, title] = card.name.replace(/ \([^)]*\)$/, '').split(/ - (.*)/);
     const domains = R.identityFactions(card);
     const art = artOf(card).media?.image_url;
+    const view = () => onOpenModal?.(artOf(card));
     return (
-      <div key={card.id} className="db-hero">
-        <button className="db-hero-main" onClick={() => onOpenModal?.(artOf(card))} aria-label={`${label}: ${card.name}. View card`}>
-          {art && <CardImg src={art} w={560} draggable={false} />}
+      <div key={card.id} className={`db-hero${onChange ? ' over' : ''}`}>
+        <button className="db-hero-main" onClick={onChange ?? view} title={onChange ? `Change ${label.toLowerCase()}` : undefined}
+          aria-label={`${label}: ${card.name}. ${onChange ? 'Change' : 'View card'}`}>
+          {!onChange && art && <CardImg src={art} w={560} draggable={false} />}
           <span className="db-hero-text">
             <small>{label}</small>
             <b>{name}</b>
@@ -2327,6 +2330,7 @@ export default function DeckBuilder({
         </button>
         <div className="db-hero-acts">
           {onChange && <button className="db-hero-btn" onClick={onChange}>Change</button>}
+          {onChange && <button className="db-hero-btn sq info" onClick={view} title="View card" aria-label={`View ${card.name}`}>i</button>}
           {renderArtPicker(card, 'hero')}
           <button className="db-hero-btn sq" onClick={onRemove} title={removeLabel} aria-label={removeLabel}>✕</button>
         </div>
@@ -2342,10 +2346,18 @@ export default function DeckBuilder({
 
   // Legend and chosen champion, then any bonus legends.
   function renderIdentity() {
+    const artUrl = (card) => card && artOf(card).media?.image_url;
+    const [left, right] = [artUrl(multi ? null : identityCards[0]), artUrl(R.hasChampion ? champion : null)];
     return (
-      <section className="db-heroes" aria-label={R.hasChampion ? 'Legend and champion' : R.identity.label}>
+      <section className={`db-heroes${left || right ? ' has-art' : ''}`} aria-label={R.hasChampion ? 'Legend and champion' : R.identity.label}>
+        {(left || right) && (
+          <div className="db-heroes-bg" aria-hidden="true">
+            {left && <span className="l"><CardImg key={left} src={left} w={800} draggable={false} /></span>}
+            {right && <span className="r"><CardImg key={right} src={right} w={800} draggable={false} /></span>}
+          </div>
+        )}
         {identityCards.map(c => renderHero(c, {
-          label: R.identity.label, onChange: multi ? null : () => jumpTo('legend'),
+          label: R.identity.label, onChange: multi ? undefined : () => jumpTo('legend'),
           onRemove: () => removeIdentity(c.id), removeLabel: `Remove ${c.name}`,
         }))}
         {!identityComplete && renderHeroEmpty(
