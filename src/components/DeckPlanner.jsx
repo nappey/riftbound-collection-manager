@@ -69,7 +69,7 @@ export default function DeckPlanner({ wants, cardById, ownership, ownedOf, price
           <label><input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} /> Keep every deck built at once</label>
           <button className="btn" onClick={copy} disabled={!buy.length}>{copied ? '✓ Copied' : 'Copy list'}</button>
         </div>
-        <p>{together ? 'Counts a full set of copies for each deck.' : 'Counts a card shared by several decks once, so you’d move copies between them.'} Bench cards aren’t counted.{ownership ? '' : ' The website doesn’t know which cards you own; the desktop app leaves those out.'}</p>
+        <p>{together ? 'Counts a full set of copies for each deck.' : 'Counts a card shared by several decks once, so you’d move copies between them.'} Bench cards aren’t counted.{ownership ? '' : ' This page doesn’t know which cards you own, so every card is counted.'}</p>
         {buy.length ? (
           <div className="dp-scroll">
             <table className="dp-table">

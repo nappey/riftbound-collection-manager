@@ -5,10 +5,11 @@ The app covers Riftbound only. All game-specific data (API adapter, sets, factio
 
 ## Website, sync and team
 
-One codebase ships three ways:
-- **Desktop app** (Electron, `npm run electron:dev`): fetches cards and prices live. Released by pushing a `vX.Y.Z` tag.
+One codebase ships two ways:
 - **Full app website** (`npm run dev:site` / `build:site` → `dist-site/`, Cloudflare Pages): the whole app behind Discord sign-in.
 - **Standalone deck builder** (`npm run dev:web` / `build:web` → `dist-web/`, GitHub Pages at `/deckbuilder/`): no sign-in.
+
+The **desktop app** (Electron, `electron/`) is retired: it's no longer built, released or tested, and new work doesn't need to support it. Its code and v1.35.0 (the last release) are still there, so don't remove the sync-file code or the `window.__electron__` checks as a side effect of other work.
 
 `window.__electron__` tells desktop from browser. The published sites can't fetch Riot's gallery or tcgcsv directly, so they read a daily JSON snapshot from `data/` (written by `scripts/build-web-data.mjs`, read by `src/web/siteData.js`). Both sites deploy on every push to master (`.github/workflows/pages.yml`).
 

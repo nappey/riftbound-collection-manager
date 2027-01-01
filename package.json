@@ -18,7 +18,6 @@
     "data:site": "node scripts/build-web-data.mjs dist-site/data",
     "electron:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && node scripts/electron-dev.cjs\"",
     "electron:build": "vite build && electron-builder",
-    "release": "vite build && electron-builder --publish always",
     "electron:build:mac": "vite build && electron-builder --mac --arm64",
     "electron:build:win": "vite build && electron-builder --win --x64"
   },

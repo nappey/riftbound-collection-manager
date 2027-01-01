@@ -28,7 +28,6 @@ import SharedDeckPage from './SharedDeckPage';
 const game = getGame('riftbound');
 const DECKS_KEY = storageKeys(game.id).decks;
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
-const APP_URL = 'https://github.com/nappey/riftbound-collection-manager/releases/latest';
 
 async function fetchJson(url) {
   const res = await fetch(url, { cache: 'no-cache' });
@@ -252,7 +251,6 @@ export default function WebApp() {
               hidden
               onChange={(e) => { const f = e.target.files?.[0]; if (f) restoreDecks(f); e.target.value = ''; }}
             />
-            <a className="btn primary web-app-link" href={APP_URL} target="_blank" rel="noreferrer">Get the app</a>
           </div>
         </header>
 
