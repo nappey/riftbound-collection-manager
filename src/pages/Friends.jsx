@@ -6,6 +6,7 @@ import { timeAgo } from '../sync/timeAgo';
 import { cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
 import { formatPlaysetFor } from '../utils/playset';
 import { remapKeys } from '../utils/remapIds';
+import { searcher } from '../utils/search';
 
 // Friends: collections of the other people whose sync files share your sync
 // folder (read-only). Shows trade matches both ways, then lets you browse
@@ -129,7 +130,7 @@ export default function Friends({
     const has = (c, n, f) => (n[c.id] ?? 0) + (f[c.id] ?? 0) > 0;
     const spareT = (c) => ownedTotal(c, theirs, theirFoil) - cardTarget(c);
     const spareM = (c) => ownedTotal(c, collection, foilCollection) - cardTarget(c);
-    const q = search.trim().toLowerCase();
+    const matches = searcher(search);
     const theyGive = [], youGive = [], browse = [];
     let owned = 0;
     for (const c of sorted) {
@@ -140,7 +141,7 @@ export default function Friends({
       if (!theyHave) continue;
       if (mode === 'missing' && ownedTotal(c, collection, foilCollection) > 0) continue;
       if (mode === 'spare' && spareT(c) <= 0) continue;
-      if (q && !c.name.toLowerCase().includes(q)) continue;
+      if (matches && !matches(c.name)) continue;
       browse.push(c);
     }
     return { theyGive, youGive, owned, browse };

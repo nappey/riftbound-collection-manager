@@ -8,6 +8,7 @@ import {
   NODE_W, NODE_H, buildUid, nodeList, countZone, countMain, diffLists, missingCore,
   descendantsOf, spotBelow, arrange, adjustNodeCard, STATUSES, snapshotZones, coreSuggestions, treeInsights, treeText, cardWinRates,
   withVersion, setNodeList, mergeBuilds, tagHue, allTags, isCoreTag, promoteToCore } from '../utils/deckBuilds';
+import { searcher } from '../utils/search';
 
 const KIND_LABEL = { core: 'Core', build: 'Build', note: 'Note' };
 const ZOOMS = [0.5, 0.65, 0.8, 1, 1.15];
@@ -54,13 +55,13 @@ export default function DeckBuildGraph({
 
   // Find a card across builds: every card in any list whose name matches.
   const found = useMemo(() => {
-    const q = findQ.toLowerCase().trim();
-    if (!q) return null;
+    const matches = searcher(findQ);
+    if (!matches) return null;
     const ids = new Set();
     for (const L of lists.values()) {
       if (!L) continue;
       for (const id of [...Object.keys(L.main), ...Object.keys(L.sideboard || {})]) {
-        if (cardById.get(id)?.name.toLowerCase().includes(q)) ids.add(id);
+        if (matches(cardById.get(id)?.name)) ids.add(id);
       }
     }
     const per = new Map();

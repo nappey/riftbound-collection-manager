@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './modals.css';
 import { useModalFocus } from '../hooks/useModalFocus';
+import { searchScore } from '../utils/search';
 
 const KIND_LABEL = { page: 'Page', deck: 'Deck', build: 'Build', card: 'Card', action: 'Action' };
 const MAX_CARDS = 8;
-
-// Lower is better: exact, prefix, word prefix, then substring.
-function score(text, q) {
-  const t = text.toLowerCase();
-  if (t === q) return 0;
-  if (t.startsWith(q)) return 1;
-  if (t.split(/[\s—·-]+/).some(w => w.startsWith(q))) return 2;
-  return t.includes(q) ? 3 : -1;
-}
 
 /**
  * Ctrl+K jump-to: pages, decks, builds and cards. `items` is everything but
@@ -30,10 +22,10 @@ export default function CommandPalette({ items, cards, onCard, onClose }) {
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const results = useMemo(() => {
-    const query = q.trim().toLowerCase();
+    const query = q.trim();
     if (!query) return items.filter(i => i.kind === 'page' || i.kind === 'action' || i.kind === 'deck').slice(0, 14);
     const scored = items
-      .map(i => ({ i, s: score(`${i.label} ${i.sub ?? ''}`, query) }))
+      .map(i => ({ i, s: searchScore(`${i.label} ${i.sub ?? ''}`, query) }))
       .filter(x => x.s >= 0)
       .sort((a, b) => a.s - b.s || a.i.label.localeCompare(b.i.label))
       .map(x => x.i)
@@ -41,7 +33,7 @@ export default function CommandPalette({ items, cards, onCard, onClose }) {
     const seen = new Set();
     const cardHits = [];
     for (const c of cards) {
-      const s = score(c.name, query);
+      const s = searchScore(c.name, query);
       if (s < 0 || seen.has(c.name)) continue;
       seen.add(c.name);
       cardHits.push({ c, s });

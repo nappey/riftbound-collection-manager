@@ -5,6 +5,7 @@ import { isAlwaysFoil } from '../utils/playset';
 import { printingLabel } from '../utils/printings';
 import { fmt$ } from '../utils/analysis';
 import { exportMerchantImage } from '../utils/deckImage';
+import { searcher } from '../utils/search';
 
 const mid = () => `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -120,12 +121,10 @@ export default function TravelingMerchant({
   // printing (alt art, overnumbered, promo…) is its own row, so the list is
   // capped generously and labelled by printing.
   const results = useMemo(() => {
-    const q = query.toLowerCase().trim();
-    if (!q) return [];
+    const matches = searcher(query);
+    if (!matches) return [];
     return allCards
-      .filter(c => c.name.toLowerCase().includes(q)
-        || (c.code ?? '').toLowerCase().includes(q)
-        || printingLabel(c).toLowerCase().includes(q))
+      .filter(c => matches(c.name, c.code, printingLabel(c)))
       .filter(c => (collection[c.id] ?? 0) > 0 || (foilCollection[c.id] ?? 0) > 0)
       .slice(0, 30);
   }, [query, allCards, collection, foilCollection]);

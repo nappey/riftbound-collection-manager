@@ -10,6 +10,7 @@ import { ownedTotal } from '../utils/analysis';
 import { timeAgo } from '../sync/timeAgo';
 import OverflowMenu from '../components/OverflowMenu';
 import Avatar from '../components/Avatar';
+import { searcher, searchScore } from '../utils/search';
 
 // One shared deck as a place to work on it together: its builds and lists, and
 // next to them comments and card suggestions. Anyone on the team can post; only
@@ -129,17 +130,17 @@ export default function DeckWorkspace({
   const stopSuggesting = () => { setSuggesting(false); setDraft(NO_DRAFT); setQuery(''); setError(null); };
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!suggesting || q.length < 2) return [];
+    const matches = searcher(query);
+    if (!suggesting || !matches || query.trim().length < 2) return [];
     // One result per card: its first printing, or the one the deck already runs.
     const byPrint = new Map();
     for (const c of allCards) {
-      if (!c.name?.toLowerCase().includes(q) || !canSuggest(c, identityCards, R)) continue;
+      if (!matches(c.name) || !canSuggest(c, identityCards, R)) continue;
       const key = rulesFor(c).printingKey(c);
       if (!byPrint.has(key) || list.main?.[c.id] || list.sideboard?.[c.id]) byPrint.set(key, c);
     }
     return [...byPrint.values()]
-      .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q) || a.name.localeCompare(b.name)).slice(0, 8);
+      .sort((a, b) => searchScore(a.name, query) - searchScore(b.name, query) || a.name.localeCompare(b.name)).slice(0, 8);
   }, [query, suggesting, allCards, identityCards, R, list]);
 
   const canSend = suggesting ? draftRows.length > 0 : body.trim().length > 0;

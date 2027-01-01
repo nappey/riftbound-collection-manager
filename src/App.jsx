@@ -48,6 +48,7 @@ import logoUrl from './assets/logo.png';
 import { IS_SITE, loadSiteCards, loadSitePrices } from './web/siteData';
 import './App.css';
 import './pages.css';
+import { searcher } from './utils/search';
 
 const IS_ELECTRON = typeof window !== 'undefined' && window.__electron__?.isElectron;
 // tcgcsv (prices) is hit directly in Electron,
@@ -66,10 +67,9 @@ const loadCardsFor = (game, tcgcsvBase, onProgress) => (IS_SITE
 const loadPricesFor = (game, tcgcsvBase) => (IS_SITE ? loadSitePrices() : game.prices.load(tcgcsvBase));
 
 function applyFilters(cards, filters, collection) {
-  const search = filters.search.toLowerCase().trim();
+  const search = searcher(filters.search);
   return cards.filter((card) => {
-    if (search && !card.name.toLowerCase().includes(search)
-        && !(card.tags ?? []).some((t) => t.toLowerCase().includes(search))) return false;
+    if (search && !search(card.name, ...(card.tags ?? []))) return false;
     if (filters.type && card.classification?.type !== filters.type) return false;
     if (filters.rarity && card.classification?.rarity?.toLowerCase() !== filters.rarity.toLowerCase()) return false;
     if (filters.domain) {

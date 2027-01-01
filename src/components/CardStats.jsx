@@ -2,6 +2,7 @@ import CardImg from './CardImg';
 import { useMemo, useState } from 'react';
 import { adjustNodeCard, nodeList, playRates } from '../utils/deckBuilds';
 import './cardStats.css';
+import { fold, searcher } from '../utils/search';
 
 const FLAG = {
   missing: ['Not in core', 'Most builds play it, but the core doesn’t'],
@@ -47,10 +48,10 @@ export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf
     avg: (a, b) => a.avg - b.avg || a.share - b.share,
     core: (a, b) => a.core - b.core || a.share - b.share,
   };
-  const text = q.toLowerCase().trim();
+  const matches = searcher(q);
   const match = { all: () => true, missing: (r) => r.flag === 'missing', core: (r) => r.core > 0, out: (r) => r.core === 0 };
   const shown = rows
-    .filter(r => match[filter](r) && (!text || r.card.name.toLowerCase().includes(text) || (typeOf(r.card) ?? '').toLowerCase() === text))
+    .filter(r => match[filter](r) && (!matches || matches(r.card.name) || fold(typeOf(r.card)) === fold(q)))
     .sort((a, b) => sort.dir * sorters[sort.key](a, b) || a.card.name.localeCompare(b.card.name));
   const missing = rows.filter(r => r.flag === 'missing');
 
@@ -134,7 +135,7 @@ export default function CardStats({ deck, cardById, artOf, costOf, typeOf, capOf
             </tbody>
           </table>
         </div>
-      ) : <p className="cs-hint">{filter === 'missing' && !text ? 'No card is played in 60% or more of your builds without being in the core.' : 'No cards match.'}</p>}
+      ) : <p className="cs-hint">{filter === 'missing' && !matches ? 'No card is played in 60% or more of your builds without being in the core.' : 'No cards match.'}</p>}
     </section>
   );
 }

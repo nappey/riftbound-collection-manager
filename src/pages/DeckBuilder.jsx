@@ -38,6 +38,7 @@ import { sharePayload, shareUrl, treeUrl, findShareCode, decodeShare, MAX_CODE }
 import { useStoredState } from '../hooks/useStoredState';
 import { storageKeys } from '../games/storage';
 import './deckBuilder.css';
+import { fold, searcher, searchScore } from '../utils/search';
 
 // Deck shape (v2):
 // { id, name, updatedAt, legendId, legendIds, championId,
@@ -1115,18 +1116,17 @@ export default function DeckBuilder({
   // Card search for the Builds panel's "Add a card" box: canonical printings
   // this deck's identity allows, names starting with the query first.
   function searchBuildCards(query) {
-    const q = query.toLowerCase().trim();
-    if (!q) return [];
+    const matches = searcher(query);
+    if (!matches) return [];
     const hits = [];
     for (const c of allCards) {
       if (printings.get(c.id)?.base !== c || R.libraryExclude?.(c)) continue;
-      if (c.classification?.type === 'Legend' || !c.name.toLowerCase().includes(q)) continue;
+      if (c.classification?.type === 'Legend' || !matches(c.name)) continue;
       if (!R.libraryFilter(c, identityCards)) continue;
       hits.push(c);
       if (hits.length >= 60) break;
     }
-    const starts = (c) => (c.name.toLowerCase().startsWith(q) ? 0 : 1);
-    return hits.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name)).slice(0, 8);
+    return hits.sort((a, b) => searchScore(a.name, query) - searchScore(b.name, query) || a.name.localeCompare(b.name)).slice(0, 8);
   }
   // Decklist text for any build list, in the builder's own export format.
   function decklistFor(list) {
@@ -1337,11 +1337,9 @@ export default function DeckBuilder({
   // `results` is the pool narrowed by the type / domain / cost chips. Keeping
   // both lets the toolbar say how many cards the chips are hiding.
   function computeLibResults() {
-    const q = (quickCard ? quick.name : libQuery).toLowerCase().trim();
-    const matchQ = (c) => !q
-      || c.name.toLowerCase().includes(q)
-      || (c.tags ?? []).some(t => t.toLowerCase().includes(q))
-      || typesOf(c).some(t => (t ?? '').toLowerCase() === q);
+    const q = quickCard ? quick.name : libQuery;
+    const matches = searcher(q);
+    const matchQ = (c) => !matches || matches(c.name, ...(c.tags ?? [])) || typesOf(c).some(t => fold(t) === fold(q));
     const pool = allCards
       .filter(c => {
         // One tile per card: alt arts, premiums and promo reprints are separate
@@ -2677,7 +2675,7 @@ export default function DeckBuilder({
     }
     const sorts = GALLERY_SORTS.filter(([id]) => ownership || id !== 'need');
     const sortBy = sorts.some(([id]) => id === gallerySort) ? gallerySort : 'recent';
-    const q = galleryQ.toLowerCase().trim();
+    const matches = searcher(galleryQ);
     // Records with a few games rank above one lucky win.
     const rank = (r) => (r.n >= 3 ? 1 + r.w / r.n : r.n ? r.w / r.n / 2 : -1);
     const compare = {
@@ -2691,8 +2689,8 @@ export default function DeckBuilder({
     const galleryDecks = decks.map(d => {
       const nd = normalizeDeck(d, cardById);
       return { d, nd, r: deckRecord(d), need: shortfall(nd, identityIds(nd)) };
-    }).filter(({ d, nd }) => !q || (d.name ?? '').toLowerCase().includes(q)
-      || identityIds(nd).some(id => { const c = cardById.get(id); return c && (c.name.toLowerCase().includes(q) || (c.tags ?? []).some(t => t.toLowerCase().includes(q))); }))
+    }).filter(({ d, nd }) => !matches || matches(d.name)
+      || identityIds(nd).some(id => { const c = cardById.get(id); return c && matches(c.name, ...(c.tags ?? [])); }))
       .sort(compare);
     return (
       <div className="db-gallery">
@@ -2832,7 +2830,7 @@ export default function DeckBuilder({
                 </button>
               );
             })}
-            {q && !galleryDecks.length && <p className="db-gallery-none">No deck matches “{galleryQ}”.</p>}
+            {matches && !galleryDecks.length && <p className="db-gallery-none">No deck matches “{galleryQ}”.</p>}
             <button className="db-gallery-card db-gallery-new" onClick={() => { createDeck(); resetLibFilters(); }}>
               <span className="db-gallery-new-plus">+</span>
               <span>New deck</span>

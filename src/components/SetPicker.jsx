@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { searcher } from '../utils/search';
 
 // Scalable replacement for the horizontal set-tab strip: a trigger button that
 // opens a grouped, filterable dropdown of every set (plus Rune Box / Promos),
@@ -21,8 +22,8 @@ export default function SetPicker({ entries, currentId, onSelect }) {
   const current = entries.find((e) => e.id === currentId) ?? entries[0];
 
   const { sets, special } = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const shown = q ? entries.filter((e) => e.label.toLowerCase().includes(q)) : entries;
+    const matches = searcher(query);
+    const shown = matches ? entries.filter((e) => matches(e.label)) : entries;
     return {
       sets: shown.filter((e) => e.kind === 'all' || e.kind === 'set' || e.kind === 'promoSet'),
       special: shown.filter((e) => e.kind === 'runes' || e.kind === 'promos'),

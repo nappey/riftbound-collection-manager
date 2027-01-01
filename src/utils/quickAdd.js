@@ -1,3 +1,5 @@
+import { fold, searchScore } from './search';
+
 // "3 tideturner side" in the search box: how many, which card, which zone.
 
 const ZONES = {
@@ -5,7 +7,6 @@ const ZONES = {
   side: 'sideboard', sideboard: 'sideboard', sb: 'sideboard', s: 'sideboard',
   bench: 'bench', b: 'bench',
 };
-const norm = (s) => String(s).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 /**
  * Read a quick-add line. Null unless it starts with a number or ends with a
@@ -33,17 +34,17 @@ export function parseQuickAdd(text) {
 
 /** The card a typed name means: exact, then starts-with, then every word in it. Null if none. */
 export function findQuickCard(name, cards) {
-  const q = norm(name);
+  const q = fold(name);
   if (!q) return null;
   const words = q.split(' ');
   let best = null, bestScore = 9;
   for (const c of cards) {
-    const n = norm(c.name);
+    const n = fold(c.name);
     const parts = n.split(' ');
     const score = n === q ? 0
       : n.startsWith(q) ? 1
       : words.every(w => parts.some(p => p.startsWith(w))) ? 2
-      : n.includes(q) ? 3 : 9;
+      : searchScore(c.name, name) >= 0 ? 3 : 9;
     if (score < bestScore || (score === bestScore && score < 9 && c.name.length < best.name.length)) { best = c; bestScore = score; }
   }
   return best;
