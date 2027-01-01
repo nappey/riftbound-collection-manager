@@ -39,8 +39,9 @@
     flex-direction: column; justify-content: center; gap: 3px;
     font-size: 11px;
   }
-  .subnav .nav-dock .sliding-tab .tab-icon { display: block; width: 19px; height: 19px; }
   .subnav .nav-dock .sliding-tab-badge { position: absolute; top: 2px; right: calc(50% - 18px); padding: 2px 5px; background: var(--miss); color: var(--bg-0); }
+  /* The word would cover the icon: a dot, still read out by screen readers */
+  .subnav .nav-dock .sliding-tab-badge.live { top: 5px; right: calc(50% - 16px); min-width: 0; width: 9px; height: 9px; padding: 0; overflow: hidden; border-radius: 50%; font-size: 0; }
   .subnav .nav-dock .sliding-tabs-glider::after { display: none; }
 
   /* ── Content area ── */

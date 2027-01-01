@@ -42,46 +42,6 @@
   .pt-tr { grid-template-columns: 1.4fr repeat(5, 1fr); font-size: .78rem; }
 }
 
-/* Match tracker */
-.mt-dialog { width: min(860px, 100%); }
-.mt-setup { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-.mt-board { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; }
-.mt-score { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--border-0); transition: box-shadow .2s, border-color .2s; }
-.mt-score.me { --tone: var(--ok); }
-.mt-score.them { --tone: var(--miss); }
-.mt-score.won { border-color: var(--tone); box-shadow: 0 0 26px -6px var(--tone); }
-.mt-score-label { color: var(--text-1); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mt-score-n { font-size: 3.4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-0); }
-.mt-score-n small { font-size: 1rem; color: var(--text-3); font-weight: 600; }
-.mt-pips { display: flex; gap: 4px; }
-.mt-pips i { width: 12px; height: 12px; border-radius: 50%; background: var(--bg-3); border: 1px solid var(--border-1); }
-.mt-pips i.on { background: var(--tone); border-color: var(--tone); }
-.mt-score-btns { display: flex; gap: 8px; }
-.mt-score-btns .btn { min-width: 52px; font-size: 1.05rem; }
-.mt-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-width: 140px; }
-.mt-clock { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-0); }
-.mt-turn { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
-.mt-turn b { font-size: 1.3rem; color: var(--text-0); min-width: 2ch; text-align: center; }
-.mt-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 16px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--border-0); }
-.mt-hint { flex: 1; color: var(--text-2); }
-.mt-saved { flex: 1; color: var(--ok); font-weight: 600; }
-.mt-event-chip { color: var(--accent-text); }
-.mt-intel { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
-.mt-intel h3 { margin: 0 0 8px; font-size: .95rem; }
-.mt-plan { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.mt-plan-col h4 { margin: 0 0 4px; font-size: .78rem; }
-.mt-plan-col.out h4 { color: var(--miss); }
-.mt-plan-col.in h4 { color: var(--ok); }
-.mt-plan-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.mt-plan-col button { background: none; border: 0; color: var(--text-1); padding: 2px 0; cursor: pointer; text-align: left; font: inherit; font-size: .85rem; }
-.mt-plan-col button:hover { color: var(--text-0); text-decoration: underline; }
-@media (max-width: 640px) {
-  .mt-board { grid-template-columns: 1fr 1fr; }
-  .mt-mid { grid-column: 1 / -1; grid-row: 1; flex-direction: row; flex-wrap: wrap; }
-  .mt-intel { grid-template-columns: 1fr; }
-  .mt-score-n { font-size: 2.6rem; }
-}
-
 /* Command palette */
 .cp-overlay { place-items: start center; padding-top: 12vh; }
 .cp-dialog { width: min(640px, 100%); background: var(--bg-1); border: 1px solid var(--border-1); border-radius: 14px; box-shadow: 0 30px 80px -20px oklch(0 0 0 / 0.85); overflow: hidden; }
@@ -118,9 +78,8 @@
 .om-item.danger:hover, .om-item.danger:focus-visible { background: color-mix(in oklch, var(--miss) 16%, transparent); color: var(--miss); }
 .om-hint { color: var(--text-3); font-size: 12px; }
 .om-div { height: 1px; margin: 4px 6px; background: var(--border-0); }
-.mt-keys { margin: 4px 0 0; color: var(--text-3); font-size: 12px; }
-.mt-keys kbd, .pt-keys kbd { font: inherit; font-size: 12px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border-1); background: var(--bg-2); color: var(--text-2); }
-@media (hover: none) { .mt-keys, .pt-keys { display: none; } }
+.pt-keys kbd { font: inherit; font-size: 12px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border-1); background: var(--bg-2); color: var(--text-2); }
+@media (hover: none) { .pt-keys { display: none; } }
 .pt-num { position: absolute; top: 6px; right: 6px; min-width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px;
   background: oklch(0 0 0 / 0.72); color: #fff; font-size: 12px; font-weight: 800; border: 1px solid oklch(1 0 0 / 0.25); }
 

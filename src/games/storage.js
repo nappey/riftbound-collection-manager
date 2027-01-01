@@ -21,6 +21,8 @@ export const DECK_LAYOUT_KEY = 'card-manager-deck-layout';
 export const DISPLAY_PREFS_KEY = 'card-manager-display-prefs';
 // The tournament round being played, per device, so a reload doesn't lose it.
 export const TOURNAMENT_KEY = 'card-manager-tournament-round';
+// Set to '1' to keep events you play from showing live to the team, per device.
+export const LIVE_HIDDEN_KEY = 'card-manager-live-hidden';
 
 // Fired after a hook-managed key changes, so the app can mirror it to sync.
 export const DATA_CHANGED_EVENT = 'card-manager-data-changed';

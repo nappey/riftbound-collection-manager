@@ -1,0 +1,34 @@
+/* Teammates' live matches */
+.lv { display: grid; gap: 10px; }
+.lv h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+.lv ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.lv-tag { display: inline-flex; width: fit-content; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklch, var(--miss) 20%, transparent); color: var(--text-0); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.lv-tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--miss); animation: lv-pulse 1.8s ease-in-out infinite; }
+.lv-card { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 560px; padding: 12px; border: 1px solid var(--border-1); border-radius: var(--radius-lg); background: var(--bg-1); color: var(--text-0); font: inherit; text-align: left; }
+button.lv-card { cursor: pointer; }
+button.lv-card:hover { border-color: var(--accent); }
+button.lv-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lv-top { display: flex; align-items: center; gap: 10px; }
+.lv-who { flex: 1; min-width: 0; display: grid; font-size: 13px; line-height: 1.35; color: var(--text-1); }
+.lv-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-who > b { font-size: 15px; color: var(--text-0); }
+.lv-record { display: grid; justify-items: end; font-size: 12px; line-height: 1.3; color: var(--text-1); }
+.lv-record b { font-size: 17px; color: var(--text-0); font-variant-numeric: tabular-nums; }
+.lv-board { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; height: 132px; border-radius: 10px; overflow: hidden; }
+.lv-board.alone { grid-template-columns: 1fr; height: 96px; }
+.lv-board.alone img { left: auto; width: min(260px, 60%); object-position: center 20%; transform: none; }
+.lv-board.alone .lv-side::before { background: linear-gradient(90deg, var(--bg-3) max(40%, calc(100% - 260px)), transparent); }
+.lv-board.alone .lv-name { color: var(--text-0); text-shadow: none; }
+.lv-side { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 8px 10px; overflow: hidden; background: var(--bg-3); color: #fff; }
+.lv-side img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 14%; transform: scale(1.25); transform-origin: 100% 20%; }
+.lv-side::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(0deg, oklch(0 0 0 / .85), oklch(0 0 0 / .1) 75%); }
+.lv-side > :is(span, b) { position: relative; z-index: 2; text-shadow: 0 1px 4px oklch(0 0 0 / .8); }
+.lv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.lv-side b { font-size: 52px; line-height: .85; font-weight: 800; font-variant-numeric: tabular-nums; animation: lv-bump .35s ease-out; }
+.lv-side.ahead::before { box-shadow: inset 0 -3px 0 var(--ok); }
+.lv-vs { position: absolute; z-index: 3; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 5px 12px; border-radius: 99px; background: oklch(0 0 0 / .8); color: #fff; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lv-foot { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.lv-foot > :first-child { margin-right: auto; color: var(--text-0); }
+@keyframes lv-pulse { 50% { opacity: .35; } }
+@keyframes lv-bump { from { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .lv-tag::before, .lv-side b { animation: none; } }

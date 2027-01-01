@@ -30,10 +30,12 @@ import { forgetKeptDeck, isDeckLink, keptDeck } from './web/linkedDeck';
 import { cloudApi, sharedDecks } from './sync/cloud';
 import ThemeBackdrop from './components/ThemeBackdrop';
 import SlidingTabs from './components/SlidingTabs';
+import NavIcon from './components/NavIcon';
 import { useIsMobile } from './hooks/useIsMobile';
 import { SyncProvider, useSync } from './sync/SyncContext';
 import { DiscordProvider, useDiscord } from './discord/DiscordContext';
 import { SocialProvider, useSocial } from './social/SocialContext';
+import { useLiveShare } from './social/useLiveShare';
 import { DEFAULT_GAME, getGame } from './games';
 import { GameContext } from './games/GameContext';
 import { storageKeys, DATA_CHANGED_EVENT } from './games/storage';
@@ -172,20 +174,6 @@ const FilterIcon = () => (
     <path d="M3 5h18M6 12h12M10 19h4" />
   </svg>
 );
-
-// Nav icons — 16px line art in the current text color.
-const navIcon = (children) => (
-  <svg className="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {children}
-  </svg>
-);
-const NAV_ICONS = {
-  collection: navIcon(<><rect x="7" y="3" width="12" height="16" rx="2" /><path d="M4 7v12a2 2 0 0 0 2 2h9" /></>),
-  trade: navIcon(<><path d="M4 8h13l-3-3" /><path d="M20 16H7l3 3" /></>),
-  decks: navIcon(<><rect x="4" y="6" width="11" height="15" rx="2" transform="rotate(-8 9.5 13.5)" /><rect x="9" y="3" width="11" height="15" rx="2" /></>),
-  friends: navIcon(<><circle cx="9" cy="8" r="3.2" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 4.6a3.2 3.2 0 0 1 0 6.8" /><path d="M18 14.2a6 6 0 0 1 3 5.8" /></>),
-  settings: navIcon(<><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" /></>),
-};
 
 // Pages, grouped. The desktop sidebar lists them all; phones show the groups in
 // a bottom bar, with the open group's pages as tabs above the content.
@@ -365,6 +353,7 @@ function GameApp({ game }) {
   const [linkedDeck, setLinkedDeck] = useState(keptDeck);
   const consumeLinkedDeck = useCallback(() => { forgetKeptDeck(); setLinkedDeck(null); }, []);
   const social = useSocial();
+  const liveShare = useLiveShare(!!social?.enabled);
 
   // Ctrl+K / ⌘K: jump to a page, deck, build or card.
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -805,7 +794,9 @@ function GameApp({ game }) {
     />
   );
 
+  const teamLive = social?.live.some((l) => l.userId !== social.userId);
   const badges = {
+    'friends-home': teamLive ? 'Live' : null, // a teammate is playing an event
     friends: friends.length || null,
     shopping: priceAlerts.hits.length || null,
     // Suggestions waiting for you, on decks you still share.
@@ -840,7 +831,7 @@ function GameApp({ game }) {
             ariaLabel="Sections"
             active={activeGroup?.id ?? 'settings'}
             onSelect={(id) => { const g = NAV.find(n => n.id === id); setTab(g ? lastPage[id] ?? g.pages[0][0] : id); }}
-            items={[...NAV, SETTINGS_NAV].map(g => ({ id: g.id, label: g.label, icon: NAV_ICONS[g.id], badge: g.id === 'settings' && syncProblem ? '!' : null }))}
+            items={[...NAV, SETTINGS_NAV].map(g => ({ id: g.id, label: g.label, icon: <NavIcon id={g.id} />, badge: g.id === 'settings' && syncProblem ? '!' : g.id === 'friends' && teamLive ? 'Live' : null }))}
           />
         </div>
       )}
@@ -879,6 +870,7 @@ function GameApp({ game }) {
                 cardModalProps={deckCardProps}
                 friends={friends}
                 canShare={!!social?.enabled}
+                live={liveShare}
               />
             ) : tab === 'shopping' ? (
               <Shopping

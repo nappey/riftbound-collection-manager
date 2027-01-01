@@ -19,7 +19,7 @@ There are no new desktop releases. Installed copies and [v1.35.0](../../releases
 - **Live pricing** — market prices from TCGPlayer via tcgcsv.com
 - **Rares/Showcase/Alt Art** handled as foil-only (no non-foil versions)
 - **Set Entry Wizard** — step through cards domain-by-domain to log your collection
-- **Deck builder** — build trees, card and price stats, matchup records, tournament mode, siding plans and a shared buy list for several decks. Also on the web, where it works offline: https://nappey.github.io/riftbound-collection-manager/deckbuilder/
+- **Deck builder** — build trees, card and price stats, matchup records, a full-screen match scorer, siding plans and a shared buy list for several decks. Also on the web, where it works offline: https://nappey.github.io/riftbound-collection-manager/deckbuilder/
 - **Deck Check** — paste a deck list and see what you're missing
 - **Export** — Discord-ready code blocks or Markdown, filtered by set and content type
 - **CSV Import/Export** — round-trips with Piltover Archive export format

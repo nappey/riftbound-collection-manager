@@ -120,7 +120,7 @@ html:has(.db-gallery) .piltover-layer::after { content: ''; position: absolute; 
 /* ── Navigation column: brass-edged, the open page is a brass plate ── */
 [data-theme="piltover"] .rail { background: linear-gradient(180deg, #172238, var(--pv-paper) 30%); border-right: 2px solid var(--pv-line); box-shadow: 2px 0 0 #5c4114; }
 [data-theme="piltover"] .rail-item[aria-current] { background: var(--pv-brass); border-radius: 4px; }
-[data-theme="piltover"] .rail-item[aria-current], [data-theme="piltover"] .rail-item[aria-current] .tab-icon { color: var(--pv-on-gold); }
+[data-theme="piltover"] .rail-item[aria-current] { color: var(--pv-on-gold); }
 
 /* ── Header ── */
 [data-theme="piltover"] .app-header {
@@ -198,8 +198,6 @@ html:has(.db-gallery) .piltover-layer::after { content: ''; position: absolute; 
 [data-theme="piltover"] .nav-dock .sliding-tab { color: var(--text-1); font-weight: 600; border-radius: 3px; }
 [data-theme="piltover"] .nav-dock .sliding-tab:hover { background: var(--bg-2); }
 [data-theme="piltover"] .nav-dock .sliding-tab[data-active="true"],
-[data-theme="piltover"] .nav-dock .sliding-tab[data-active="true"] .tab-icon { color: var(--pv-on-gold); filter: none; background: transparent; }
-[data-theme="piltover"] .nav-dock .sliding-tab[data-active="true"] .tab-icon { animation: none; }
 [data-theme="piltover"] .nav-dock .sliding-tab[data-active="true"] .sliding-tab-badge { background: var(--pv-on-gold); color: var(--pv-gold); }
 [data-theme="piltover"] .sub-tabs { border: 1.5px solid var(--pv-line); border-radius: 4px; background: var(--bg-1); }
 [data-theme="piltover"] .sub-tabs .sliding-tabs-glider {

@@ -8,6 +8,7 @@ import { scrollToTop, usePlace } from '../hooks/usePlace';
 import { heldOf, swapsFor, wantedBoard } from '../utils/team';
 import { friendActivity, markSeen } from './activity';
 import Avatar from '../components/Avatar';
+import LiveMatches, { LiveMatch, LiveTag } from './LiveMatches';
 import MemberProfile from './MemberProfile';
 import TeamGate from './TeamGate';
 import './social.css';
@@ -47,6 +48,8 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
     const id = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
+  const { setWatching } = social;
+  useEffect(() => { setWatching(true); return () => setWatching(false); }, [setWatching]);
   const [openId, setOpenId] = usePlace('team-member', null);
   const friends = sync.friends;
   const show = (id) => { setOpenId(id); scrollToTop(); };
@@ -86,6 +89,10 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
   const decksOf = (id) => dataOf.get(id)?.games?.[game.id]?.decks ?? [];
   const sharedDeckCount = members.reduce((n, m) => n + decksOf(m.id).length, 0);
 
+  // Who's at an event right now.
+  const liveOf = new Map(social.live.map((l) => [l.userId, l]));
+  const liveRows = members.filter((m) => liveOf.has(m.id)).map((m) => ({ live: liveOf.get(m.id), person: m, isMe: m.id === me?.id }));
+
   const opened = mine && members.find((m) => m.id === openId);
   if (opened) {
     return (
@@ -94,6 +101,7 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
         person={{ ...NOBODY, ...personOf.get(opened.id), ...opened }}
         me={mine} isMe={opened.id === mine.id} savedAt={dataOf.get(opened.id)?.savedAt ?? null}
         decks={decksOf(opened.id)} cards={allCards} cardById={cardById} prices={prices} now={now}
+        live={liveOf.has(opened.id) && <LiveMatch live={liveOf.get(opened.id)} person={opened} isMe={opened.id === mine.id} cardById={cardById} now={now} />}
         onBack={() => show(null)} onOpenDeck={(deckId) => onOpenDeck(opened.id, deckId)} onOpenModal={onOpenModal}
       />
     );
@@ -112,6 +120,8 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
           </p>
         </div>
       </div>
+
+      <LiveMatches rows={liveRows} cardById={cardById} now={now} onOpen={show} />
 
       {(canHelp > 0 || canGet > 0) && (
         <div className="tm-calls">
@@ -134,6 +144,7 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
                 <Avatar name={mem.name} src={mem.avatar} size={44} />
                 <span className="tm-body">
                   <b>{mem.name}{isMe && <span className="fr-you">You</span>}</b>
+                  {liveOf.has(mem.id) && <LiveTag />}
                   <span className="muted">
                     {savedAt || isMe ? <>{unique} card{unique === 1 ? '' : 's'}{decks ? ` · ${decks} deck${decks === 1 ? '' : 's'}` : ''}</> : "Hasn't synced yet"}
                   </span>

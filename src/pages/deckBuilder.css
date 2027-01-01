@@ -614,6 +614,7 @@ button.bg-tag.on { background: oklch(0.62 0.14 var(--h)); color: #fff; box-shado
 .db-wrap .db-event-round.win { background: var(--ok); color: oklch(0.2 0.03 155); }
 .db-wrap .db-event-round.loss { background: var(--miss); }
 .db-wrap .db-match-event { margin-left: 6px; padding: 1px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--text-0); font-size: 12px; font-weight: 700; }
+.db-wrap .db-match-game { display: block; margin-top: 2px; color: var(--text-2); font-size: 12px; white-space: normal; font-variant-numeric: tabular-nums; }
 .db-wrap .db-match-meta { margin-left: 8px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* What can I build */

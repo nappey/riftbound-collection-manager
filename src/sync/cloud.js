@@ -9,6 +9,7 @@
 // first and only download a snapshot when it changed.
 import { createClient } from '@supabase/supabase-js';
 import { STATUSES } from '../utils/deckBuilds';
+import { cleanLive, LIVE_HOURS } from '../utils/liveMatch';
 
 // Public values — the publishable key only allows what the row-level security
 // rules in schema.sql permit. Never put the service_role key here.
@@ -417,4 +418,27 @@ export async function resolveSuggestion(id, status) {
   const { data, error } = await supabase.rpc('resolve_suggestion', { post: id, new_status: status });
   if (error) throw postError(error);
   return data === status;
+}
+
+// ── Live matches ───────────────────────────────────────────────
+
+/** Everyone playing an event right now, you included → [cleanLive()], most recent first. */
+export async function listLive(gameId) {
+  const { data, error } = await supabase.from('live_matches').select('*').eq('game_id', gameId)
+    .gt('updated_at', new Date(Date.now() - LIVE_HOURS * 3600e3).toISOString()).order('updated_at', { ascending: false }).limit(100);
+  if (error) throw postError(error);
+  return data.map(cleanLive);
+}
+
+/** Put up your status (liveStatus()), or take it down with null. */
+export async function sendLive(s) {
+  const user = await currentUser();
+  if (!user) throw Object.assign(new Error('Signed out'), { final: true });
+  const table = supabase.from('live_matches');
+  const { error } = await (s ? table.upsert({
+    user_id: user.id, game_id: s.gameId, event_name: s.event, round: s.round, wins: s.wins, losses: s.losses,
+    legend_id: s.legendId, opp_id: s.oppId, best_of: s.bestOf, games: s.games, playing: s.playing, me: s.me, them: s.them, turn: s.turn,
+  }) : table.delete().eq('user_id', user.id));
+  // A code means the database refused it (not set up, or not a member): the same again won't help.
+  if (error) throw Object.assign(postError(error), { final: !!error.code });
 }

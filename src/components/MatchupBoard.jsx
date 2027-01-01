@@ -7,7 +7,7 @@ const shortName = (card) => card?.name?.split(/ - |, /)[0] ?? 'Unknown';
 
 // Records for each build against each opponent legend. Picking a square shows
 // the matches behind it and the siding plan for that opponent.
-export default function MatchupBoard({ matches, builds, cardById, buildName, sidingFor, renderOppNote, onTrack, onTournament, onPractice, practiceCount, onPlanSiding }) {
+export default function MatchupBoard({ matches, builds, cardById, buildName, sidingFor, renderOppNote, onPlay, onPractice, practiceCount, onPlanSiding }) {
   const [sel, setSel] = useState(null); // { row, opp }
   const { opps, rows, all } = matchupBoard(matches, builds);
   const shown = rows.length > 1 ? [...rows, all] : rows;
@@ -27,15 +27,14 @@ export default function MatchupBoard({ matches, builds, cardById, buildName, sid
   return (
     <section className="mb" aria-label="Matchups">
       <div className="mb-actions">
-        <button className="btn primary" onClick={onTournament}>Tournament mode</button>
-        <button className="btn" onClick={onTrack}>Track a game</button>
+        <button className="btn primary" onClick={onPlay}>Play a match</button>
         <button className="btn" onClick={onPractice} disabled={!practiceCount} title={practiceCount ? `${practiceCount} siding plan${practiceCount === 1 ? '' : 's'} to practice` : 'Add a siding plan first'}>Practice siding</button>
       </div>
 
       {!rows.length ? (
         <div className="cs-empty">
           <h3>See which matchups are going well</h3>
-          <p>Log matches with Tournament mode or Track a game. This board then shows each build’s record against every legend you’ve faced.</p>
+          <p>Log matches with Play a match. This board then shows each build’s record against every legend you’ve faced.</p>
         </div>
       ) : (<>
         <p className="mb-key">

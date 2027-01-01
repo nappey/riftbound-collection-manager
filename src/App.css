@@ -44,10 +44,10 @@
   border: 0; border-radius: 8px; background: none; color: var(--text-1); font: inherit; font-size: 14px; font-weight: 500; text-align: left; white-space: nowrap; cursor: pointer;
   transition: background .12s, color .12s;
 }
-.rail-item .tab-icon { flex-shrink: 0; color: var(--text-3); transition: color .12s; }
+/* Pixel icons for the sidebar, its search box and the phone's bottom bar */
+.nav-pic { display: block; flex: none; width: 20px; height: 20px; background-size: 300px 20px; background-repeat: no-repeat; image-rendering: pixelated; }
 .rail-item:hover { background: var(--bg-2); color: var(--text-0); }
 .rail-item[aria-current] { background: var(--bg-3); color: var(--text-0); }
-.rail-item[aria-current] .tab-icon { color: var(--accent-text); }
 .rail-badge { margin-left: auto; min-width: 20px; padding: 3px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 .rail-foot { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; }
 .rail-foot .sync-pill { height: 32px; padding: 0 10px 0 15px; gap: 16px; border-color: transparent; background: none; }
@@ -60,6 +60,9 @@
 .rail.collapsed .rail-group:first-child .rail-heading { display: none; }
 .rail.collapsed .rail-item { position: relative; }
 .rail.collapsed .rail-badge { position: absolute; top: 2px; right: 2px; min-width: 16px; padding: 2px 4px; }
+/* A word is too wide there: show a dot */
+.rail-badge.live { background: color-mix(in oklch, var(--miss) 24%, transparent); color: var(--text-0); }
+.rail.collapsed .rail-badge.live { min-width: 9px; width: 9px; height: 9px; top: 5px; right: 6px; padding: 0; background: var(--miss); font-size: 0; }
 
 /* ---- Header ---- */
 .app-header {
@@ -166,8 +169,6 @@
 .nav-dock .sliding-tabs-glider { background: var(--accent-soft); border-radius: 10px; }
 .nav-dock .sliding-tab { font-weight: 500; color: var(--text-2); }
 .nav-dock .sliding-tab[data-active="true"] { color: var(--text-0); }
-.nav-dock .tab-icon { flex-shrink: 0; transition: color 0.2s; }
-.nav-dock .sliding-tab[data-active="true"] .tab-icon { color: var(--accent-text); }
 
 /* Page sub-tabs: same glider, quieter. */
 .sub-tabs {
@@ -184,7 +185,7 @@
 .sub-tabs .sliding-tab[data-active="true"] { color: var(--text-0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sliding-tabs-glider[data-ready], .sliding-tab, .nav-dock .tab-icon { transition: none; }
+  .sliding-tabs-glider[data-ready], .sliding-tab { transition: none; }
 }
 
 /* The whole collection's totals */

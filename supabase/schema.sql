@@ -17,6 +17,8 @@
 -- trade_requests one member asks another for cards and/or offers some
 -- deck_posts     comments and card suggestions on a shared deck. Members see
 --                them while the deck is shared; its owner accepts or declines
+-- live_matches   one per member playing an event right now: opponent and score.
+--                Members see it until it ends or goes 3 hours without a change
 
 -- ── Your Discord server ─────────────────────────────────────────
 -- In Discord: Settings → Advanced → turn on Developer Mode, then right-click
@@ -131,6 +133,26 @@ create table if not exists public.deck_posts (
 );
 create index if not exists deck_posts_deck on public.deck_posts (owner_id, game_id, deck_id, created_at);
 create index if not exists deck_posts_author on public.deck_posts (author_id, created_at);
+
+-- Who is playing an event, and the score. The site overwrites your one row as
+-- you play and deletes it when the event ends.
+create table if not exists public.live_matches (
+  user_id uuid primary key references auth.users on delete cascade,
+  game_id text not null check (char_length(game_id) between 1 and 40),
+  event_name text not null check (char_length(event_name) between 1 and 80),
+  round int not null default 1 check (round between 1 and 99),
+  wins int not null default 0 check (wins between 0 and 99),       -- rounds so far
+  losses int not null default 0 check (losses between 0 and 99),
+  legend_id text check (char_length(legend_id) between 1 and 64),
+  opp_id text check (char_length(opp_id) between 1 and 64),        -- null: between rounds
+  best_of int not null default 3 check (best_of in (1, 3)),
+  games text not null default '' check (games ~ '^[WL]{0,3}$'),     -- finished games this round
+  playing boolean not null default false,                          -- a game is on
+  me int not null default 0 check (me between 0 and 99),
+  them int not null default 0 check (them between 0 and 99),
+  turn int not null default 1 check (turn between 1 and 999),
+  updated_at timestamptz not null default now()
+);
 
 -- ── Membership ──────────────────────────────────────────────────
 
@@ -257,6 +279,18 @@ drop trigger if exists limit_deck_posts on public.deck_posts;
 create trigger limit_deck_posts before insert on public.deck_posts
   for each row execute function public.limit_deck_posts();
 
+-- The database's clock decides how fresh a live match is, not the player's.
+create or replace function public.touch_live_match()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists touch_live_match on public.live_matches;
+create trigger touch_live_match before insert or update on public.live_matches
+  for each row execute function public.touch_live_match();
+
 -- The deck's owner accepts or declines an open suggestion, or reopens a declined
 -- one (an accepted one is already in the deck).
 -- → the new status, or 'not_allowed' (so two tabs can't both accept it).
@@ -322,6 +356,7 @@ revoke all on function public.valid_card_changes(jsonb) from public, anon;
 revoke all on function public.team_decks() from public, anon;
 revoke all on function public.limit_deck_posts() from public, anon, authenticated;
 revoke all on function public.resolve_suggestion(uuid, text) from public, anon;
+revoke all on function public.touch_live_match() from public, anon, authenticated;
 grant execute on function public.valid_card_changes(jsonb) to authenticated;
 grant execute on function public.team_decks() to authenticated;
 grant execute on function public.resolve_suggestion(uuid, text) to authenticated;
@@ -333,6 +368,7 @@ alter table public.user_data enable row level security;
 alter table public.shared_data enable row level security;
 alter table public.trade_requests enable row level security;
 alter table public.deck_posts enable row level security;
+alter table public.live_matches enable row level security;
 
 -- Profiles: your own; members also see every member's.
 drop policy if exists "profiles read" on public.profiles;
@@ -398,11 +434,26 @@ drop policy if exists "posts delete" on public.deck_posts;
 create policy "posts delete" on public.deck_posts for delete to authenticated
   using ((select auth.uid()) in (author_id, owner_id) and (select public.is_member()));
 
+-- Live matches: members see every member's recent one; write only your own.
+drop policy if exists "live read" on public.live_matches;
+create policy "live read" on public.live_matches for select to authenticated
+  using (user_id = (select auth.uid())
+    or (updated_at > now() - interval '3 hours' and public.team_member(user_id)));
+drop policy if exists "live insert own" on public.live_matches;
+create policy "live insert own" on public.live_matches for insert to authenticated
+  with check (user_id = (select auth.uid()) and public.is_member());
+drop policy if exists "live update own" on public.live_matches;
+create policy "live update own" on public.live_matches for update to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and public.is_member());
+drop policy if exists "live delete own" on public.live_matches;
+create policy "live delete own" on public.live_matches for delete to authenticated
+  using (user_id = (select auth.uid()));
+
 -- ── Table access for signed-in users ───────────────────────────
 -- Newer Supabase projects don't grant new tables to the API roles, so grant
 -- exactly what the app uses (row level security above still limits which
 -- rows). Signed-out visitors (anon) get nothing.
-revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts from anon;
+revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts, public.live_matches from anon;
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select, insert, update, delete on public.shared_data to authenticated;
 -- Read only: names, pictures and membership are set by the database, from Discord.
@@ -417,6 +468,13 @@ grant insert (to_user, game_id, wants, offers, message, from_user) on public.tra
 revoke insert, update on public.deck_posts from authenticated;
 grant select, delete on public.deck_posts to authenticated;
 grant insert (owner_id, game_id, deck_id, build_id, author_id, body, cards) on public.deck_posts to authenticated;
+
+-- A live match's time comes from the database, so updated_at can't be written.
+revoke insert, update on public.live_matches from authenticated;
+grant select, delete on public.live_matches to authenticated;
+grant insert (user_id, game_id, event_name, round, wins, losses, legend_id, opp_id, best_of, games, playing, me, them, turn),
+      update (user_id, game_id, event_name, round, wins, losses, legend_id, opp_id, best_of, games, playing, me, them, turn)
+  on public.live_matches to authenticated;
 
 -- ── Keep-alive ──────────────────────────────────────────────────
 -- The free plan pauses a project after 7 days without activity; the website

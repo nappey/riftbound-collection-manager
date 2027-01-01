@@ -101,7 +101,7 @@ function Collection({ person, me, isMe, cards, onOpenModal }) {
   );
 }
 
-export default function MemberProfile({ person, me, isMe, savedAt, decks, cards, cardById, prices, now, onBack, onOpenDeck, onOpenModal }) {
+export default function MemberProfile({ person, me, isMe, savedAt, decks, cards, cardById, prices, now, live, onBack, onOpenDeck, onOpenModal }) {
   const game = useGame();
   const progress = useMemo(() => setProgress(person, cards, game.setOrder), [person, cards, game.setOrder]);
   const mine = useMemo(() => new Map(setProgress(me, cards, game.setOrder).map((s) => [s.id, s])), [me, cards, game.setOrder]);
@@ -123,6 +123,7 @@ export default function MemberProfile({ person, me, isMe, savedAt, decks, cards,
         </div>
       </header>
 
+      {live}
       {!synced ? (
         <div className="fr-card"><p className="settings-note">Their cards and decks show up here once they've opened the site and synced.</p></div>
       ) : (

@@ -46,7 +46,7 @@ export default function SlidingTabs({ items, active, onSelect, className = '', a
           >
             {it.icon}
             <span className="sliding-tab-label">{it.label}</span>
-            {it.badge != null && <span className="sliding-tab-badge">{it.badge}</span>}
+            {it.badge != null && <span className={`sliding-tab-badge${it.badge === 'Live' ? ' live' : ''}`}>{it.badge}</span>}
           </button>
         );
       })}

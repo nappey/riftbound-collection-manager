@@ -156,7 +156,7 @@ html:has(:is(.auth-page, .db-gallery)) .z-dusk { opacity: 0; }
   background: var(--z-pink); box-shadow: 0 0 10px var(--z-pink);
 }
 [data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .sliding-tab-label { color: #eafff2; text-shadow: 0 0 10px var(--z-green); animation: z-flicker-on 0.9s steps(1); }
-[data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .tab-icon { color: var(--z-green); filter: drop-shadow(0 0 6px var(--z-green)); animation: z-flicker-on 0.9s steps(1); }
+[data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .nav-pic { filter: drop-shadow(0 0 6px var(--z-green)); animation: z-flicker-on 0.9s steps(1); }
 [data-theme="zaun"] .nav-dock .sliding-tab[data-active="true"] .sliding-tab-badge { background: var(--z-pink); color: #fff; box-shadow: 0 0 8px var(--z-pink); }
 [data-theme="zaun"] .sub-tabs { border-radius: 12px; border-color: color-mix(in srgb, var(--z-purple) 35%, transparent); }
 [data-theme="zaun"] .sub-tabs .sliding-tabs-glider {
@@ -220,5 +220,5 @@ html[data-theme="zaun"] :is(.db-gallery-new, .db-hero.empty) { background: color
 
 @media (prefers-reduced-motion: reduce) {
   :is(.z-sign-off, .z-wet, .z-steam, .z-rain),
-  [data-theme="zaun"] :is(.brand-mark, .page-enter, .card-art, .sync-dot, .sliding-tab-label, .tab-icon) { animation: none !important; }
+  [data-theme="zaun"] :is(.brand-mark, .page-enter, .card-art, .sync-dot, .sliding-tab-label, .nav-pic) { animation: none !important; }
 }

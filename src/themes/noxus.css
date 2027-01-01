@@ -136,7 +136,6 @@ html:has(:is(.auth-page, .db-gallery)) .n-dusk { opacity: 0; }
 [data-theme="noxus"] .rail { background: linear-gradient(180deg, #120c0d, var(--bg-0)); border-right: 2px solid var(--nx-crimson); }
 [data-theme="noxus"] .rail-item { border-radius: 2px; }
 [data-theme="noxus"] .rail-item[aria-current] { background: var(--nx-blood); }
-[data-theme="noxus"] .rail-item[aria-current] .tab-icon { color: var(--nx-gold); }
 
 /* ── Header ── */
 [data-theme="noxus"] .app-header {
@@ -176,8 +175,6 @@ html:has(:is(.auth-page, .db-gallery)) .n-dusk { opacity: 0; }
 [data-theme="noxus"] .nav-dock .sliding-tab { font-weight: 600; letter-spacing: 0.02em; border-radius: 0; }
 [data-theme="noxus"] .nav-dock .sliding-tab:hover { background: transparent; color: #fff; }
 [data-theme="noxus"] .nav-dock .sliding-tab[data-active="true"],
-[data-theme="noxus"] .nav-dock .sliding-tab[data-active="true"] .tab-icon { color: #fff; filter: none; }
-[data-theme="noxus"] .nav-dock .sliding-tab[data-active="true"] .tab-icon { animation: none; }
 [data-theme="noxus"] .nav-dock .sliding-tab[data-active="true"] .sliding-tab-badge { background: var(--nx-iron); color: var(--nx-gold); }
 [data-theme="noxus"] .sub-tabs { border-radius: 2px; }
 [data-theme="noxus"] .sub-tabs .sliding-tabs-glider {

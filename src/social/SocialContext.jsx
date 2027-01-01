@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSync } from '../sync/SyncContext';
-import { listMembers, listWaiting } from '../sync/cloud';
+import { listLive, listMembers, listWaiting } from '../sync/cloud';
 import { DEFAULT_GAME } from '../games';
 
 // The team (everyone in the Discord server who has signed in), for the
@@ -9,6 +9,9 @@ import { DEFAULT_GAME } from '../games';
 
 const SocialContext = createContext(null);
 const POLL_MS = 60 * 1000;
+// Live matches: how often to look while the Members page is open. A reply is a few
+// small rows, and only someone actually playing brings it down to the short one.
+const LIVE_MS = 5 * 1000, WATCH_MS = 20 * 1000;
 const NONE = [];
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -21,6 +24,8 @@ export function SocialProvider({ children }) {
   const userId = sync?.cloud && sync.member ? sync.user?.id ?? null : null;
   const [state, setState] = useState({ userId: null, members: NONE, waiting: NONE, error: null });
   const [version, setVersion] = useState(0);
+  const [live, setLive] = useState({ userId: null, rows: NONE, off: false });
+  const [watching, setWatching] = useState(false); // the Members page is open
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
@@ -41,6 +46,29 @@ export function SocialProvider({ children }) {
     return () => { clearInterval(id); window.removeEventListener('focus', tick); };
   }, [userId, refresh]);
 
+  const anyLive = live.userId === userId && live.rows.length > 0;
+  const liveOff = live.off; // the database doesn't have live matches yet
+  const liveEvery = !watching ? POLL_MS : anyLive ? LIVE_MS : WATCH_MS;
+  useEffect(() => {
+    if (!userId || liveOff) return undefined;
+    let on = true, busy = false;
+    const look = async () => {
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      try {
+        const rows = await listLive(DEFAULT_GAME);
+        if (on) setLive({ userId, rows, off: false });
+      } catch (e) {
+        if (on && e?.notSetUp) setLive({ userId, rows: NONE, off: true });
+      }
+      busy = false;
+    };
+    look();
+    const id = setInterval(look, liveEvery);
+    window.addEventListener('focus', look);
+    return () => { on = false; clearInterval(id); window.removeEventListener('focus', look); };
+  }, [userId, liveEvery, liveOff]);
+
   const value = useMemo(() => {
     const mine = state.userId === userId;
     return {
@@ -49,9 +77,11 @@ export function SocialProvider({ children }) {
       members: mine ? state.members : NONE,
       waiting: mine ? state.waiting : NONE, // deck ids, one per open suggestion
       error: mine ? state.error : null,
+      live: live.userId === userId ? live.rows : NONE, // everyone playing an event, you included
+      setWatching,
       refresh,
     };
-  }, [state, userId, refresh]);
+  }, [state, live, userId, refresh]);
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
