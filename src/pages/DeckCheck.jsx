@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { parseDeckList, buildNameMap, matchDeckList, sectionOrderFor } from '../utils/parseDeckList';
 import { useGame } from '../games/GameContext';
+import { usePlace } from '../hooks/usePlace';
 
 export default function DeckCheck({ allCards, collection }) {
   const game = useGame();
   const SECTION_ORDER = sectionOrderFor(game);
   const SECTION_LABELS = game.deck.sectionLabels;
-  const [input, setInput] = useState('');
+  const [input, setInput] = usePlace('deck-check', '');
 
   const nameMap = useMemo(() => buildNameMap(allCards), [allCards]);
 

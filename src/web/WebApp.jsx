@@ -17,6 +17,7 @@ import { indexPrintings } from '../utils/printings';
 import { DisplayDialog } from '../components/DisplayOptions';
 import { install, useCanInstall, useOnline } from './pwa';
 import { deckCardIds, saveDeckImages } from './offlineImages';
+import { useKeepScroll } from '../hooks/usePlace';
 
 // Standalone deck builder for GitHub Pages. The card list and prices come from
 // a snapshot the Pages workflow builds (scripts/build-web-data.mjs) because the
@@ -73,6 +74,7 @@ export default function WebApp() {
   const [prices, setPrices] = useState({});
   const [meta, setMeta] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | error
+  useKeepScroll(status === 'ready');
   const [error, setError] = useState('');
   const [decks, setDecks] = useState(loadDecks);
   const [modalCard, setModalCard] = useState(null);

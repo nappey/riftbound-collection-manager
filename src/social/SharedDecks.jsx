@@ -9,6 +9,7 @@ import Avatar from '../components/Avatar';
 import DeckWorkspace from './DeckWorkspace';
 import TeamGate from './TeamGate';
 import './social.css';
+import { usePlace } from '../hooks/usePlace';
 
 // Team → Decks: every deck you or a teammate chose to share, with how much of
 // it you already own. Each opens as a workspace (DeckWorkspace.jsx) where the
@@ -37,8 +38,8 @@ export default function SharedDecks({ me, myDecks, allCards, collection, foilCol
     const id = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
-  const [ownerFilter, setOwnerFilter] = useState('all');
-  const [open, setOpen] = useState(null); // `owner id/deck id`, so the workspace follows edits
+  const [ownerFilter, setOwnerFilter] = usePlace('shared-owner', 'all');
+  const [open, setOpen] = usePlace('shared-deck', null); // `owner id/deck id`, so the workspace follows edits
   const cardById = useMemo(() => new Map(allCards.map((c) => [c.id, c])), [allCards]);
 
   const entries = useMemo(() => (me ? [me, ...sync.friends] : sync.friends)

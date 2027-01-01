@@ -7,6 +7,7 @@ import { cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
 import { formatPlaysetFor } from '../utils/playset';
 import { remapKeys } from '../utils/remapIds';
 import { searcher } from '../utils/search';
+import { usePlace } from '../hooks/usePlace';
 
 // Friends: collections of the other people whose sync files share your sync
 // folder (read-only). Shows trade matches both ways, then lets you browse
@@ -99,9 +100,9 @@ export default function Friends({
   const game = useGame();
   const sync = useSync();
   const friends = sync?.friends ?? [];
-  const [selectedId, setSelectedId] = useState(null);
-  const [mode, setMode] = useState('all');
-  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = usePlace('friend', null);
+  const [mode, setMode] = usePlace('friend-mode', 'all');
+  const [search, setSearch] = usePlace('friend-search', '');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30000);

@@ -49,6 +49,7 @@ import { IS_SITE, loadSiteCards, loadSitePrices } from './web/siteData';
 import './App.css';
 import './pages.css';
 import { searcher } from './utils/search';
+import { useKeepScroll, usePlace } from './hooks/usePlace';
 
 const IS_ELECTRON = typeof window !== 'undefined' && window.__electron__?.isElectron;
 // tcgcsv (prices) is hit directly in Electron,
@@ -319,8 +320,8 @@ function GameApp({ game }) {
     try { return localStorage.getItem(K.vendor) || ''; }
     catch { return ''; }
   });
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [sort, setSort] = useState(DEFAULT_SORT);
+  const [filters, setFilters] = usePlace('filters', DEFAULT_FILTERS);
+  const [sort, setSort] = usePlace('sort', DEFAULT_SORT);
   const [modalCard, setModalCard] = useState(null);
   const uploadArt = useCallback(async (card, file) => {
     const url = await imageFileToDataUrl(file);
@@ -334,14 +335,14 @@ function GameApp({ game }) {
     setCustomArt((m) => { const next = { ...m }; delete next[card.id]; return next; });
     setModalCard((c) => (c?.id === card.id ? loadedCards.find((x) => x.id === card.id) ?? c : c));
   }, [loadedCards]);
-  const [tab, setTabState] = useState('collection');
+  const [tab, setTabState] = usePlace('page', 'collection', (p) => p === 'settings' || !!navGroupOf(p));
   // Last page visited in each group, so clicking a group tab returns there.
-  const [lastPage, setLastPage] = useState({});
+  const [lastPage, setLastPage] = usePlace('last-pages', {});
   const setTab = useCallback((page) => {
     setTabState(page);
     const g = navGroupOf(page);
     if (g) setLastPage(lp => (lp[g.id] === page ? lp : { ...lp, [g.id]: page }));
-  }, []);
+  }, [setTabState, setLastPage]);
   const activeGroup = navGroupOf(tab);
   // Signal to the deck builder to create + open a new deck seeded with a Legend.
   const [newDeckLegend, setNewDeckLegend] = useState(null);
@@ -368,8 +369,8 @@ function GameApp({ game }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const [activeSetId, setActiveSetId] = useState(null);
-  const [view, setView] = useState('grid');
+  const [activeSetId, setActiveSetId] = usePlace('set', null);
+  const [view, setView] = usePlace('view', 'grid');
   // Phones: filters live in a bottom sheet, stats in a strip above the cards.
   const isMobile = useIsMobile();
   const [railCollapsed, setRailCollapsed] = useState(() => {
@@ -389,6 +390,7 @@ function GameApp({ game }) {
   };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(() => !cached?.cards);
+  useKeepScroll(!loading);
   const [error, setError] = useState(null);
   // Discord bot link: gets the Riftbound card list and edit notifications.
   const { noteLocalEdit, setRiftboundCards } = useDiscord();

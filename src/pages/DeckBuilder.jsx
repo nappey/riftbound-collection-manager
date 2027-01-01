@@ -39,6 +39,7 @@ import { useStoredState } from '../hooks/useStoredState';
 import { storageKeys } from '../games/storage';
 import './deckBuilder.css';
 import { fold, searcher, searchScore } from '../utils/search';
+import { usePlace } from '../hooks/usePlace';
 
 // Deck shape (v2):
 // { id, name, updatedAt, legendId, legendIds, championId,
@@ -356,16 +357,16 @@ export default function DeckBuilder({
   const identityIds = (d) => (multi ? (d?.legendIds ?? []) : (d?.legendId ? [d.legendId] : []));
   const withIdentity = (d, ids) => (multi ? { ...d, legendIds: ids } : { ...d, legendId: ids[0] ?? null });
 
-  const [activeId, setActiveId] = useState(null); // null → deck gallery; id → builder
+  const [activeId, setActiveId] = usePlace('deck', null, (id) => decks.some((d) => d.id === id)); // null → deck gallery; id → builder
   // Tell the Decks page whether a deck is open (it hides its mode switch then).
   useEffect(() => { onEditingChange?.(activeId != null); }, [activeId, onEditingChange]);
-  const [libFilter, setLibFilter] = useState('');   // library search text
+  const [libFilter, setLibFilter] = usePlace('deck-search', '');   // library search text
   const libQuery = useDeferredValue(libFilter);     // …as the card grid sees it, so typing never waits for the grid
   // Library chip filters — each a list, so several can be on at once (Unit +
   // Spell, 4/5/6 energy). A card shows when it matches any chip in a row.
-  const [libTypes, setLibTypes] = useState([]);      // types ([] = all)
-  const [libDomains, setLibDomains] = useState([]);  // domains/colors ([] = all)
-  const [libCosts, setLibCosts] = useState([]);      // cost buckets ([] = all; curveMax = "N+")
+  const [libTypes, setLibTypes] = usePlace('deck-types', []);      // types ([] = all)
+  const [libDomains, setLibDomains] = usePlace('deck-domains', []);  // domains/colors ([] = all)
+  const [libCosts, setLibCosts] = usePlace('deck-costs', []);      // cost buckets ([] = all; curveMax = "N+")
   const [libGroup, setLibGroup] = useState(() => {   // library grouping: set | cost | type | domain
     try { return localStorage.getItem('db-lib-group') || 'set'; } catch { return 'set'; }
   });
@@ -402,11 +403,11 @@ export default function DeckBuilder({
     setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
   };
   // Workspace filters: hidden domains / types (checkboxes), owned-only.
-  const [libDomainsOff, setLibDomainsOff] = useState([]);
-  const [libTypesOff, setLibTypesOff] = useState([]);
-  const [libOwnedOnly, setLibOwnedOnly] = useState(false);
-  const [libView, setLibView] = useState('grid');   // workspace pool: 'grid' | 'list'
-  const [deckView, setDeckView] = useState('list'); // workspace deck: 'list' | 'visual'
+  const [libDomainsOff, setLibDomainsOff] = usePlace('deck-domains-off', []);
+  const [libTypesOff, setLibTypesOff] = usePlace('deck-types-off', []);
+  const [libOwnedOnly, setLibOwnedOnly] = usePlace('deck-owned', false);
+  const [libView, setLibView] = usePlace('deck-pool-view', 'grid');   // workspace pool: 'grid' | 'list'
+  const [deckView, setDeckView] = usePlace('deck-list-view', 'list'); // workspace deck: 'list' | 'visual'
   const [facetsOpen, setFacetsOpen] = useState(false); // phones: filters folded away
   const toggleIn = (setter, v) => setter(prev => prev.includes(v) ? prev.filter(x => x !== v) : [...prev, v]);
   // Drag and drop. `drag` describes the card in flight:
@@ -459,14 +460,14 @@ export default function DeckBuilder({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const [libBrowseIdentity, setLibBrowseIdentity] = useState(false); // revisit step 1 after it's complete
+  const [libBrowseIdentity, setLibBrowseIdentity] = usePlace('deck-at-legend', false); // revisit step 1 after it's complete
   // Chosen-champion step (games with a chosen champion): shown right after
   // the legend is set, until a champion is picked or the step is skipped.
-  const [libPickChampion, setLibPickChampion] = useState(false); // reopened from step 3
-  const [champSkipped, setChampSkipped] = useState(false);
-  const [libPickBonus, setLibPickBonus] = useState(false); // picking bonus legends (Neeko)
-  const [libSection, setLibSection] = useState('main');     // after the champion: 'main' | 'battlefields'
-  const [view, setView] = useState('build');         // center view: 'build' | 'builds' | 'details'
+  const [libPickChampion, setLibPickChampion] = usePlace('deck-at-champion', false); // reopened from step 3
+  const [champSkipped, setChampSkipped] = usePlace('deck-champion-skipped', false);
+  const [libPickBonus, setLibPickBonus] = usePlace('deck-at-bonus', false); // picking bonus legends (Neeko)
+  const [libSection, setLibSection] = usePlace('deck-section', 'main');     // after the champion: 'main' | 'battlefields'
+  const [view, setView] = usePlace('deck-tab', 'build');         // center view: 'build' | 'builds' | 'details'
   // Phones: one pane at a time (library or deck), tap-to-select deck tiles
   // with an action bar in place of the hover overlay, and a toast on add.
   const isMobile = useIsMobile();
@@ -481,7 +482,7 @@ export default function DeckBuilder({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [sel]);
-  const [mobilePane, setMobilePane] = useState('cards'); // 'cards' | 'deck'
+  const [mobilePane, setMobilePane] = usePlace('deck-pane', 'cards'); // 'cards' | 'deck'
   const [picked, setPicked] = useState(null);            // { cardId, zone, key }
   const [addSheet, setAddSheet] = useState(null);        // card id whose "add to…" sheet is open
   const [info, setInfo] = useState(null);                // card window: { id, ids } — ids are what ‹ › step through
@@ -516,7 +517,7 @@ export default function DeckBuilder({
     try { return localStorage.getItem('db-gallery-sort') || 'recent'; } catch { return 'recent'; }
   });
   const setGallerySort = (v) => { setGallerySortState(v); try { localStorage.setItem('db-gallery-sort', v); } catch { /* per-viewer convenience only */ } };
-  const [galleryQ, setGalleryQ] = useState('');
+  const [galleryQ, setGalleryQ] = usePlace('deck-gallery-search', '');
   const [sidingOpp, setSidingOpp] = useState('');
   const [sidingCopied, setSidingCopied] = useState(false);
   const [sidingImgBusy, setSidingImgBusy] = useState(false);
@@ -627,7 +628,6 @@ export default function DeckBuilder({
   useEffect(() => {
     if (!sharedDeck || cardById.size === 0 || sharedRef.current === sharedDeck) return;
     sharedRef.current = sharedDeck;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off request from the page (a #deck= link)
     if (sharedDeck.g === game.id) openShared(sharedDeck);
     onSharedDeckConsumed?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1063,8 +1063,8 @@ export default function DeckBuilder({
     if (!openDeck) return;
     if (decks.some(d => d.id === openDeck.deckId)) {
       // A one-off request from outside (also updates the parent's decks) — an effect is the right place.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActiveId(openDeck.deckId);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (openDeck.buildId) { switchBuild(openDeck.buildId, openDeck.deckId); setView('builds'); }
     }
     onOpenDeckConsumed?.();
@@ -1422,7 +1422,8 @@ export default function DeckBuilder({
     setLibFilter(''); setLibTypes([]); setLibDomains([]); setLibCosts([]); setLibBrowseIdentity(false);
     setLibDomainsOff([]); setLibTypesOff([]); setLibOwnedOnly(false);
     setLibPickChampion(false); setChampSkipped(false); setLibPickBonus(false); setLibSection('main');
-  }, []);
+  }, [setChampSkipped, setLibBrowseIdentity, setLibCosts, setLibDomains, setLibDomainsOff, setLibFilter,
+    setLibOwnedOnly, setLibPickBonus, setLibPickChampion, setLibSection, setLibTypes, setLibTypesOff]);
 
   // How many copies of a card the active deck already holds (across every zone,
   // counting the legend/champion slots) — drives the library "in deck" badge/cap.

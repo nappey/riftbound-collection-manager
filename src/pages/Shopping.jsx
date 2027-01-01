@@ -4,6 +4,7 @@ import { useGame } from '../games/GameContext';
 import { isPlaysetEligible, cardTarget, ownedTotal, unitPrice, fmt$ } from '../utils/analysis';
 import BellIcon from '../components/BellIcon';
 import { askNotifyPermission } from '../hooks/usePriceAlerts';
+import { usePlace } from '../hooks/usePlace';
 
 export default function Shopping({
   allCards, collection, foilCollection, prices, pricesLoading,
@@ -12,7 +13,7 @@ export default function Shopping({
 }) {
   const game = useGame();
   const { setOrder: SET_ORDER, setLabels: SET_LABELS } = game;
-  const [scope, setScope] = useState('progress'); // 'progress' | 'all' | 'alerts'
+  const [scope, setScope] = usePlace('shopping-scope', 'progress'); // 'progress' | 'all' | 'alerts'
   const [editAlert, setEditAlert] = useState(null); // { id, value } while typing a target price
   const hitIds = useMemo(() => new Set(alertHits.map(h => h.card.id)), [alertHits]);
   const alertCount = Object.keys(alerts).length;
@@ -28,7 +29,7 @@ export default function Shopping({
     askNotifyPermission();
     setAlerts(a => ({ ...a, [card.id]: { target: Math.round(v * 100) / 100 } }));
   }
-  const [sort, setSort]   = useState('set');       // 'set' | 'cost' | 'name'
+  const [sort, setSort] = usePlace('shopping-sort', 'set');       // 'set' | 'cost' | 'name'
 
   // Build the list of needed copies.
   const needed = useMemo(() => {

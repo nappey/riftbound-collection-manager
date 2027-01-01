@@ -5,6 +5,7 @@ import { baseIdOf } from '../utils/cardGroups';
 import { useGame } from '../games/GameContext';
 import { entryProgressKey, ENTRY_VIEW_KEY } from '../games/storage';
 import './setEntry.css';
+import { usePlace } from '../hooks/usePlace';
 
 const Sparkle = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -64,14 +65,32 @@ function sortByEnergy(cards) {
   });
 }
 
+// ── The cards of one set + domain ──────────────────────────────
+
+const inSetOf = (c, setId, game) => (setId === ALL_SETS ? !game.promoFoldSets.has(c.set?.set_id) : c.set?.set_id === setId);
+
+// Alternate Arts aren't steps of their own — they're asked about on their
+// base card's step, like promo variants.
+const sliceOf = (allCards, setId, domain, game) => allCards.filter(c =>
+  inSetOf(c, setId, game) &&
+  c.classification?.type !== 'Rune' &&
+  inDomain(c, domain) &&
+  !c.metadata?.alternate_art
+);
+
+function sessionFor(allCards, { setId, domain }, game) {
+  const cards = sortByEnergy(sliceOf(allCards, setId, domain, game));
+  return cards.length ? { cards, setId, domain, key: `${setId}:${domain}` } : null;
+}
+
 // ── Config screen ──────────────────────────────────────────────
 
 function ConfigScreen({ allCards, view, onViewChange, onStart }) {
   const game = useGame();
   const SET_LABELS = game.setLabels;
   const factionLabel = game.faction.label;
-  const [selectedSet, setSelectedSet] = useState('');
-  const [selectedDomain, setSelectedDomain] = useState('');
+  const [selectedSet, setSelectedSet] = usePlace('entry-set', '');
+  const [selectedDomain, setSelectedDomain] = usePlace('entry-domain', '');
 
   const sets = useMemo(() => {
     const seen = new Set();
@@ -87,7 +106,7 @@ function ConfigScreen({ allCards, view, onViewChange, onStart }) {
   }, [allCards, game]);
 
   const inSet = useCallback(
-    (c) => (selectedSet === ALL_SETS ? !game.promoFoldSets.has(c.set?.set_id) : c.set?.set_id === selectedSet),
+    (c) => inSetOf(c, selectedSet, game),
     [selectedSet, game]
   );
 
@@ -105,22 +124,14 @@ function ConfigScreen({ allCards, view, onViewChange, onStart }) {
     return multi ? [...out, MULTI] : out;
   }, [allCards, selectedSet, inSet]);
 
-  // Alternate Arts aren't steps of their own — they're asked about on their
-  // base card's step, like promo variants.
-  const sliceCards = useMemo(() => {
-    if (!selectedSet || !selectedDomain) return [];
-    return allCards.filter(c =>
-      inSet(c) &&
-      c.classification?.type !== 'Rune' &&
-      inDomain(c, selectedDomain) &&
-      !c.metadata?.alternate_art
-    );
-  }, [allCards, selectedSet, selectedDomain, inSet]);
-  const cardCount = sliceCards.length;
+  const cardCount = useMemo(
+    () => (selectedSet && selectedDomain ? sliceOf(allCards, selectedSet, selectedDomain, game).length : 0),
+    [allCards, selectedSet, selectedDomain, game]
+  );
 
   function handleStart() {
     if (!selectedSet || !selectedDomain) return;
-    onStart(sortByEnergy(sliceCards), selectedSet, selectedDomain);
+    onStart(selectedSet, selectedDomain);
   }
 
   return (
@@ -583,7 +594,11 @@ function GridEntryScreen({ cards, setLabel, domain, collection, foilCollection, 
 export default function SetEntry({ allCards, collection, foilCollection, onAdjust, onAdjustFoil, promosByCard }) {
   const game = useGame();
   const SET_LABELS = game.setLabels;
-  const [session, setSession] = useState(null);
+  // { setId, domain } being stepped through; its cards are picked when it starts.
+  const [spot, setSpot] = usePlace('entry-session', null);
+  const [session, setSession] = useState(() => (spot ? sessionFor(allCards, spot, game) : null));
+  const start = (setId, domain) => { setSpot({ setId, domain }); setSession(sessionFor(allCards, { setId, domain }, game)); };
+  const done = () => { setSpot(null); setSession(null); };
   const [view, setViewRaw] = useState(() => {
     try { return localStorage.getItem(ENTRY_VIEW_KEY) === 'grid' ? 'grid' : 'step'; } catch { return 'step'; }
   });
@@ -625,7 +640,7 @@ export default function SetEntry({ allCards, collection, foilCollection, onAdjus
         allCards={allCards}
         view={view}
         onViewChange={setView}
-        onStart={(cards, setId, domain) => setSession({ cards, setId, domain, key: `${setId}:${domain}` })}
+        onStart={start}
       />
     );
   }
@@ -644,7 +659,7 @@ export default function SetEntry({ allCards, collection, foilCollection, onAdjus
         foilCollection={foilCollection}
         onAdjust={onAdjust}
         onAdjustFoil={onAdjustFoil}
-        onDone={() => setSession(null)}
+        onDone={done}
       />
     );
   }
@@ -660,7 +675,7 @@ export default function SetEntry({ allCards, collection, foilCollection, onAdjus
       foilCollection={foilCollection}
       onAdjust={onAdjust}
       onAdjustFoil={onAdjustFoil}
-      onDone={() => setSession(null)}
+      onDone={done}
       promosByCard={promosByCard}
       altArtsByKey={altArtsByKey}
       initialIndex={progress[session.key] ?? 0}
