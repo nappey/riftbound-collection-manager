@@ -84,13 +84,14 @@
 
   /* ── Cards: two columns, touch-sized controls ── */
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
-  .card-panel { max-height: 100%; }
   .card-panel > .counter-row { flex-direction: column; align-items: stretch; }
   .card-add { width: 38px; height: 34px; margin-right: -6px; }
   .stepper { height: 34px; }
   .stepper button { width: 36px; }
   .stepper .val { white-space: nowrap; font-size: 13px; }
-  .card-trade-row .tag-btn { height: 32px; }
+  .card-trade-row { gap: 4px; }
+  .card-trade-row .tag-btn { height: 32px; padding: 0 6px; }
+  .card-trade-row .tag-btn.merchant { padding: 0 6px; }
   .promo-row { flex-wrap: wrap; gap: 6px; }
   .promo-row .counter-row { flex: 1 0 100%; }
   .promo-row .tag-btn { flex: 1; height: 32px; }
