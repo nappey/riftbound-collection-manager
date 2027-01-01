@@ -11,6 +11,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadCardData, loadPrices } from '../src/games/riftboundData.js';
 import { addDay, validHistory } from '../src/utils/priceHistory.js';
+import { embedIndex } from '../src/utils/deckEmbed.js';
 
 const outDir = path.resolve(process.argv[2] ?? 'dist-web/data');
 const TCGCSV_BASE = 'https://tcgcsv.com/tcgplayer/89';
@@ -89,6 +90,8 @@ const prices = await loadPrices(TCGCSV_BASE).catch((e) => {
 await mkdir(outDir, { recursive: true });
 const meta = { builtAt: new Date().toISOString(), cards: cards.length, prices: Object.keys(prices).length };
 await writeFile(path.join(outDir, 'cards.json'), JSON.stringify(cards));
+// What functions/deck.js needs for a link's Discord preview.
+await writeFile(path.join(outDir, 'embed.json'), JSON.stringify(embedIndex(cards)));
 await writeFile(path.join(outDir, 'prices.json'), JSON.stringify(prices));
 const today = new Date().toISOString().slice(0, 10);
 await writeFile(path.join(outDir, 'price-history.json'), JSON.stringify(Object.keys(prices).length ? addDay(history, today, prices) : history));

@@ -1,8 +1,12 @@
 // Share a deck or build as a link: the list is deflated and base64url-encoded
-// into the URL hash (#deck=…, or #tree=… for a whole build tree), so nothing is uploaded anywhere. The web deck
-// builder opens these links; the app's Import box accepts them too.
+// into the URL, so nothing is stored anywhere. Decks open on the team website
+// (/deck?d=…, no sign-in; a query, because Discord never sees what's after a #
+// and couldn't make a preview). Whole build trees (#tree=…), and deck links made
+// before that (#deck=…), open in the standalone deck builder. The app's Import
+// box accepts them all. Used by functions/deck.js too, so no browser-only code.
 
-export const SHARE_BASE = 'https://nappey.github.io/riftbound-collection-manager/deckbuilder/';
+const SITE = 'https://riftbound-card-manager.pages.dev/';
+const BUILDER = 'https://nappey.github.io/riftbound-collection-manager/deckbuilder/';
 const VERSION = 1;
 
 const nonZero = (m) => Object.fromEntries(Object.entries(m || {}).filter(([, q]) => q > 0));
@@ -40,18 +44,22 @@ export async function encodeShare(payload) {
   return toB64Url(await pipe(bytes, new CompressionStream('deflate-raw')));
 }
 
+export const deckLink = (code) => `${SITE}deck?d=${code}`;
+/** The same deck in the standalone deck builder, for people without an account. */
+export const builderUrl = (code) => `${BUILDER}#deck=${code}`;
+
 export async function shareUrl(payload) {
-  return `${SHARE_BASE}#deck=${await encodeShare(payload)}`;
+  return deckLink(await encodeShare(payload));
 }
 
 /** A link to a whole build tree (see treeShare.js). */
 export async function treeUrl(payload) {
-  return `${SHARE_BASE}#tree=${await encodeShare(payload)}`;
+  return `${BUILDER}#tree=${await encodeShare(payload)}`;
 }
 
-/** The encoded part of a share link (or a bare #deck= / #tree= hash), else null. */
+/** The encoded part of any share link (or a bare #deck= / #tree= hash), else null. */
 export function findShareCode(text) {
-  const m = /#(?:deck|tree)=([A-Za-z0-9_-]+)/.exec(String(text ?? ''));
+  const m = /(?:#(?:deck|tree)=|\/deck\/?\?(?:[^#\s]*&)?d=)([A-Za-z0-9_-]+)/.exec(String(text ?? ''));
   return m ? m[1] : null;
 }
 

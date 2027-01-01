@@ -25,6 +25,8 @@ import SharedDecks from './social/SharedDecks';
 import BorrowPage from './social/BorrowPage';
 import WantedPage from './social/WantedPage';
 import AuthGate from './social/AuthGate';
+import DeckLinkPage from './web/DeckLinkPage';
+import { forgetKeptDeck, isDeckLink, keptDeck } from './web/linkedDeck';
 import { cloudApi, sharedDecks } from './sync/cloud';
 import ThemeBackdrop from './components/ThemeBackdrop';
 import SlidingTabs from './components/SlidingTabs';
@@ -257,6 +259,7 @@ function ListRow({ card, count, foilCount, price, pricesLoading, onAdjust, onAdj
 const game = getGame(DEFAULT_GAME);
 
 export default function App() {
+  if (isDeckLink()) return <DeckLinkPage />; // a decklist link: open to anyone, no sign-in
   return (
     <SyncProvider>
       <SocialProvider>
@@ -358,6 +361,9 @@ function GameApp({ game }) {
   // Signal to the deck builder to open a deck (and optionally load a build).
   const [openDeckReq, setOpenDeckReq] = useState(null);
   const consumeOpenDeck = useCallback(() => setOpenDeckReq(null), []);
+  // A deck saved from a link page, opened as a new deck.
+  const [linkedDeck, setLinkedDeck] = useState(keptDeck);
+  const consumeLinkedDeck = useCallback(() => { forgetKeptDeck(); setLinkedDeck(null); }, []);
   const social = useSocial();
 
   // Ctrl+K / ⌘K: jump to a page, deck, build or card.
@@ -868,6 +874,8 @@ function GameApp({ game }) {
                 onNewDeckConsumed={consumeNewDeckLegend}
                 openDeck={openDeckReq}
                 onOpenDeckConsumed={consumeOpenDeck}
+                sharedDeck={linkedDeck}
+                onSharedDeckConsumed={consumeLinkedDeck}
                 cardModalProps={deckCardProps}
                 friends={friends}
                 canShare={!!social?.enabled}

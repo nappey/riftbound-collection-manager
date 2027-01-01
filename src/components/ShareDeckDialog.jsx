@@ -35,7 +35,7 @@ export default function ShareDeckDialog({ lists, gameId, identityIds, bonusLegen
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="pt-dialog sl-dialog" role="dialog" aria-modal="true" aria-labelledby="sl-title" ref={ref} tabIndex={-1}>
         <div className="pt-head">
-          <div><h2 id="sl-title">Get a link</h2><p>Anyone who opens it sees the list as cards. No sign-in needed.</p></div>
+          <div><h2 id="sl-title">Get a link</h2><p>Anyone who opens it sees the list as cards, with no sign-in. Discord shows a preview of it.</p></div>
           <button className="pt-x" onClick={onClose} aria-label="Close">✕</button>
         </div>
         {lists.length > 1 && (

@@ -5,8 +5,9 @@ import { isBattlefield } from '../utils/playset';
 import DeckBoard, { BoardViewSwitch, DeckHero } from '../components/DeckBoard';
 
 // What someone sees when they open a decklist link: the deck as cards. Nothing
-// is saved until they choose to keep it. `deck` comes from readShare().
-export default function SharedDeckPage({ deck, cardById, onSave, onClose, onOpenModal }) {
+// is saved until they choose to keep it. `deck` comes from readShare(); `children`
+// are the page's own buttons, `link` is what Copy link copies.
+export default function SharedDeckPage({ deck, link, cardById, onClose, onOpenModal, children }) {
   const game = useGame();
   const R = game.deck;
   const [view, setView] = usePlace('link-view', 'cards');
@@ -31,10 +32,10 @@ export default function SharedDeckPage({ deck, cardById, onSave, onClose, onOpen
     <div className="lk-page">
       <DeckHero title={deck.n} sub={identityCards.map((c) => c.name).join(' · ') || 'No legend'} identityCards={identityCards} factions={factions}
         list={list} runes={list.runes} limits={{ main: R.main.max }} cardById={cardById}>
-        <button className="btn primary" onClick={onSave}>Save to my decks</button>
+        {children}
         <button className="btn" onClick={() => copy('list', decklist())}>{copied === 'list' ? '✓ Copied' : 'Copy decklist'}</button>
-        <button className="btn" onClick={() => copy('link', window.location.href)}>{copied === 'link' ? '✓ Copied' : 'Copy link'}</button>
-        <button className="btn ghost" onClick={onClose}>My decks</button>
+        <button className="btn" onClick={() => copy('link', link)}>{copied === 'link' ? '✓ Copied' : 'Copy link'}</button>
+        {onClose && <button className="btn ghost" onClick={onClose}>My decks</button>}
       </DeckHero>
       {deck.no && <section className="lk-list lk-notes"><h2>Notes</h2>{deck.no}</section>}
       <section className="lk-list">

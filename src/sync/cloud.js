@@ -42,6 +42,9 @@ export function discordPicture(url) {
   return `${url}?size=128`;
 }
 
+/** Whether someone is signed in on this browser, without asking the server. */
+export const signedInHere = () => !!localStorage.getItem(LINKED_KEY);
+
 // ── Sign-in ────────────────────────────────────────────────────
 
 export async function signInWithDiscord() {

@@ -11,7 +11,7 @@ import { augmentRunes } from '../utils/runeArt';
 import { completePrices } from '../utils/analysis';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
 import logoUrl from '../assets/logo.png';
-import { findShareCode, decodeShare, readShare } from '../utils/shareLink';
+import { findShareCode, decodeShare, deckLink, readShare } from '../utils/shareLink';
 import { uniqueById } from '../utils/dedupeCards';
 import { indexPrintings } from '../utils/printings';
 import { DisplayDialog } from '../components/DisplayOptions';
@@ -282,9 +282,10 @@ export default function WebApp() {
           )}
           {status === 'ready' && linkedDeck && (
             <SharedDeckPage
-              deck={linkedDeck} cardById={cardById} onOpenModal={setModalCard} onClose={closeLinked}
-              onSave={() => { setSharedDeck(linkedDeck); closeLinked(); flash('Saved to your decks'); }}
-            />
+              deck={linkedDeck} link={deckLink(findShareCode(window.location.hash))} cardById={cardById} onOpenModal={setModalCard} onClose={closeLinked}
+            >
+              <button className="btn primary" onClick={() => { setSharedDeck(linkedDeck); closeLinked(); flash('Saved to your decks'); }}>Save to my decks</button>
+            </SharedDeckPage>
           )}
           {status === 'ready' && !linkedDeck && (
             <Decks
