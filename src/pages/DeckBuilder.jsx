@@ -34,7 +34,8 @@ import MatchTracker from '../components/MatchTracker';
 import OverflowMenu from '../components/OverflowMenu';
 import { ZoneAdd, ZoneAddHover, ZoneAddSheet } from '../components/ZoneAdd';
 import { playtestPool } from '../utils/playtest';
-import { sharePayload, shareUrl, treeUrl, findShareCode, decodeShare, MAX_CODE } from '../utils/shareLink';
+import { treeUrl, findShareCode, decodeShare, MAX_CODE } from '../utils/shareLink';
+import ShareDeckDialog from '../components/ShareDeckDialog';
 import { useStoredState } from '../hooks/useStoredState';
 import { storageKeys } from '../games/storage';
 import './deckBuilder.css';
@@ -647,17 +648,14 @@ export default function DeckBuilder({
     if (skipped.length) flashToast(`Opened on ${O.site} without: ${[...new Set(skipped)].join(', ')}`);
   }
 
-  async function shareList(list, name, notes) {
-    const url = await shareUrl(sharePayload({
-      gameId: game.id, name, identityIds: activeIdentityIds, bonusLegendIds: active?.bonusLegendIds ?? [], list, notes,
-    }));
-    try {
-      await navigator.clipboard.writeText(url);
-      flashToast('Share link copied');
-    } catch {
-      window.prompt('Copy this link:', url);
-    }
-  }
+  // "Get a link": for the loaded list with every build to choose from, or for one build.
+  const [linkLists, setLinkLists] = useState(null);
+  const shareList = (list, name, notes) => setLinkLists([{ id: 'one', label: name, name, list, notes }]);
+  const shareDeck = () => setLinkLists([
+    { id: 'loaded', label: loadedNode ? `${loadedNode.name} (loaded)` : 'This deck', name: active.name, list: active, notes: active.notes },
+    ...(active.builds?.nodes ?? []).filter(n => n.kind !== 'note' && n.id !== active.builds.activeId)
+      .map(n => ({ id: n.id, label: n.name, name: `${active.name}: ${n.name}`, list: nodeList(active, n), notes: n.notes })),
+  ]);
 
   const treeData = () => treePayload({
     gameId: game.id, deck: active, identityIds: activeIdentityIds,
@@ -2980,6 +2978,7 @@ export default function DeckBuilder({
               {R.playtest && !isMobile && (
                 <button className="btn ghost" onClick={() => setPlaytest({ list: active, name: active.name })} title="Draw sample hands and see the odds">Playtest</button>
               )}
+              {!isMobile && <button className="btn ghost" onClick={shareDeck} title="Make a link that shows this decklist to anyone">Get link</button>}
               {!isMobile && <button className="btn" onClick={() => setTracker(true)} title="Score, turns and a clock for a live game">Match</button>}
               <OverflowMenu
                 label="More deck actions"
@@ -2990,7 +2989,7 @@ export default function DeckBuilder({
                   canShare && { label: active.shared ? 'Stop sharing with friends' : 'Share with friends', onSelect: toggleShare },
                   R.openOnline && { label: R.openOnline.label, hint: 'Browser', onSelect: () => openOnline(active, active.name) },
                   loadedNode?.kind === 'build' && { label: `Tag "${loadedNode.name}" as core`, hint: 'Main branch', onSelect: () => mutate(active.id, d => ({ ...d, builds: promoteToCore(d.builds, d.builds.activeId) })) },
-                  { label: 'Copy share link', hint: 'Web builder', onSelect: () => shareList(active, active.name, active.notes) },
+                  isMobile && { label: 'Get link', hint: 'For anyone', onSelect: shareDeck },
                   ...sideItems,
                   'divider',
                   { label: 'Compare two lists…', onSelect: () => setComparing(true) },
@@ -3696,6 +3695,9 @@ export default function DeckBuilder({
           <span>{toast.text}</span>
           {toast.undo && <button onClick={undoDeck}>Undo</button>}
         </div>
+      )}
+      {linkLists && (
+        <ShareDeckDialog lists={linkLists} gameId={game.id} identityIds={activeIdentityIds} bonusLegendIds={active.bonusLegendIds ?? []} onClose={() => setLinkLists(null)} />
       )}
       {comparing && (
         <CompareLists

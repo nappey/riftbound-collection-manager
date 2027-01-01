@@ -89,3 +89,23 @@ export async function decodeShare(code) {
     return null;
   }
 }
+
+const MAX_ZONE_CARDS = 200;
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+/**
+ * A decoded #deck= payload made safe to show and save: anyone can write a link,
+ * so only cards this app knows, sensible counts and plain text get through.
+ */
+export function readShare(p, { hasCard, isFaction }) {
+  const counts = (m, ok, max) => Object.fromEntries(Object.entries(m && typeof m === 'object' ? m : {})
+    .filter(([id, q]) => ok(id) && Number.isInteger(q) && q > 0).slice(0, MAX_ZONE_CARDS).map(([id, q]) => [id, Math.min(q, max)]));
+  const ids = (a) => (Array.isArray(a) ? a.filter((id) => typeof id === 'string' && hasCard(id)).slice(0, 4) : []);
+  const main = counts(p.m, hasCard, 12);
+  return {
+    v: VERSION, g: p.g, n: text(p.n, 120) || 'Shared deck', id: ids(p.id), bl: ids(p.bl),
+    ch: typeof p.ch === 'string' && main[p.ch] ? p.ch : null,
+    m: main, s: counts(p.s, hasCard, 12), b: counts(p.b, hasCard, 12), r: counts(p.r, isFaction, 60),
+    no: text(p.no, 2000),
+  };
+}

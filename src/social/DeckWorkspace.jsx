@@ -4,6 +4,11 @@ import { useSocial } from './SocialContext';
 import { addPost, deletePost, listPosts, resolveSuggestion } from '../sync/cloud';
 import { nodeList } from '../utils/deckBuilds';
 import { applySuggestion, canSuggest, changesText, MAX_SUGGESTED, SUGGEST_ZONES, suggestionRows } from '../utils/suggestions';
+import { listCounts, rowsToChanges, withChanges } from '../utils/deckView';
+import { usePlace } from '../hooks/usePlace';
+import CardImg from '../components/CardImg';
+import DeckBoard, { BoardViewSwitch, DeckHero, EnergyCurve, SwapDiff } from '../components/DeckBoard';
+import ShareDeckDialog from '../components/ShareDeckDialog';
 import { rulesFor } from '../games/rules';
 import { isBattlefield } from '../utils/playset';
 import { ownedTotal } from '../utils/analysis';
@@ -12,44 +17,61 @@ import OverflowMenu from '../components/OverflowMenu';
 import Avatar from '../components/Avatar';
 import { searcher, searchScore } from '../utils/search';
 
-// One shared deck as a place to work on it together: its builds and lists, and
-// next to them comments and card suggestions. Anyone on the team can post; only
+// One shared deck as a place to work on it together: its builds as pictures, and
+// next to them comments and card suggestions, which can be tried on the deck. Anyone on the team can post; only
 // the deck's owner can accept a suggestion, which changes their own copy.
 
 const POLL_MS = 60 * 1000;
 const NO_DRAFT = { main: {}, sideboard: {} };
-const sum = (m) => Object.values(m ?? {}).reduce((s, n) => s + (n > 0 ? n : 0), 0);
+const PICK_MAX = 60; // pictures in the card picker at once
+const PICK_TYPES = ['Unit', 'Spell', 'Gear', 'Battlefield'];
+const count = (rows, sign) => rows.reduce((n, r) => n + Math.max(0, r.fits * sign), 0);
 
-const TYPE_ORDER = ['Champion', 'Unit', 'Spell', 'Gear', 'Battlefield'];
-function groupByType(map, cardById) {
-  const groups = new Map();
-  for (const [id, qty] of Object.entries(map)) {
-    const card = cardById.get(id);
-    if (!card) continue;
-    const t = card.classification?.supertype === 'Champion' ? 'Champion' : card.classification?.type ?? 'Other';
-    if (!groups.has(t)) groups.set(t, []);
-    groups.get(t).push({ card, qty });
-  }
-  const rank = (t) => (TYPE_ORDER.indexOf(t) + 1 || 99);
-  return [...groups.entries()]
-    .sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([type, rows]) => [type, rows.sort((a, b) => (a.card.attributes?.energy ?? 0) - (b.card.attributes?.energy ?? 0) || a.card.name.localeCompare(b.card.name))]);
+// Cards to add, as pictures. Searching is optional: it starts with everything the deck can play.
+function CardPicker({ cards, query, onQuery, type, onType, countOf, onAdd, onOpenModal }) {
+  return (
+    <section className="fr-card pk" aria-label="Cards to suggest">
+      <div className="pk-head">
+        <input type="search" value={query} onChange={(e) => onQuery(e.target.value)} placeholder="Find a card to add…" aria-label="Find a card to suggest" />
+        <div className="chip-list" role="group" aria-label="Card type">
+          {[null, ...PICK_TYPES].map((t) => (
+            <button key={t ?? 'all'} className={`chip${type === t ? ' active' : ''}`} aria-pressed={type === t} onClick={() => onType(t)}>{t ?? 'All'}</button>
+          ))}
+        </div>
+      </div>
+      {cards.length ? (
+        <ul className="pk-tiles">
+          {cards.slice(0, PICK_MAX).map((c) => {
+            const main = countOf('main', c), side = countOf('sideboard', c);
+            return (
+              <li key={c.id} className={`pk-tile${isBattlefield(c) ? ' wide' : ''}`}>
+                <button className="dk-art" onClick={() => onOpenModal(c)} aria-label={`View ${c.name}`} title={c.name}>
+                  {c.media?.image_url ? <CardImg src={c.media.image_url} w={300} /> : <span className="dk-blank">{c.name}</span>}
+                  {main + side > 0 && <span className="dk-n" title="Copies in this list">{main + side}</span>}
+                </button>
+                <span className="pk-add">
+                  <button onClick={() => onAdd('main', c)} aria-label={`Add ${c.name} to the main deck`}>+ Main</button>
+                  {!isBattlefield(c) && <button onClick={() => onAdd('sideboard', c)} aria-label={`Add ${c.name} to the sideboard`}>+ Side</button>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="settings-note">No card this deck can play matches that.</p>}
+      {cards.length > PICK_MAX && <p className="settings-note">Showing {PICK_MAX} of {cards.length}. Search or pick a type to narrow it down.</p>}
+    </section>
+  );
 }
 
-// "+2 Card" chips. `checked`: show what no longer fits the list as it is now.
-function Changes({ rows, checked, onOpenModal }) {
+// Accept / Decline, for the deck's owner.
+function Answers({ node, fits, busy, onAnswer }) {
   return (
-    <span className="ws-changes">
-      {rows.map(({ zone, card, want, fits }) => {
-        const gone = checked && fits !== want;
-        return (
-          <button key={`${zone}-${card.id}`} className={`ws-change ${want > 0 ? 'add' : 'cut'}${gone && !fits ? ' gone' : ''}`} onClick={() => onOpenModal(card)}
-            title={gone ? (fits ? `Only ${Math.abs(fits)} still fit${Math.abs(fits) === 1 ? 's' : ''}` : 'No longer fits this list') : `View ${card.name}`}>
-            <b>{want > 0 ? '+' : '−'}{Math.abs(want)}</b> {card.name}{zone === 'sideboard' && <em> sideboard</em>}
-          </button>
-        );
-      })}
-    </span>
+    <>
+      <button className="btn ok sm" disabled={busy || !fits} title={fits ? undefined : 'None of these changes fit the list any more'} onClick={() => onAnswer('accepted')}>
+        Accept{node ? ` into ${node.name || 'this build'}` : ''}
+      </button>
+      <button className="btn sm" disabled={busy} onClick={() => onAnswer('declined')}>Decline</button>
+    </>
   );
 }
 
@@ -81,6 +103,11 @@ export default function DeckWorkspace({
   const [suggesting, setSuggesting] = useState(false);
   const [draft, setDraft] = useState(NO_DRAFT);
   const [query, setQuery] = useState('');
+  const [pickType, setPickType] = useState(null);
+  const [view, setView] = usePlace('shared-view', 'cards');
+  const [previewId, setPreviewId] = useState(null); // the suggestion drawn on the deck
+  const [linking, setLinking] = useState(false);
+  const boardRef = useRef(null);
   const bodyRef = useRef(null);
   const headRef = useRef(null);
   useEffect(() => { headRef.current?.focus(); }, []);
@@ -127,21 +154,26 @@ export default function DeckWorkspace({
     setError(null);
     setDraft(next);
   }
-  const stopSuggesting = () => { setSuggesting(false); setDraft(NO_DRAFT); setQuery(''); setError(null); };
+  const startSuggesting = () => { setPreviewId(null); setSuggesting(true); };
+  const stopSuggesting = () => { setSuggesting(false); setDraft(NO_DRAFT); setQuery(''); setPickType(null); setError(null); };
+  const takeBack = ({ zone, card }) => {
+    setError(null);
+    setDraft((d) => { const next = { ...d, [zone]: { ...d[zone] } }; delete next[zone][card.id]; return next; });
+  };
 
   const results = useMemo(() => {
+    if (!suggesting) return [];
     const matches = searcher(query);
-    if (!suggesting || !matches || query.trim().length < 2) return [];
     // One result per card: its first printing, or the one the deck already runs.
     const byPrint = new Map();
     for (const c of allCards) {
-      if (!matches(c.name) || !canSuggest(c, identityCards, R)) continue;
+      if ((pickType && c.classification?.type !== pickType) || (matches && !matches(c.name)) || !canSuggest(c, identityCards, R)) continue;
       const key = rulesFor(c).printingKey(c);
       if (!byPrint.has(key) || list.main?.[c.id] || list.sideboard?.[c.id]) byPrint.set(key, c);
     }
-    return [...byPrint.values()]
-      .sort((a, b) => searchScore(a.name, query) - searchScore(b.name, query) || a.name.localeCompare(b.name)).slice(0, 8);
-  }, [query, suggesting, allCards, identityCards, R, list]);
+    const rank = matches ? (c) => searchScore(c.name, query) : (c) => c.attributes?.energy ?? 99;
+    return [...byPrint.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  }, [query, pickType, suggesting, allCards, identityCards, R, list]);
 
   const canSend = suggesting ? draftRows.length > 0 : body.trim().length > 0;
   const send = () => run(async () => {
@@ -202,81 +234,53 @@ export default function DeckWorkspace({
   const person = (id) => [me, owner, ...social.members].find((m) => m?.id === id) ?? { name: 'Former member' };
   const nameOf = (id) => (id === social.userId ? 'You' : person(id).name);
 
-  const legend = identityCards[0];
-  const mainCount = (m) => Object.entries(m ?? {}).reduce((n, [id, q]) => (cardById.get(id) && isBattlefield(cardById.get(id)) ? n : n + q), 0);
+  const factions = [...new Set(identityCards.flatMap((c) => R.identityFactions(c)))];
+  const ownedOf = (card) => ownedTotal(card, collection, foilCollection);
   const need = Object.entries(list.main ?? {}).filter(([id, q]) => q > 0 && cardById.has(id));
-  const have = need.reduce((n, [id, q]) => n + Math.min(q, ownedTotal(cardById.get(id), collection, foilCollection)), 0);
+  const own = {
+    have: need.reduce((n, [id, q]) => n + Math.min(q, ownedOf(cardById.get(id))), 0),
+    need: need.reduce((n, [, q]) => n + q, 0),
+  };
+  // What's drawn on the deck: your draft, or the suggestion being previewed.
+  const buildOf = (p) => nodes.find((n) => n.id === p.buildId) ?? null;
+  const preview = suggesting ? null : posts?.find((p) => p.id === previewId && p.status === 'open' && p.cards) ?? null;
+  const previewRows = preview ? suggestionRows(list, preview.cards, rules) : null;
+  const changes = suggesting ? draft : previewRows ? rowsToChanges(previewRows) : undefined;
+  const before = listCounts(list, cardById);
+  const draftList = suggesting ? withChanges(list, draft) : list;
+  const after = listCounts(draftList, cardById);
+  const pickBuild = (id) => { setPicked(id); setPreviewId(null); };
+  const showPreview = (p) => {
+    if (previewId === p.id) { setPreviewId(null); return; }
+    const on = buildOf(p);
+    if (on) setPicked(on.id);
+    setPreviewId(p.id);
+    // Lists stacked above the discussion (phones): go up to the deck.
+    setTimeout(() => { if (boardRef.current?.getBoundingClientRect().bottom < 120) boardRef.current.scrollIntoView({ block: 'start' }); }, 0);
+  };
   const openCount = posts?.filter((p) => p.cards && p.status === 'open').length ?? 0;
   const privateBuilds = isMine && !myDeck?.shareBuilds ? (myDeck?.builds?.nodes.filter((n) => n.kind !== 'note') ?? []) : [];
   const setShareBuilds = (on) => onUpdateDeck(deck.id, (d) => ({ ...d, shareBuilds: on, updatedAt: Date.now() }));
 
-  const zone = (title, key, editable) => {
-    const map = { ...list[key] };
-    if (suggesting && editable) for (const id of Object.keys(draft[key])) map[id] ??= 0; // cards being added
-    const rows = Object.entries(map).filter(([, q]) => q > 0 || (suggesting && editable));
-    if (!rows.length && !(suggesting && editable)) return null;
-    const delta = suggesting && editable ? Object.values(draft[key]).reduce((a, b) => a + b, 0) : 0;
-    const count = key === 'main' ? mainCount(list.main) : sum(list[key]);
-    const battle = key === 'main' ? sum(list.main) - count : 0;
-    return (
-      <section className="sd-section" key={key}>
-        <h3>{title} <span className="muted">{count}{battle ? ` + ${battle} battlefield${battle === 1 ? '' : 's'}` : ''}{delta ? ` (${delta > 0 ? '+' : '−'}${Math.abs(delta)})` : ''}</span></h3>
-        {!rows.length && <p className="settings-note">Empty</p>}
-        {groupByType(Object.fromEntries(rows), cardById).map(([type, cards]) => (
-          <div key={type} className="sd-group">
-            <h4>{type} <span className="muted">{cards.reduce((s, r) => s + r.qty, 0)}</span></h4>
-            <ul>
-              {cards.map(({ card, qty }) => {
-                const own = ownedTotal(card, collection, foilCollection);
-                const short = key === 'main' ? Math.max(0, qty - own) : 0;
-                const d = suggesting && editable ? draft[key][card.id] ?? 0 : 0;
-                return (
-                  <li key={card.id} className={`${short ? 'short' : ''}${d ? (d > 0 ? ' ws-adding' : ' ws-cutting') : ''}`}>
-                    <span className="sd-qty">{qty + d}</span>
-                    <button className="fr-link" onClick={() => onOpenModal(card)}>{card.name}</button>
-                    {d !== 0 && <b className="ws-delta">{d > 0 ? '+' : '−'}{Math.abs(d)}</b>}
-                    {suggesting && editable ? (
-                      <span className="ws-step">
-                        <button onClick={() => step(key, card, -1)} disabled={qty + d <= 0} aria-label={`Suggest one fewer ${card.name}`}>−</button>
-                        <button onClick={() => step(key, card, 1)} aria-label={`Suggest one more ${card.name}`}>+</button>
-                      </span>
-                    ) : short > 0 && <span className="sd-need" title={`You own ${own}`}>need {short}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </section>
-    );
-  };
+  const total = (label, from, to, max) => (
+    <span className={max && to !== max ? 'off' : ''}>{label} <b>{from === to ? to : `${from} → ${to}`}</b>{max ? `/${max}` : ''}</span>
+  );
 
   return (
     <div className="fr-page ws-page">
       <button className="btn ghost sm ws-back" onClick={onBack}>‹ Shared decks</button>
-      <div className="fr-head">
-        <div>
-          <h1 ref={headRef} tabIndex={-1}>{deck.name || 'Untitled deck'}</h1>
-          <p className="muted ws-owner">
-            <Avatar name={owner.name} src={owner.avatar} size={20} /> {isMine ? 'Your deck' : `${owner.name}'s deck`}{legend ? ` · ${legend.name}` : ''} · edited {timeAgo(deck.updatedAt ?? owner.savedAt, now)}
-          </p>
-        </div>
-        <div className="fr-head-actions">
-          {isMine ? (
-            <>
-              <button className="btn primary" onClick={() => onEdit(deck.id)}>Open in deck builder</button>
-              {myDeck?.shareBuilds && nodes.length > 0 && (
-                <OverflowMenu label="Sharing options" items={[{ label: 'Stop sharing builds', hint: 'Keeps the deck shared', onSelect: () => setShareBuilds(false) }]} />
-              )}
-            </>
-          ) : (
-            <>
-              {!suggesting && <button className="btn primary" onClick={() => setSuggesting(true)}>Suggest changes</button>}
-              <button className="btn" onClick={() => onCopy(entry, build?.id ?? null)}>Copy to my decks</button>
-            </>
-          )}
-        </div>
-      </div>
+      <DeckHero title={deck.name || 'Untitled deck'} identityCards={identityCards} factions={factions} list={list} limits={{ main: R.main.max }}
+        own={own} cardById={cardById} headRef={headRef}
+        sub={<span className="ws-owner"><Avatar name={owner.name} src={owner.avatar} size={22} /> {isMine ? 'Your deck' : `${owner.name}'s deck`}{identityCards[0] ? ` · ${identityCards[0].name}` : ''} · edited {timeAgo(deck.updatedAt ?? owner.savedAt, now)}</span>}>
+        {isMine
+          ? <button className="btn primary" onClick={() => onEdit(deck.id)}>Open in deck builder</button>
+          : <button className="btn primary" disabled={suggesting} onClick={startSuggesting}>Suggest changes</button>}
+        <button className="btn" onClick={() => setLinking(true)} title="Make a link that shows this decklist to anyone">Get link</button>
+        {!isMine && <button className="btn" onClick={() => onCopy(entry, build?.id ?? null)}>Copy to my decks</button>}
+        {isMine && myDeck?.shareBuilds && nodes.length > 0 && (
+          <OverflowMenu align="left" label="Sharing options" items={[{ label: 'Stop sharing builds', hint: 'Keeps the deck shared', onSelect: () => setShareBuilds(false) }]} />
+        )}
+      </DeckHero>
 
       {privateBuilds.length > 1 && (
         <div className="fr-card ws-notice">
@@ -292,64 +296,75 @@ export default function DeckWorkspace({
               {nodes.map((n) => (
                 <button key={n.id} className={`ws-build${n.id === build.id ? ' active' : ''}`} aria-pressed={n.id === build.id}
                   disabled={suggesting && n.id !== build.id} title={suggesting && n.id !== build.id ? 'Send or cancel your suggestion first' : undefined}
-                  onClick={() => setPicked(n.id)}>
+                  onClick={() => pickBuild(n.id)}>
                   {n.name || 'Untitled'}{n.kind === 'core' && <em>core</em>}
                 </button>
               ))}
             </div>
           )}
-          <section className="fr-card">
-            {suggesting && (
-              <div className="ws-search">
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Add a card by name…" aria-label="Find a card to suggest" />
-                {query.trim().length >= 2 && (
-                  <ul>
-                    {results.map((c) => (
-                      <li key={c.id}>
-                        <button className="fr-link" onClick={() => onOpenModal(c)}>{c.name}</button>
-                        <button className="btn sm" onClick={() => step('main', c, 1)} aria-label={`Add ${c.name} to the main deck`}>+ Main</button>
-                        {!isBattlefield(c) && <button className="btn sm" onClick={() => step('sideboard', c, 1)} aria-label={`Add ${c.name} to the sideboard`}>+ Side</button>}
-                      </li>
-                    ))}
-                    {!results.length && <li className="settings-note">No card this deck can play matches that.</li>}
-                  </ul>
-                )}
+          {suggesting && (
+            <CardPicker cards={results} query={query} onQuery={setQuery} type={pickType} onType={setPickType}
+              countOf={(z, c) => (list[z]?.[c.id] ?? 0) + (draft[z][c.id] ?? 0)} onAdd={(z, c) => step(z, c, 1)} onOpenModal={onOpenModal} />
+          )}
+          <section className="fr-card ws-deck" ref={boardRef}>
+            {preview && (
+              <div className="ws-preview" role="status">
+                <Avatar name={person(preview.authorId).name} src={person(preview.authorId).avatar} size={24} />
+                <span>{preview.authorId === social.userId ? 'Your' : `${nameOf(preview.authorId)}'s`} suggestion on the deck: <b className="add">{count(previewRows, 1)} in</b>, <b className="cut">{count(previewRows, -1)} out</b></span>
+                {isMine && <Answers node={targetOf(preview).node} fits={previewRows.some((r) => r.fits)} busy={busy} onAnswer={(status) => answer(preview, status)} />}
+                <button className="btn ghost sm" onClick={() => setPreviewId(null)}>Stop preview</button>
               </div>
             )}
-            {deck.description && !suggesting && <p className="sd-desc">{deck.description}</p>}
-            {!suggesting && need.length > 0 && <p className="settings-note ws-own">You own {have} of {sum(list.main)} cards in the main list.</p>}
-            <div className="sd-lists ws-lists">
-              {zone('Main deck', 'main', true)}
-              {zone('Sideboard', 'sideboard', true)}
-              {!suggesting && zone('Bench', 'bench', false)}
+            <div className="ws-deck-head">
+              <p>{suggesting ? 'Use − and + under a card to cut or add copies.' : deck.description}</p>
+              <BoardViewSwitch view={view} onView={setView} />
             </div>
+            <DeckBoard list={list} changes={changes} cardById={cardById} view={view} championId={list.championId}
+              onStep={suggesting ? step : undefined} ownedOf={ownedOf} onOpenModal={onOpenModal} />
+            {!need.length && !suggesting && <p className="settings-note">This list is empty.</p>}
             {suggesting && (
               <div className="ws-bar">
-                <span className={error ? 'ws-error' : ''}>{error ?? `${draftRows.length} card${draftRows.length === 1 ? '' : 's'} changed`}</span>
+                <span className={error ? 'ws-error' : ''}>{error ?? <>Main {after.main}/{R.main.max} · <b className="add">+{count(draftRows, 1)}</b> <b className="cut">−{count(draftRows, -1)}</b></>}</span>
                 <button className="btn ghost sm" onClick={stopSuggesting}>Cancel</button>
-                <button className="btn primary sm" disabled={!draftRows.length} onClick={() => { setError(null); bodyRef.current?.focus(); }}>Review</button>
+                <button className="btn primary sm" disabled={!draftRows.length} onClick={() => { setError(null); bodyRef.current?.closest('section').scrollIntoView({ block: 'start' }); bodyRef.current?.focus({ preventScroll: true }); }}>Review</button>
               </div>
             )}
-            {!sum(list.main) && !suggesting && <p className="settings-note">This list is empty.</p>}
           </section>
         </div>
 
-        <aside className="fr-side">
-          <section className="fr-card ws-talk">
+        <aside className={`fr-side${suggesting ? ' ws-side-draft' : ''}`}>
+          {suggesting && (
+            <section className="fr-card ws-draft">
+              <h2>Your suggestion{build && nodes.length > 1 ? ` for ${build.name || 'this build'}` : ''}</h2>
+              {draftRows.length
+                ? <SwapDiff rows={draftRows} checked onOpenModal={onOpenModal} onUndo={takeBack} />
+                : <p className="settings-note">Cards you cut or add show up here.</p>}
+              <div className="ws-totals">
+                {total('Main', before.main, after.main, R.main.max)}
+                {(before.battlefields > 0 || after.battlefields > 0) && total('Battlefields', before.battlefields, after.battlefields, R.battlefieldTarget)}
+                {(before.sideboard > 0 || after.sideboard > 0) && total('Sideboard', before.sideboard, after.sideboard)}
+              </div>
+              <EnergyCurve main={list.main} after={draftList.main} cardById={cardById} />
+              <form className="ws-compose" onSubmit={(e) => { e.preventDefault(); if (canSend && !busy) send(); }}>
+                <textarea ref={bodyRef} value={body} maxLength={1000} rows={3} onChange={(e) => setBody(e.target.value)} placeholder="Why? (optional)" aria-label="Reason for your suggestion" />
+                {error && <p className="ws-error" role="alert">{error}</p>}
+                <div className="ws-compose-actions">
+                  <button type="button" className="btn ghost sm" onClick={stopSuggesting}>Cancel</button>
+                  <button type="submit" className="btn primary sm" disabled={!canSend || busy}>Send suggestion</button>
+                </div>
+              </form>
+            </section>
+          )}
+          {!suggesting && <section className="fr-card ws-talk">
             <h2>Discussion{openCount > 0 && <span className="fr-you">{openCount} open suggestion{openCount === 1 ? '' : 's'}</span>}</h2>
             {loadError?.notSetUp ? (
               <p className="settings-note">Comments and suggestions aren't switched on yet. Whoever runs the site needs to run the latest <code>supabase/schema.sql</code> in Supabase.</p>
             ) : (
               <form className="ws-compose" onSubmit={(e) => { e.preventDefault(); if (canSend && !busy) send(); }}>
-                {suggesting && (draftRows.length
-                  ? <Changes rows={draftRows} checked onOpenModal={onOpenModal} />
-                  : <p className="settings-note">Use − and + on the list, or search for a card to add.</p>)}
-                <textarea ref={bodyRef} value={body} maxLength={1000} rows={3} onChange={(e) => setBody(e.target.value)}
-                  placeholder={suggesting ? 'Why? (optional)' : build && nodes.length > 1 ? `Comment on ${build.name || 'this build'}…` : 'Write a comment…'}
-                  aria-label={suggesting ? 'Reason for your suggestion' : 'Comment'} />
+                <textarea value={body} maxLength={1000} rows={3} onChange={(e) => setBody(e.target.value)}
+                  placeholder={build && nodes.length > 1 ? `Comment on ${build.name || 'this build'}…` : 'Write a comment…'} aria-label="Comment" />
                 <div className="ws-compose-actions">
-                  {suggesting && <button type="button" className="btn ghost sm" onClick={stopSuggesting}>Cancel</button>}
-                  <button type="submit" className="btn primary sm" disabled={!canSend || busy}>{suggesting ? 'Send suggestion' : 'Comment'}</button>
+                  <button type="submit" className="btn primary sm" disabled={!canSend || busy}>Comment</button>
                 </div>
               </form>
             )}
@@ -361,33 +376,31 @@ export default function DeckWorkspace({
               {posts?.map((p) => {
                 const open = p.status === 'open';
                 const target = isMine && p.cards ? targetOf(p) : null;
-                const on = nodes.find((n) => n.id === p.buildId);
+                const on = buildOf(p);
                 const rows = p.cards ? suggestionRows(target?.list ?? (on ? nodeList(deck, on) : deck), p.cards, rules) : null;
                 const fits = rows?.some((r) => r.fits);
                 const canDelete = isMine || p.authorId === social.userId;
                 return (
-                  <li key={p.id} className="ws-post">
+                  <li key={p.id} className={`ws-post${preview?.id === p.id ? ' previewing' : ''}`}>
                     <Avatar name={person(p.authorId).name} src={person(p.authorId).avatar} size={28} />
                     <div className="ws-post-body">
                       <div className="ws-post-head">
                         <b>{nameOf(p.authorId)}</b>
                         <span className="muted">{timeAgo(p.at, now)}</span>
-                        {on && nodes.length > 1 && <button className="ws-on" disabled={suggesting} onClick={() => setPicked(on.id)} title="Show this build">{buildName(p.buildId) || 'Untitled'}</button>}
+                        {on && nodes.length > 1 && <button className="ws-on" onClick={() => pickBuild(on.id)} title="Show this build">{buildName(p.buildId) || 'Untitled'}</button>}
                         {p.cards && !open && <span className={`ws-status ${p.status}`}>{p.status === 'accepted' ? 'Accepted' : 'Declined'}</span>}
                       </div>
-                      {rows && (rows.length
-                        ? <Changes rows={rows} checked={open} onOpenModal={onOpenModal} />
-                        : <p className="settings-note">These cards aren't in your card list.</p>)}
                       {p.body && <p className="ws-text">{p.body}</p>}
+                      {rows && (rows.length
+                        ? <div className={open ? '' : 'ws-done'}><SwapDiff rows={rows} checked={open} onOpenModal={onOpenModal} /></div>
+                        : <p className="settings-note">These cards aren't in your card list.</p>)}
                       <div className="ws-post-actions">
-                        {isMine && p.cards && open && (
-                          <>
-                            <button className="btn ok sm" disabled={busy || !fits} title={fits ? undefined : 'None of these changes fit the list any more'} onClick={() => answer(p, 'accepted')}>
-                              Accept{target.node ? ` into ${target.node.name || 'this build'}` : ''}
-                            </button>
-                            <button className="btn sm" disabled={busy} onClick={() => answer(p, 'declined')}>Decline</button>
-                          </>
+                        {p.cards && open && fits && (
+                          <button className={`btn sm${preview?.id === p.id ? ' active' : ''}`} aria-pressed={preview?.id === p.id} onClick={() => showPreview(p)}>
+                            {preview?.id === p.id ? 'Stop preview' : 'Preview on deck'}
+                          </button>
                         )}
+                        {isMine && p.cards && open && <Answers node={target.node} fits={fits} busy={busy} onAnswer={(status) => answer(p, status)} />}
                         {isMine && p.status === 'declined' && <button className="btn-link" disabled={busy} onClick={() => answer(p, 'open')}>Reopen</button>}
                         {canDelete && (confirming === p.id ? (
                           <>
@@ -401,9 +414,13 @@ export default function DeckWorkspace({
                 );
               })}
             </ol>
-          </section>
+          </section>}
         </aside>
       </div>
+      {linking && (
+        <ShareDeckDialog gameId={game.id} identityIds={identityCards.map((c) => c.id)} bonusLegendIds={deck.bonusLegendIds ?? []} onClose={() => setLinking(false)}
+          lists={[{ id: 'shown', label: build?.name || 'This list', name: build && nodes.length > 1 ? `${deck.name || 'Untitled deck'}: ${build.name || 'Untitled'}` : deck.name || 'Untitled deck', list }]} />
+      )}
     </div>
   );
 }

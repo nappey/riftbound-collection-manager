@@ -341,7 +341,7 @@ export default function DeckBuildGraph({
       hasParent && { label: 'Copy changes', hint: 'vs parent', onSelect: () => copyText(`chg-${n.id}`, changesText(n)) },
       onPlaytest && { label: 'Playtest', onSelect: () => onPlaytest(L, n.name) },
       onOpenOnline && { label: R.openOnline?.label ?? 'Open online', hint: '↗', onSelect: () => onOpenOnline(L, n.name) },
-      onShare && { label: 'Copy share link', onSelect: () => onShare(L, n.name, n.notes) },
+      onShare && { label: 'Get link', onSelect: () => onShare(L, n.name, n.notes) },
       { label: 'Save version now', onSelect: () => saveVersion(n, new Date().toLocaleDateString()) },
       !(n.kind === 'core') && 'divider',
       n.kind !== 'core' && { label: `Delete ${n.kind}`, hint: 'Del', danger: true, onSelect: () => removeNode(n) },
@@ -1001,7 +1001,7 @@ export default function DeckBuildGraph({
                 sel.kind === 'build' && sel.parents?.some(id => byId.get(id)?.kind !== 'note')
                   && { label: 'Copy changes', hint: 'vs parent', onSelect: () => copyText(`chg-${sel.id}`, changesText(sel)) },
                 onOpenOnline && { label: R.openOnline?.label ?? 'Open online', hint: '↗', onSelect: () => onOpenOnline(lists.get(sel.id), sel.name) },
-                onShare && { label: 'Copy share link', hint: 'Web builder', onSelect: () => onShare(lists.get(sel.id), sel.name, sel.notes) },
+                onShare && { label: 'Get link', hint: 'For anyone', onSelect: () => onShare(lists.get(sel.id), sel.name, sel.notes) },
                 { label: 'Save version now', onSelect: () => saveVersion(sel, new Date().toLocaleDateString()) },
                 sel.kind !== 'core' && 'divider',
                 sel.kind !== 'core' && { label: `Delete ${sel.kind}…`, danger: true, onSelect: () => removeNode(sel) },

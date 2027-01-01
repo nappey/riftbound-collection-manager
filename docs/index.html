@@ -73,7 +73,7 @@
   </footer>
   <script>
     // Deck share links that were pasted without /deckbuilder/ still open.
-    if (location.hash.startsWith('#deck=')) location.replace('deckbuilder/' + location.hash);
+    if (/^#(deck|tree)=/.test(location.hash)) location.replace('deckbuilder/' + location.hash);
   </script>
 </body>
 </html>

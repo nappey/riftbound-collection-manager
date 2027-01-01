@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Decks from '../pages/Decks';
 import CardModal from '../components/CardModal';
 import OverflowMenu from '../components/OverflowMenu';
@@ -11,13 +11,14 @@ import { augmentRunes } from '../utils/runeArt';
 import { completePrices } from '../utils/analysis';
 import { THEMES, switchTheme, loadThemeId } from '../themes';
 import logoUrl from '../assets/logo.png';
-import { findShareCode, decodeShare } from '../utils/shareLink';
+import { findShareCode, decodeShare, readShare } from '../utils/shareLink';
 import { uniqueById } from '../utils/dedupeCards';
 import { indexPrintings } from '../utils/printings';
 import { DisplayDialog } from '../components/DisplayOptions';
 import { install, useCanInstall, useOnline } from './pwa';
 import { deckCardIds, saveDeckImages } from './offlineImages';
 import { useKeepScroll } from '../hooks/usePlace';
+import SharedDeckPage from './SharedDeckPage';
 
 // Standalone deck builder for GitHub Pages. The card list and prices come from
 // a snapshot the Pages workflow builds (scripts/build-web-data.mjs) because the
@@ -69,6 +70,8 @@ function loadBackupState() {
   try { return { edits: 0, at: null, ...JSON.parse(localStorage.getItem(BACKUP_KEY)) }; } catch { return { edits: 0, at: null }; }
 }
 
+const clearHash = () => history.replaceState(null, '', window.location.pathname + window.location.search);
+
 export default function WebApp() {
   const [allCards, setAllCards] = useState([]);
   const [prices, setPrices] = useState({});
@@ -88,21 +91,24 @@ export default function WebApp() {
     setBackup(b => ({ ...b, edits: b.edits + 1 }));
   }, []);
   const fileRef = useRef(null);
-  const [sharedDeck, setSharedDeck] = useState(null); // decoded #deck= link, until the builder opens it
+  const [sharedDeck, setSharedDeck] = useState(null); // decoded #tree= link or a saved #deck= one, until the builder opens it
+  const [linked, setLinked] = useState(null); // decoded #deck= link being looked at
   const consumeShared = useCallback(() => setSharedDeck(null), []);
 
   const online = useOnline();
   const canInstall = useCanInstall();
   const [showDisplay, setShowDisplay] = useState(false);
 
-  // Share links (#deck=…, #tree=…) open as a new deck; the hash is cleared so a reload
+  // #deck=… shows the list, and stays in the address so it can be reloaded or
+  // passed on. #tree=… opens as a new deck; its hash is cleared so a reload
   // doesn't add it twice.
   useEffect(() => {
     const read = () => {
       const code = findShareCode(window.location.hash);
       if (!code) return;
-      history.replaceState(null, '', window.location.pathname + window.location.search);
       decodeShare(code).then(p => {
+        if (p && p.kind !== 'build-tree' && p.g === game.id) { setLinked(p); return; }
+        clearHash();
         if (p) setSharedDeck(p);
         else { setNotice("That share link couldn't be read."); setTimeout(() => setNotice(''), 2600); }
       });
@@ -151,6 +157,12 @@ export default function WebApp() {
   }, [status, online, decks, allCards]);
 
   const flash = (text) => { setNotice(text); setTimeout(() => setNotice(''), 2600); };
+
+  const cardById = useMemo(() => new Map(allCards.map(c => [c.id, c])), [allCards]);
+  const linkedDeck = useMemo(() => (linked && cardById.size
+    ? readShare(linked, { hasCard: (id) => cardById.has(id), isFaction: (d) => (game.deck.elementalFactions ?? game.faction.values).includes(d) })
+    : null), [linked, cardById]);
+  const closeLinked = () => { clearHash(); setLinked(null); window.scrollTo(0, 0); };
 
   const startDeck = useCallback((card) => { setNewDeckLegend(card); setModalCard(null); }, []);
   const consumeNewDeck = useCallback(() => setNewDeckLegend(null), []);
@@ -270,7 +282,13 @@ export default function WebApp() {
               <button className="btn ghost" onClick={() => setBackup(b => ({ ...b, edits: 0 }))}>Later</button>
             </div>
           )}
-          {status === 'ready' && (
+          {status === 'ready' && linkedDeck && (
+            <SharedDeckPage
+              deck={linkedDeck} cardById={cardById} onOpenModal={setModalCard} onClose={closeLinked}
+              onSave={() => { setSharedDeck(linkedDeck); closeLinked(); flash('Saved to your decks'); }}
+            />
+          )}
+          {status === 'ready' && !linkedDeck && (
             <Decks
               allCards={allCards}
               collection={{}}

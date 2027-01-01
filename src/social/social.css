@@ -76,15 +76,6 @@
 .sd-meter span { display: block; height: 100%; background: var(--ok); border-radius: 2px; }
 .sd-own { font-size: 12px; }
 
-.sd-desc { margin: 0 0 10px; font-size: 13px; color: var(--text-1); white-space: pre-wrap; }
-.sd-lists { overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; padding-bottom: 4px; }
-.sd-section h3 { font-size: 13px; margin: 0 0 6px; }
-.sd-group h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin: 10px 0 4px; font-weight: 600; }
-.sd-group ul { list-style: none; margin: 0; padding: 0; }
-.sd-group li { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
-.sd-qty { width: 18px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; flex: none; }
-.sd-need { margin-left: auto; font-size: 12px; color: var(--warn); white-space: nowrap; }
-.sd-group li.short .fr-link { color: var(--text-1); }
 
 
 /* Sign-in page (website only) */
@@ -110,7 +101,7 @@
 /* Shared deck workspace: lists beside the discussion */
 .ws-back { align-self: flex-start; margin-bottom: -8px; }
 .ws-page h1:focus { outline: none; }
-.ws-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.ws-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
 .ws-notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; }
 .ws-notice p { flex: 1 1 320px; margin: 0; color: var(--text-1); }
 .ws-builds { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -119,33 +110,15 @@
 .ws-build.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text-0); font-weight: 600; }
 .ws-build:disabled { opacity: 0.5; cursor: not-allowed; }
 .ws-build em { margin-left: 6px; font-size: 11px; font-style: normal; font-weight: 400; color: var(--text-3); }
-.ws-lists { overflow: visible; }
-.ws-own { margin: 0 0 10px; }
-.ws-search { margin-bottom: 14px; }
-.ws-search input, .ws-compose textarea {
+.pk-head input, .ws-compose textarea {
   width: 100%; font-size: 14px; padding: 8px 10px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-0);
 }
-.ws-search input::placeholder, .ws-compose textarea::placeholder { color: var(--text-3); }
-.ws-search ul { list-style: none; margin: 6px 0 0; padding: 4px 10px; border: 1px solid var(--border-0); border-radius: 8px; }
-.ws-search li { display: flex; align-items: center; gap: 6px; padding: 5px 0; font-size: 13px; }
-.ws-search li .fr-link { flex: 1; min-width: 0; }
-.ws-step { margin-left: auto; display: inline-flex; gap: 4px; }
-.ws-step button { width: 28px; height: 28px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-0); font-size: 15px; line-height: 1; }
-.ws-step button:hover:not(:disabled) { border-color: var(--border-1); }
-.ws-step button:disabled { opacity: 0.4; cursor: not-allowed; }
-.ws-delta, .ws-change b { font-variant-numeric: tabular-nums; }
-.ws-adding .ws-delta, .ws-change.add b { color: var(--ok); }
-.ws-cutting .ws-delta, .ws-change.cut b { color: var(--miss); }
+.pk-head input::placeholder, .ws-compose textarea::placeholder { color: var(--text-3); }
 .ws-talk h2 { display: flex; align-items: center; flex-wrap: wrap; }
 .ws-compose { display: flex; flex-direction: column; gap: 8px; }
 .ws-compose textarea { resize: vertical; min-height: 64px; line-height: 1.5; }
 .ws-compose-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .ws-error { margin: 8px 0 0; font-size: 13px; color: var(--miss); }
-.ws-changes { display: flex; flex-wrap: wrap; gap: 5px; }
-.ws-change { font: inherit; font-size: 12px; min-height: 26px; padding: 2px 8px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--border-0); color: var(--text-0); text-align: left; }
-.ws-change:hover { border-color: var(--border-1); }
-.ws-change em { font-style: normal; color: var(--text-3); }
-.ws-change.gone { text-decoration: line-through; color: var(--text-3); }
 .ws-posts { list-style: none; margin: 12px 0 0; padding: 0; }
 .ws-post { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border-0); font-size: 13px; }
 .ws-post:last-child { padding-bottom: 0; }
@@ -173,8 +146,48 @@
   .ws-compose textarea { scroll-margin-block: 90px; }
 }
 @media (max-width: 720px) {
-  .ws-step button { width: 40px; height: 36px; }
-  .ws-search input, .ws-compose textarea { font-size: 16px; } /* iOS zooms in on anything smaller */
+  .pk-head input, .ws-compose textarea { font-size: 16px; } /* iOS zooms in on anything smaller */
 }
 
 .ws-owner .avatar { vertical-align: -5px; margin-right: 4px; }
+
+/* The deck, and a suggestion drawn on it */
+.ws-deck-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ws-deck-head p { margin: 0; align-self: center; font-size: 13px; line-height: 1.5; color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-deck-head .seg { flex: none; }
+.ws-preview {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: -4px -4px 14px; padding: 8px 10px;
+  background: var(--bg-2); border: 1px solid var(--accent-line); border-radius: 10px; font-size: 13px;
+}
+.ws-preview > span:not(.avatar) { flex: 1 1 200px; }
+.ws-page b.add { color: var(--ok); }
+.ws-page b.cut { color: var(--miss); }
+.ws-post.previewing { margin: 0 -14px; padding-inline: 14px; background: var(--accent-soft); }
+.ws-done { opacity: .6; }
+.ws-draft { display: flex; flex-direction: column; gap: 14px; border-color: var(--accent-line); }
+.ws-draft h2 { margin: 0; }
+.ws-draft .settings-note { margin: 0; }
+.ws-draft .sw { max-height: 46vh; overflow-y: auto; padding: 7px 7px 2px 3px; margin: -7px -7px 0 -3px; }
+.ws-draft .dk-curve { justify-content: space-between; background: var(--bg-2); }
+.ws-draft .dk-bar { flex: 1; }
+.ws-totals { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.ws-totals .off b { color: var(--warn); }
+.ws-draft .ws-error { margin: 0; }
+
+/* Cards to add, as pictures */
+.pk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.pk-head input { flex: 1 1 200px; width: auto; }
+.pk-tiles { list-style: none; margin: 0; padding: 3px; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; max-height: 390px; overflow-y: auto; overscroll-behavior: contain; }
+.pk-tile { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pk-tile.wide { grid-column: span 2; }
+.pk-add { display: flex; gap: 4px; }
+.pk-add button { flex: 1; min-height: 28px; padding: 0 2px; border-radius: 6px; border: 1px solid var(--border-0); background: var(--bg-2); color: var(--text-0); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pk-add button:hover { border-color: var(--ok); }
+@media (min-width: 901px) {
+  .ws-side-draft { align-self: stretch; }
+  .ws-draft { position: sticky; top: 0; max-height: calc(100vh - 32px); overflow-y: auto; }
+}
+@media (max-width: 720px) {
+  .pk-tiles { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px 8px; max-height: 360px; }
+  .pk-add button { min-height: 36px; }
+}
