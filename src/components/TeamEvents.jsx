@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { EventPlay } from './EventTicker';
 import { recordText } from '../utils/matchups';
+import { useFollowed } from '../social/useFollowed';
+import BellIcon from './BellIcon';
 import { canStart, eventDays } from '../utils/teamEvents';
 
 // Tournaments → Team events: what teammates are signed up for this week and
@@ -34,6 +36,7 @@ export default function TeamEvents({ team, now, ...joining }) {
 }
 
 function EventDays({ events, now, played, decks, deckId, onJoin, onPlay, onRemove }) {
+  const { followed, toggle } = useFollowed();
   const [joining, setJoining] = useState(null); // the event a deck is being picked for
   const time = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return (
@@ -61,6 +64,11 @@ function EventDays({ events, now, played, decks, deckId, onJoin, onPlay, onRemov
                     </ul>}
                     <EventPlay play={e.play} now={now} />
                   </div>
+                  {!e.play?.over && (
+                    <button className={`btn to-follow${followed[e.id] ? ' on' : ''}`} aria-pressed={!!followed[e.id]} aria-label={`Follow ${e.name}`} title="Get told about new rounds and results" onClick={() => toggle(e)}>
+                      <BellIcon />{followed[e.id] ? 'Following' : 'Follow'}
+                    </button>
+                  )}
                   {mine?.running ? <button className="btn" onClick={() => onPlay(mine.deck.id)}>Back to scoring · {recordText(mine)}</button>
                     : mine ? <span className="to-mine">Played · {recordText(mine)}</span>
                     : decks.length > 0 && canStart(e, now) && joining !== e.id && (

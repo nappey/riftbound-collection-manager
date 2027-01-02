@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react';
 import { useGame } from '../games/GameContext';
 import { storageKeys } from '../games/storage';
 import { useStoredState } from '../hooks/useStoredState';
@@ -11,6 +11,10 @@ const FRESH_MS = 10 * 60 * 1000;
 let kept = null; // { user, asked, data }: survives leaving the page and coming back
 let looked = null; // { ids, asked, events }: the same for events added by link
 let begun = null; // { user, asked, events }: everyone's rounds at events that have started
+// Every page showing rounds sees each new look, whichever of them asked.
+const watching = new Set();
+const watch = (fn) => { watching.add(fn); return () => watching.delete(fn); };
+const setBegun = (next) => { begun = next; watching.forEach((fn) => fn()); };
 const ROUND_MS = 60 * 1000; // how often, while one is being played
 const MAX_LOOKED = 30; // what the server takes at once
 const NONE = [];
@@ -21,10 +25,11 @@ const upcoming = (list) => list.filter((e) => Date.now() - Date.parse(e.startsAt
  * ones you or they added by link. Yours are saved with your data and shared with the team.
  * null unless signed in to the website as a team member.
  * Events that have started carry everyone's rounds as play (cleanPlay()), looked at every minute while one is on.
+ * follow: ids to look at every minute too; background: even while the page is hidden.
  * → { state: 'loading' | 'ready' | 'error', events, started, now, refresh, add(link), remove(id) }
  * add() resolves to null, or to what went wrong.
  */
-export function useTeamEvents() {
+export function useTeamEvents({ follow = '', background = false } = {}) {
   const sync = useSync();
   const ask = sync?.member ? sync.teamEvents : null;
   const user = sync?.user?.id, name = sync?.user?.name;
@@ -86,18 +91,18 @@ export function useTeamEvents() {
     return withAdded(mine ? cleanTeamEvents(mine.data, name) : NONE, added, now);
   }, [mine, lists, latest, name, now]);
 
-  const [rounds, setRounds] = useState(begun);
+  const rounds = useSyncExternalStore(watch, () => begun);
   const started = useMemo(() => (rounds?.user === user ? cleanTeamEvents(rounds, name) : NONE), [rounds, user, name]);
   const events = useMemo(() => withPlay(listed, started, now), [listed, started, now]);
-  const onNow = events.filter((e) => isUnderWay(e, now)).map((e) => e.id).join(',');
+  const onNow = [...new Set([...(follow ? follow.split(',') : NONE), ...events.filter((e) => isUnderWay(e, now)).map((e) => e.id)])].join(',');
   const lookAtRounds = useEffectEvent(() => {
     const at = Date.now();
     setNow(at); // clocks, and events that have just begun
-    if (!ask || document.visibilityState !== 'visible') return;
+    if (!ask || (document.visibilityState !== 'visible' && !background)) return;
     if (begun?.user === user && at - begun.asked < (onNow ? ROUND_MS - 5000 : FRESH_MS)) return;
     const was = begun;
-    begun = { events: was?.user === user ? was.events : NONE, user, asked: at }; // one look at a time
-    ask({ started: onNow ? onNow.split(',').slice(0, MAX_LOOKED) : [] }).then((data) => { begun = { user, asked: at, events: data.events }; setRounds(begun); }, () => { /* the last look will do; asked again in a minute */ });
+    setBegun({ events: was?.user === user ? was.events : NONE, user, asked: at }); // one look at a time
+    ask({ started: onNow ? onNow.split(',').slice(0, MAX_LOOKED) : [] }).then((data) => { setBegun({ user, asked: at, events: data.events }); }, () => { /* the last look will do; asked again in a minute */ });
   });
   const ready = !!mine;
   useEffect(() => {

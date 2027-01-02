@@ -10,6 +10,7 @@ import SortControl from './components/SortControl';
 import Rail from './components/Rail';
 import CardModal from './components/CardModal';
 import UpdateToast from './components/UpdateToast';
+import FollowToasts from './social/FollowToasts';
 import SetPicker from './components/SetPicker';
 import Decks from './pages/Decks';
 import Export from './pages/Export';
@@ -1224,6 +1225,7 @@ function GameApp({ game }) {
         )}
       </CardModal>
 
+      <FollowToasts onOpen={() => setTab('tournaments')} />
       <UpdateToast />
     </div>
   );

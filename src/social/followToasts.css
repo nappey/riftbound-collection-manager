@@ -1,0 +1,13 @@
+/* Toasts about events you follow (FollowToasts.jsx) */
+.ft { position: fixed; right: 18px; bottom: 18px; z-index: 210; display: grid; gap: 10px; width: 340px; max-width: calc(100vw - 32px); }
+.ft:empty { display: none; }
+.ft-toast { display: flex; align-items: flex-start; border: 1px solid var(--accent-line); border-radius: var(--radius-lg); background: var(--bg-1); box-shadow: var(--shadow-2); animation: update-rise 0.22s ease; }
+.ft-open { display: grid; flex: 1; gap: 3px; min-width: 0; padding: 12px 0 12px 14px; border: 0; background: none; color: var(--text-0); font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.ft-open b { font-size: 15px; }
+.ft-open small { margin-bottom: 4px; color: var(--text-1); font-size: 13px; }
+.ft-x { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--text-1); font: inherit; cursor: pointer; }
+.ft-x:hover { color: var(--text-0); }
+.ft :focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
+@media (max-width: 760px) { .ft { right: 16px; left: 16px; bottom: calc(var(--mbar-h, 0px) + 14px); width: auto; } }
+@media (prefers-reduced-motion: reduce) { .ft-toast { animation: none; } }
+[data-motion="reduce"] .ft-toast { animation: none; }

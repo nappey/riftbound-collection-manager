@@ -26,6 +26,9 @@ export const ROUND_MINUTES_KEY = 'card-manager-round-minutes';
 // Set to '1' to keep events you play from showing live to the team, per device.
 export const LIVE_HIDDEN_KEY = 'card-manager-live-hidden';
 
+// What you've been told about events you follow, per device (utils/followEvents.js).
+export const FOLLOW_SEEN_KEY = 'card-manager-follow-seen';
+
 // Fired after a hook-managed key changes, so the app can mirror it to sync.
 export const DATA_CHANGED_EVENT = 'card-manager-data-changed';
 
@@ -44,5 +47,6 @@ export function storageKeys(gameId) {
     goals:      `${p}-set-goals`,       // { setId: true }
     tips:       `${p}-tips-seen`,       // { deckBuilder: true }: tours you've closed
     addedEvents: `${p}-added-events`,   // events added by link, as functions/events.js gave them
+    followed:   `${p}-followed-events`, // { event id: when it starts }: events you get toasts about
   };
 }

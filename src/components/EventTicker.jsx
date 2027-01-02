@@ -1,12 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { gamesText, recordText } from '../utils/matchups';
-import { minutesLeft, pairingOf } from '../utils/eventRounds';
+import { minutesLeft, pairingOf, place, SAID } from '../utils/eventRounds';
 import { reduceMotion } from '../utils/displayPrefs';
 import './eventTicker.css';
 
 const who = (p) => (p.you ? 'You' : p.name);
-const SAID = { W: 'beat', L: 'lost to', D: 'drew with' };
-const place = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 /** "Round 2 of 3 · 24 min left" */
 // eslint-disable-next-line react-refresh/only-export-components
