@@ -29,6 +29,9 @@ export const LIVE_HIDDEN_KEY = 'card-manager-live-hidden';
 // What you've been told about events you follow, per device (utils/followEvents.js).
 export const FOLLOW_SEEN_KEY = 'card-manager-follow-seen';
 
+// The followed events the server was last told about, per device (social/push.js).
+export const PUSH_SENT_KEY = 'card-manager-follows-sent';
+
 // Fired after a hook-managed key changes, so the app can mirror it to sync.
 export const DATA_CHANGED_EVENT = 'card-manager-data-changed';
 

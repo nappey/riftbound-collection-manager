@@ -42,6 +42,7 @@
 .to-day .to-who { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
 .to-who li { padding: 3px 10px; border-radius: 99px; background: var(--bg-3); color: var(--text-0); font-size: 13px; }
 .to-who li.you { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.to-alerts { color: var(--text-1); font-size: 14px; }
 .to-follow { gap: 7px; }
 .to-follow.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text-0); }
 .to-join { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 10px; padding-left: 90px; }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { EventPlay } from './EventTicker';
 import { recordText } from '../utils/matchups';
+import { usePush } from '../social/push';
 import { useFollowed } from '../social/useFollowed';
 import BellIcon from './BellIcon';
 import { canStart, eventDays } from '../utils/teamEvents';
@@ -19,6 +20,7 @@ export default function TeamEvents({ team, now, ...joining }) {
     <section className="to-team">
       <h2>Team events</h2>
       <AddEvent onAdd={team.add} />
+      <AlertNote />
       {team.state === 'loading' && <p className="to-note" role="status">Looking for events…</p>}
       {team.state === 'error' && (
         <div className="to-note"><p role="status">Couldn't load the team's events.</p><button className="btn" onClick={team.refresh}>Try again</button></div>
@@ -33,6 +35,17 @@ export default function TeamEvents({ team, now, ...joining }) {
       )}
     </section>
   );
+}
+
+// Whether alerts for the events you follow reach this device with the site closed.
+const ALERTS = {
+  on: 'Alerts for events you follow come to this device, even with the site closed.',
+  blocked: "Notifications are blocked for this site, so you'll only see alerts while it's open. You can allow them in your browser's site settings.",
+  install: 'To get alerts on this iPhone, tap Share, then Add to Home Screen, and follow an event from there.',
+};
+function AlertNote() {
+  const push = usePush(), { followed } = useFollowed();
+  return Object.keys(followed).length > 0 && ALERTS[push] ? <p className="to-alerts">{ALERTS[push]}</p> : null;
 }
 
 function EventDays({ events, now, played, decks, deckId, onJoin, onPlay, onRemove }) {

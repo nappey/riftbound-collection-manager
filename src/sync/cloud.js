@@ -445,6 +445,19 @@ export async function resolveSuggestion(id, status) {
   return data === status;
 }
 
+// ── Alerts for followed events ─────────────────────────────────
+
+async function call(name, args) {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw postError(error);
+  return data;
+}
+export const pushKey = () => call('push_key');
+export const savePushDevice = ({ endpoint, p256dh, auth }) => call('save_push_device', { endpoint, p256dh, auth });
+export const dropPushDevice = (endpoint) => call('drop_push_device', { endpoint });
+/** followed: { event id: when it starts } */
+export const sendFollows = (followed) => call('set_follows', { events: followed });
+
 // ── Live matches ───────────────────────────────────────────────
 
 /** Everyone playing an event right now, you included → [cleanLive()], most recent first. */

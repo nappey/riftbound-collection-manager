@@ -61,6 +61,28 @@ async function cardImage(request) {
   try { return await fetch(request); } catch { return (await saved()) ?? Response.error(); }
 }
 
+// Alerts about followed events (functions/alerts.js). Skipped while the site is
+// on screen, which shows its own; Safari insists on every one being shown.
+const SAFARI = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(self.navigator.userAgent);
+const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* shown without details */ }
+  e.waitUntil((async () => {
+    if (!SAFARI && (await windows()).some((w) => w.visibilityState === 'visible')) return;
+    await self.registration.showNotification(m.title ?? 'Event update', { body: m.body, tag: m.tag, renotify: !!m.tag, icon: at('icon-192.png') });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const [open] = await windows();
+    if (!open) return self.clients.openWindow(at('./?go=tournaments'));
+    open.postMessage({ go: 'tournaments' });
+    return open.focus();
+  })());
+});
+
 self.addEventListener('fetch', (e) => {
   const { request } = e;
   if (request.method !== 'GET') return;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useGame } from '../games/GameContext';
 import { FOLLOW_SEEN_KEY, storageKeys } from '../games/storage';
 import { useStoredState } from '../hooks/useStoredState';
+import { askForAlerts } from './push';
 import { cleanFollowed, seenOf } from '../utils/followEvents';
 
 const NONE = {};
@@ -25,8 +26,7 @@ export function useFollowed() {
     const next = { ...rest, [event.id]: event.startsAt };
     saveSeen(event.id, seenOf(event.play), next); // only news from here on
     setStored(next);
-    // For when the site is open behind something else. Saying no still leaves the toasts.
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    askForAlerts();
   }
   return { followed, toggle };
 }

@@ -1,11 +1,19 @@
 // Offline use and installing, for the published page only (see sw.template.js).
 import { useSyncExternalStore } from 'react';
+import { setPlace } from '../hooks/usePlace';
 
 let installEvent = null;
 const listeners = new Set();
 const changed = () => listeners.forEach(l => l());
 
 export function startPwa() {
+  // Opened from an alert (sw.template.js): start on that page.
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('go') === 'tournaments') {
+    setPlace('page', 'tournaments');
+    url.searchParams.delete('go');
+    window.history.replaceState(null, '', url);
+  }
   // Chrome and Edge offer this before the page has drawn; keep it for the menu.
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; changed(); });
   window.addEventListener('appinstalled', () => { installEvent = null; changed(); });

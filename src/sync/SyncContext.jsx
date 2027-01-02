@@ -1,3 +1,4 @@
+import { signOffPush } from '../social/push';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildSnapshot, applySnapshot, parseSnapshot, getDeviceId, readMeta, writeMeta,
@@ -264,6 +265,7 @@ export function SyncProvider({ children }) {
     timer.current = null;
     setPendingChoice(null);
     choosing.current = false;
+    if (api.cloud) await signOffPush(); // while still signed in
     setConfig(await api.disable());
     setFriends([]);
     setStatus('idle');

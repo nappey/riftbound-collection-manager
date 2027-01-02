@@ -2,12 +2,14 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react
 import { useSync } from '../sync/SyncContext';
 import { isOnSoon, newsOf, seenOf } from '../utils/followEvents';
 import { saveSeen, seenEvent, useFollowed } from './useFollowed';
+import { shareFollows, signUp, usePush } from './push';
 import { useTeamEvents } from './useTeamEvents';
 import './followToasts.css';
 
 // Toasts about the events you follow, on any page: a new round's pairings,
-// results, and how it ended. While the site is open in the background and
-// you've allowed it, the browser shows them instead.
+// results, and how it ended. With the site closed or behind something else, the
+// server's alerts do it (push.js); in a browser that can't get those, the page
+// itself shows a browser notification for as long as it's open.
 
 const SHOW_MS = 12 * 1000, MOST = 3;
 // Kept out here because the whole app is rebuilt when synced data arrives, often just after it opens.
@@ -19,19 +21,16 @@ const close = (key) => setToasts(toasts.filter((x) => x.key !== key));
 
 const mayNotify = () => typeof Notification !== 'undefined' && Notification.permission === 'granted';
 
-async function notify(title, body, tag, onOpen) {
+function notify(title, body, tag, onOpen) {
   try {
     const n = new Notification(title, { body, tag });
     n.onclick = () => { window.focus(); onOpen(); n.close(); };
-  } catch { // phones only allow it through the service worker
-    const reg = await navigator.serviceWorker?.getRegistration().catch(() => null);
-    reg?.showNotification(title, { body, tag }).catch(() => { /* not allowed after all */ });
-  }
+  } catch { /* phones only allow it from the server's alerts */ }
 }
 
 /** onOpen(): show the events page. */
 export default function FollowToasts({ onOpen }) {
-  const member = useSync()?.member;
+  const sync = useSync(), member = sync?.member, user = sync?.user?.id, ready = sync?.startupDone;
   const { followed } = useFollowed();
   const [now, setNow] = useState(() => Date.now());
   const any = Object.keys(followed).length > 0;
@@ -40,13 +39,28 @@ export default function FollowToasts({ onOpen }) {
     const id = setInterval(() => setNow(Date.now()), 60 * 1000);
     return () => clearInterval(id);
   }, [any]);
+  const list = JSON.stringify(followed);
+  useEffect(() => {
+    if (!member || !ready) return; // your other devices' follows come first
+    shareFollows(user, JSON.parse(list));
+    if (list !== '{}') signUp();
+  }, [member, ready, user, list]);
+  // A tapped alert opens the events page here if the site was already open.
+  const open = useEffectEvent(onOpen);
+  useEffect(() => {
+    const on = (e) => { if (e.data?.go === 'tournaments') open(); };
+    navigator.serviceWorker?.addEventListener('message', on);
+    return () => navigator.serviceWorker?.removeEventListener('message', on);
+  }, []);
+
   // Nothing is asked for until an event you follow is about to start.
   const on = Object.keys(followed).filter((id) => isOnSoon(followed[id], now));
   return member && on.length > 0 ? <Watcher ids={on.join(',')} followed={followed} onOpen={onOpen} /> : null;
 }
 
 function Watcher({ ids, followed, onOpen }) {
-  const started = useTeamEvents({ follow: ids, background: mayNotify() })?.started;
+  const here = usePush() !== 'on' && mayNotify(); // nobody else tells you while the page is hidden
+  const started = useTeamEvents({ follow: ids, background: here })?.started;
   const shown = useSyncExternalStore(watch, () => toasts);
 
   const tell = useEffectEvent(() => {
@@ -57,7 +71,7 @@ function Watcher({ ids, followed, onOpen }) {
       if (JSON.stringify(seen) === JSON.stringify(next)) continue;
       saveSeen(event.id, next, followed);
       if (!news) continue;
-      if (document.visibilityState !== 'visible' && mayNotify()) notify(`${event.name}: ${news.title}`, news.lines.join('\n'), event.id, onOpen);
+      if (document.visibilityState !== 'visible' && here) notify(`${event.name}: ${news.title}`, news.lines.join('\n'), event.id, onOpen);
       else fresh.push({ key: `${event.id}/${Date.now()}`, id: event.id, name: event.name, ...news });
     }
     // An event's newer toast replaces its older one.

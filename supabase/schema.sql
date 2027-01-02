@@ -21,6 +21,8 @@
 --                Members see it until it ends or goes 3 hours without a change
 -- team_events    events teammates have signed up for, and their results once over,
 --                as PlayRiftbound gave them. Members see and add to it
+-- private.push_devices, event_follows   which phones and browsers to alert, and
+--                about which events. Nobody can read them through the website
 -- team_logo      one row: the team's logo. Any member can change it
 
 -- ── Your Discord server ─────────────────────────────────────────
@@ -544,6 +546,180 @@ grant select, insert (id, image), update (id, image) on public.team_logo to auth
 
 revoke insert, update, delete on public.team_events from authenticated;
 grant select, insert (id, starts_at, done, data), update (id, starts_at, done, data) on public.team_events to authenticated;
+
+-- ── Alerts for followed events ──────────────────────────────────
+-- Push notifications that arrive with the site closed. Every minute the
+-- database checks whether an event someone follows is on; only then it calls
+-- the site's server (functions/alerts.js), which reads the event, asks here
+-- who to tell, and sends. The server holds no secret of its own: each call
+-- carries a random key kept in private.settings, and the functions below do
+-- nothing without it. Push keys and followed events aren't readable through
+-- the website's API at all; people only change their own, by these functions.
+
+create table if not exists private.push_devices (
+  endpoint text primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  p256dh text not null check (p256dh ~ '^[A-Za-z0-9_-]{87}$'),
+  auth text not null check (auth ~ '^[A-Za-z0-9_-]{22}$'),
+  created_at timestamptz not null default now(),
+  -- Only the browsers' own push services, so the server can't be sent elsewhere.
+  constraint push_service check (char_length(endpoint) <= 1000 and endpoint ~
+    '^https://(fcm\.googleapis\.com|web\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)/')
+);
+create index if not exists push_devices_user on private.push_devices (user_id);
+create table if not exists private.event_follows (
+  user_id uuid not null references auth.users on delete cascade,
+  event_id text not null check (event_id ~ '^[0-9]{6,25}$'),
+  starts_at timestamptz not null,
+  primary key (user_id, event_id)
+);
+create table if not exists private.event_told ( -- what followers have been told (seenOf() in utils/followEvents.js)
+  event_id text primary key,
+  seen jsonb not null,
+  at timestamptz not null default now()
+);
+alter table private.push_devices enable row level security;
+alter table private.event_follows enable row level security;
+alter table private.event_told enable row level security;
+
+insert into private.settings (key, value) values
+  ('alerts_key', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')),
+  ('site', 'https://riftbound-card-manager.pages.dev')
+  on conflict (key) do nothing;
+
+-- The public half of the server's signing key, which a browser needs to sign up; null until the first check has made one.
+create or replace function public.push_key()
+returns text language sql stable security definer set search_path = '' as $$
+  select s.value::jsonb ->> 'public' from private.settings s where s.key = 'push_key' and public.is_member();
+$$;
+
+create or replace function public.save_push_device(endpoint text, p256dh text, auth text)
+returns void language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
+begin
+  if not public.is_member() then raise exception 'Members only'; end if;
+  -- Whoever is signed in on this browser now gets its alerts.
+  delete from private.push_devices d where d.endpoint = save_push_device.endpoint;
+  insert into private.push_devices values (endpoint, auth.uid(), p256dh, auth);
+  delete from private.push_devices d where d.user_id = auth.uid() and d.endpoint not in
+    (select n.endpoint from private.push_devices n where n.user_id = auth.uid() order by n.created_at desc limit 8);
+end;
+$$;
+
+create or replace function public.drop_push_device(endpoint text)
+returns void language sql security definer set search_path = '' as $$
+  delete from private.push_devices d where d.endpoint = drop_push_device.endpoint and d.user_id = auth.uid();
+$$;
+
+-- Replace the caller's followed events. events: { id: when it starts, in ms }
+create or replace function public.set_follows(events jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() then raise exception 'Members only'; end if;
+  delete from private.event_follows f where f.user_id = auth.uid();
+  insert into private.event_follows (user_id, event_id, starts_at)
+    select auth.uid(), e.key, to_timestamp(e.value::text::bigint / 1000.0) from jsonb_each(events) e limit 50;
+end;
+$$;
+
+-- For the site's server only: each call needs the key.
+create or replace function private.alerts_ok(job_key text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.settings s where s.key = 'alerts_key' and s.value = job_key);
+$$;
+
+-- Followed events that are on now. Same hours as isOnSoon() in utils/followEvents.js.
+create or replace function private.followed_now()
+returns table (event_id text, user_id uuid) language sql stable security definer set search_path = '' as $$
+  select f.event_id, f.user_id from private.event_follows f
+  join public.profiles p on p.id = f.user_id and p.member and p.member_checked_at > now() - interval '30 days'
+  left join private.event_told t on t.event_id = f.event_id
+  where f.starts_at between now() - interval '14 hours' and now() + interval '15 minutes'
+    and coalesce(t.seen ->> 'over', 'false') <> 'true'
+    and exists (select 1 from private.push_devices d where d.user_id = f.user_id);
+$$;
+
+-- → { key: the signing key, or null if there isn't one yet, events: [{ id, seen, people: [{ name, devices: [{ endpoint, p256dh, auth }] }] }] }
+create or replace function public.alerts_due(job_key text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not private.alerts_ok(job_key) then raise exception 'Not allowed'; end if;
+  return jsonb_build_object(
+    'key', (select s.value::jsonb from private.settings s where s.key = 'push_key'),
+    'events', coalesce((select jsonb_agg(e) from (
+      select f.event_id as id, (select t.seen from private.event_told t where t.event_id = f.event_id) as seen,
+        jsonb_agg(jsonb_build_object('name', p.display_name, 'devices',
+          (select jsonb_agg(jsonb_build_object('endpoint', d.endpoint, 'p256dh', d.p256dh, 'auth', d.auth))
+           from private.push_devices d where d.user_id = f.user_id))) as people
+      from private.followed_now() f join public.profiles p on p.id = f.user_id
+      group by f.event_id limit 6) e), '[]'::jsonb));
+end;
+$$;
+
+-- Keep the first signing key made. → the one in use
+create or replace function public.alerts_save_key(job_key text, signing_key jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.alerts_ok(job_key) then raise exception 'Not allowed'; end if;
+  insert into private.settings (key, value) values ('push_key', signing_key::text) on conflict (key) do nothing;
+  return (select s.value::jsonb from private.settings s where s.key = 'push_key');
+end;
+$$;
+
+-- Claim an event's news before sending it, so two checks at once can't both send. → whether it's yours to send
+create or replace function public.alerts_claim(job_key text, event text, was jsonb, next jsonb)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.alerts_ok(job_key) then raise exception 'Not allowed'; end if;
+  if was is null or was = 'null'::jsonb then
+    insert into private.event_told (event_id, seen) values (event, next) on conflict (event_id) do nothing;
+  else
+    update private.event_told t set seen = next, at = now() where t.event_id = event and t.seen = was;
+  end if;
+  return found;
+end;
+$$;
+
+-- Devices the push service says are gone.
+create or replace function public.alerts_gone(job_key text, endpoints text[])
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.alerts_ok(job_key) then raise exception 'Not allowed'; end if;
+  delete from private.push_devices d where d.endpoint = any (endpoints);
+end;
+$$;
+
+create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_cron;
+
+create or replace function private.alerts_tick()
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from private.followed_now())
+     or not exists (select 1 from private.settings s where s.key = 'push_key') then
+    perform net.http_post(
+      url := (select s.value from private.settings s where s.key = 'site') || '/alerts',
+      headers := jsonb_build_object('content-type', 'application/json', 'x-alerts-key',
+        (select s.value from private.settings s where s.key = 'alerts_key')),
+      body := '{}'::jsonb, timeout_milliseconds := 25000);
+  end if;
+end;
+$$;
+create or replace function private.alerts_tidy()
+returns void language sql security definer set search_path = '' as $$
+  delete from private.event_follows where starts_at < now() - interval '3 days';
+  delete from private.event_told where at < now() - interval '7 days';
+  delete from cron.job_run_details where end_time < now() - interval '2 days';
+$$;
+select cron.schedule('followed-event-alerts', '* * * * *', 'select private.alerts_tick()');
+select cron.schedule('followed-event-tidy', '23 8 * * *', 'select private.alerts_tidy()');
+
+revoke all on function public.push_key(), public.save_push_device(text, text, text), public.drop_push_device(text), public.set_follows(jsonb),
+  public.alerts_due(text), public.alerts_save_key(text, jsonb), public.alerts_claim(text, text, jsonb, jsonb), public.alerts_gone(text, text[]),
+  private.alerts_ok(text), private.followed_now(), private.alerts_tick(), private.alerts_tidy() from public, anon, authenticated;
+grant execute on function public.push_key(), public.save_push_device(text, text, text), public.drop_push_device(text), public.set_follows(jsonb) to authenticated;
+-- The server calls these signed out, with the key.
+grant execute on function public.alerts_due(text), public.alerts_save_key(text, jsonb), public.alerts_claim(text, text, jsonb, jsonb), public.alerts_gone(text, text[]) to anon;
 
 -- ── Keep-alive ──────────────────────────────────────────────────
 -- The free plan pauses a project after 7 days without activity; the website
