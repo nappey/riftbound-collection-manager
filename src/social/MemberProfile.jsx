@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import EventResults from './EventResults';
 import { teamResults } from '../utils/events';
+import { withFetched } from '../utils/teamEvents';
+import { useTeamEvents } from './useTeamEvents';
 import { useGame } from '../games/GameContext';
 import { usePlace } from '../hooks/usePlace';
 import { timeAgo } from '../sync/timeAgo';
@@ -109,7 +111,9 @@ export default function MemberProfile({ person, me, isMe, savedAt, decks, result
   const mine = useMemo(() => new Map(setProgress(me, cards, game.setOrder).map((s) => [s.id, s])), [me, cards, game.setOrder]);
   const owned = cards.filter((c) => heldOf(c, person) > 0).length;
   const playsets = cards.filter((c) => ownedTotal(c, person.collection, person.foil) >= cardTarget(c)).length;
-  const events = useMemo(() => teamResults([{ id: person.id, results }]), [person.id, results]);
+  const started = useTeamEvents()?.started;
+  const events = useMemo(() => withFetched(teamResults([{ id: person.id, name: person.name, results }]), started ?? [], [{ id: person.id, name: person.name }])
+    .filter((r) => r.person.id === person.id), [person.id, person.name, results, started]);
   const synced = isMe || !!savedAt;
   return (
     <div className="fr-page mp">

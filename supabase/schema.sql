@@ -19,6 +19,8 @@
 --                them while the deck is shared; its owner accepts or declines
 -- live_matches   one per member playing an event right now: opponent and score.
 --                Members see it until it ends or goes 3 hours without a change
+-- team_events    events teammates have signed up for, and their results once over,
+--                as PlayRiftbound gave them. Members see and add to it
 -- team_logo      one row: the team's logo. Any member can change it
 
 -- ── Your Discord server ─────────────────────────────────────────
@@ -162,6 +164,18 @@ create table if not exists public.team_logo (
   updated_by uuid references auth.users on delete set null,
   updated_at timestamptz not null default now()
 );
+
+-- Events teammates are in, remembered because PlayRiftbound's search drops them
+-- once they start. The website's server (functions/events.js) fills it in as
+-- whoever is looking; data is the event with every teammate's rounds.
+create table if not exists public.team_events (
+  id text primary key check (id ~ '^[0-9]{6,25}$'),
+  starts_at timestamptz not null,
+  done boolean not null default false,   -- over: it won't change again
+  data jsonb check (pg_column_size(data) <= 60000),
+  added_at timestamptz not null default now()
+);
+create index if not exists team_events_starts on public.team_events (starts_at desc);
 
 -- ── Membership ──────────────────────────────────────────────────
 
@@ -394,6 +408,7 @@ alter table public.trade_requests enable row level security;
 alter table public.deck_posts enable row level security;
 alter table public.live_matches enable row level security;
 alter table public.team_logo enable row level security;
+alter table public.team_events enable row level security;
 
 -- Profiles: your own; members also see every member's.
 drop policy if exists "profiles read" on public.profiles;
@@ -486,11 +501,22 @@ drop policy if exists "logo update" on public.team_logo;
 create policy "logo update" on public.team_logo for update to authenticated
   using (public.is_member()) with check (public.is_member());
 
+-- Team events: members see and add them, and update one until it's over.
+drop policy if exists "events read" on public.team_events;
+create policy "events read" on public.team_events for select to authenticated
+  using ((select public.is_member()));
+drop policy if exists "events add" on public.team_events;
+create policy "events add" on public.team_events for insert to authenticated
+  with check (public.is_member());
+drop policy if exists "events update" on public.team_events;
+create policy "events update" on public.team_events for update to authenticated
+  using (not done and public.is_member()) with check (public.is_member());
+
 -- ── Table access for signed-in users ───────────────────────────
 -- Newer Supabase projects don't grant new tables to the API roles, so grant
 -- exactly what the app uses (row level security above still limits which
 -- rows). Signed-out visitors (anon) get nothing.
-revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts, public.live_matches, public.team_logo from anon;
+revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts, public.live_matches, public.team_logo, public.team_events from anon;
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select, insert, update, delete on public.shared_data to authenticated;
 -- Read only: names, pictures and membership are set by the database, from Discord.
@@ -515,6 +541,9 @@ grant insert (user_id, game_id, event_name, round, wins, losses, legend_id, opp_
 
 revoke insert, update, delete on public.team_logo from authenticated;
 grant select, insert (id, image), update (id, image) on public.team_logo to authenticated;
+
+revoke insert, update, delete on public.team_events from authenticated;
+grant select, insert (id, starts_at, done, data), update (id, starts_at, done, data) on public.team_events to authenticated;
 
 -- ── Keep-alive ──────────────────────────────────────────────────
 -- The free plan pauses a project after 7 days without activity; the website

@@ -78,7 +78,7 @@ const cardId = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ?
 export const sharedResults = (decks) => listEvents(Array.isArray(decks) ? decks : [])
   .filter(x => !x.running && x.n > 0).slice(0, SHOWN_EVENTS)
   .map(({ event, deck, rounds }) => ({
-    id: event.id, name: event.name, ts: event.ts, legendId: deck.legendIds?.[0] ?? deck.legendId ?? null,
+    id: event.id, name: event.name, ts: event.ts, legendId: deck.legendIds?.[0] ?? deck.legendId ?? null, ...(event.teamId ? { teamId: event.teamId } : {}),
     rounds: rounds.map(m => ({ opp: m.oppLegendId ?? null, result: m.result, ...(m.games ? { games: m.games } : {}) })),
   }));
 
@@ -86,7 +86,7 @@ export const sharedResults = (decks) => listEvents(Array.isArray(decks) ? decks 
 export const cleanResults = (list) => (Array.isArray(list) ? list : []).slice(0, SHOWN_EVENTS)
   .filter(e => cardId(e?.id) && Number.isFinite(e.ts) && Array.isArray(e.rounds))
   .map(e => ({
-    id: e.id, name: word(e.name, 120) || 'Event', ts: e.ts, legendId: cardId(e.legendId),
+    id: e.id, name: word(e.name, 120) || 'Event', ts: e.ts, legendId: cardId(e.legendId), ...(cardId(e.teamId) ? { teamId: e.teamId } : {}),
     rounds: e.rounds.slice(0, SHOWN_ROUNDS).filter(r => ['W', 'L', 'D'].includes(r?.result))
       .map(r => ({ opp: cardId(r.opp), result: r.result, ...(/^[WLD]{1,5}$/.test(r.games) ? { games: r.games } : {}) })),
   })).filter(e => e.rounds.length > 0);

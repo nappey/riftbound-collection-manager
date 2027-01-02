@@ -13,7 +13,8 @@
 .er-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
 .er ol { margin: 0; padding: 0 16px; list-style: none; }
 .er li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--border-0); font-size: 14px; font-variant-numeric: tabular-nums; }
-.er-n { width: 26px; color: var(--text-1); }
+.er li > b { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.er-n { min-width: 26px; color: var(--text-1); }
 .er li button { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 4px 0; border: 0; background: none; color: var(--text-0); font: inherit; text-align: left; cursor: pointer; }
 .er-open { margin: 6px 16px 14px; }
 .er-all { margin-top: 10px; }

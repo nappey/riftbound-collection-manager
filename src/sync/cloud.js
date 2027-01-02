@@ -309,10 +309,10 @@ export const cloudApi = supabase && {
   async setCsvCopy() { return this.getConfig(); },
 
   // The week's events teammates are signed up for, from the site's own server (functions/events.js).
-  // With ids: just those events.
-  async teamEvents(ids) {
+  // ask: { ids } for just those events, { started: ids } for everyone's rounds at the ones that have started.
+  async teamEvents(ask = {}) {
     const { data } = await supabase.auth.getSession();
-    const res = await fetch('/events', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify(ids ? { ids } : {}) });
+    const res = await fetch('/events', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify(ask) });
     if (!res.ok) throw new Error(`events: HTTP ${res.status}`);
     return res.json();
   },

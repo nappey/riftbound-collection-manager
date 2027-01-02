@@ -12,6 +12,8 @@ import { useSocial } from './SocialContext';
 import { useTeamEvents } from './useTeamEvents';
 import DeckTile from './DeckTile';
 import LiveMatches from './LiveMatches';
+import EventTicker from '../components/EventTicker';
+import { withFetched } from '../utils/teamEvents';
 import EventResults from './EventResults';
 import TeamGate from './TeamGate';
 import './social.css';
@@ -85,8 +87,11 @@ export default function TeamHome({ me, mine, people, myDecks, cardById, collecti
   [me, sync.friends, game.id]);
   const board = useMemo(() => (mine ? wantedBoard([mine, ...people], cardById, mine.id) : []), [mine, people, cardById]);
   const playing = useMemo(() => listEvents(myDecks).find((x) => x.running), [myDecks]);
-  const results = useMemo(() => teamResults((me ? [me, ...sync.friends] : sync.friends)
-    .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, results: p.games?.[game.id]?.results ?? [] }))), [me, sync.friends, game.id]);
+  const started = team?.started;
+  const results = useMemo(() => {
+    const everyone = (me ? [me, ...sync.friends] : sync.friends).map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, results: p.games?.[game.id]?.results ?? [] }));
+    return withFetched(teamResults(everyone), started ?? [], everyone);
+  }, [me, sync.friends, game.id, started]);
 
   if (!sync.member) return <TeamGate title="Friendly Fire" />;
 
@@ -94,7 +99,8 @@ export default function TeamHome({ me, mine, people, myDecks, cardById, collecti
   const byId = new Map(members.map((m) => [m.id, m]));
   const liveRows = social.live.filter((l) => byId.has(l.userId)).map((l) => ({ live: l, person: byId.get(l.userId), isMe: l.userId === me?.id }));
 
-  const upcoming = (team?.events ?? []).filter((e) => e.players.length || e.added || e.addedBy);
+  const live = (team?.events ?? []).filter((e) => e.play?.live && e.play.players.length);
+  const upcoming = (team?.events ?? []).filter((e) => !e.play?.over && (e.players.length || e.added || e.addedBy));
   const deckOf = new Map(shared.map((e) => [`${e.owner.id}/${e.deck.id}`, e]));
   const talk = (posts ?? []).filter((p) => deckOf.has(`${p.ownerId}/${p.deckId}`)).slice(0, TALK);
   const wanted = board.filter((r) => r.wantedBy.some((p) => p.id !== me?.id));
@@ -112,6 +118,8 @@ export default function TeamHome({ me, mine, people, myDecks, cardById, collecti
           ))}
         </div>
       </header>
+
+      <EventTicker events={live} now={team?.now} onOpen={() => onGo('tournaments')} />
 
       {(playing || waiting.length > 0 || canGet > 0 || canHelp > 0) && (
         <div className="tm-calls">

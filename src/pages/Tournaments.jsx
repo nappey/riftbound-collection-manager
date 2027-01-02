@@ -4,6 +4,7 @@ import { TOURNAMENT_KEY } from '../games/storage';
 import { usePlace } from '../hooks/usePlace';
 import CardImg from '../components/CardImg';
 import OverflowMenu from '../components/OverflowMenu';
+import EventTicker from '../components/EventTicker';
 import TeamEvents from '../components/TeamEvents';
 import { useTeamEvents } from '../social/useTeamEvents';
 import { deleteEvent, endEvent, listEvents, moveEvent, renameEvent, resumeEvent, startEvent } from '../utils/events';
@@ -37,7 +38,9 @@ export default function Tournaments({ decks, setDecks, allCards, live = null, on
   const [name, setName] = useState('');
   // The week's team events and Nexus Nights. Joining one starts it here, ready to score.
   const team = useTeamEvents();
-  const [now] = useState(() => Date.now());
+  const [opened] = useState(() => Date.now());
+  const now = team?.now ?? opened;
+  const onNow = (team?.events ?? []).filter(e => e.play?.live && e.play.players.length);
   const played = new Map(all.filter(x => x.event.teamId).map(x => [x.event.teamId, x]));
   const [showAll, setShowAll] = useState(false);
   const shown = showAll || sorted.length <= FEW ? sorted : [...new Set([chosen, ...sorted])].slice(0, FEW);
@@ -136,6 +139,8 @@ export default function Tournaments({ decks, setDecks, allCards, live = null, on
         <h1>Tournaments</h1>
         {total.n > 0 && <p>{all.length} event{all.length === 1 ? '' : 's'} · <b>{recordText(total)}</b>{winPct(total) != null && ` · ${winPct(total)}% won`}</p>}
       </header>
+
+      <EventTicker events={onNow} now={now} onOpen={(id) => document.getElementById(`event-${id}`)?.scrollIntoView({ block: 'center' })} />
 
       {running.map(x => {
         const open = P.readMatch(stored(), x.deck.id);

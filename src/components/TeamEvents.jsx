@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EventPlay } from './EventTicker';
 import { recordText } from '../utils/matchups';
 import { canStart, eventDays } from '../utils/teamEvents';
 
@@ -9,7 +10,7 @@ import { canStart, eventDays } from '../utils/teamEvents';
 // `played`: a Map of team event id → your own event for it (see listEvents).
 export default function TeamEvents({ team, now, ...joining }) {
   if (!team) return null;
-  const ours = team.events.filter((e) => e.players.length || e.added || e.addedBy);
+  const ours = team.events.filter((e) => e.players.length || e.play?.players.length || e.added || e.addedBy);
   const nexus = team.events.filter((e) => e.nexus && !ours.includes(e));
   const list = (events) => <EventDays events={events} now={now} onRemove={team.remove} {...joining} />;
   return (
@@ -44,7 +45,7 @@ function EventDays({ events, now, played, decks, deckId, onJoin, onPlay, onRemov
             {d.events.map((e) => {
               const mine = played.get(e.id);
               return (
-                <li key={e.id} className={e.you ? 'you' : undefined}>
+                <li key={e.id} id={`event-${e.id}`} className={e.you ? 'you' : undefined}>
                   <time dateTime={new Date(e.startsAt).toISOString()}>{time(e.startsAt)}</time>
                   <div className="to-team-what">
                     <b>{e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.name}</a> : e.name}</b>
@@ -55,9 +56,10 @@ function EventDays({ events, now, played, decks, deckId, onJoin, onPlay, onRemov
                         {e.added && <> · <button type="button" className="btn-link" aria-label={`Remove ${e.name}`} onClick={() => onRemove(e.id)}>Remove</button></>}
                       </small>
                     )}
-                    {e.players.length > 0 && <ul className="to-who" aria-label="Teammates signed up">
+                    {!e.play?.players.length && e.players.length > 0 && <ul className="to-who" aria-label="Teammates signed up">
                       {e.players.map((p, i) => <li key={i} className={p.you ? 'you' : undefined}>{p.you ? 'You' : p.name}</li>)}
                     </ul>}
+                    <EventPlay play={e.play} now={now} />
                   </div>
                   {mine?.running ? <button className="btn" onClick={() => onPlay(mine.deck.id)}>Back to scoring · {recordText(mine)}</button>
                     : mine ? <span className="to-mine">Played · {recordText(mine)}</span>

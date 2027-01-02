@@ -6,6 +6,8 @@
 // when Riot updates the site. scripts/event-queries.mjs looks the codes up on
 // every deploy (daily at least) → data/event-queries.json: { search, event }.
 
+import { playOf } from './eventRounds.js';
+
 /** Who counts as a teammate, and where to look. */
 export const TEAM = {
   tag: 'FF',        // players whose name starts with "FF "
@@ -91,10 +93,16 @@ function describe(t, where, signups, team) {
   };
 }
 
-/** One event by id, wherever it is, or null if there's no such event. The lookup has no store name, so it shows the street. */
-export async function findEvent(id, queries, { team = TEAM, fetcher } = {}) {
+/**
+ * One event by id, wherever it is, or null if there's no such event. The lookup has no store name, so it shows the street.
+ * play: how teammates are doing (playOf()); closed: nothing about it will change any more.
+ */
+export async function findEvent(id, queries, { now = Date.now(), team = TEAM, fetcher } = {}) {
   const t = await details(id, queries, fetcher);
-  return t?.startsAt ? describe(t, t.tournamentLocation?.line1, t, team) : null;
+  if (!t?.startsAt) return null;
+  const play = playOf(t, (name) => teammateName(name, team), now);
+  const late = Math.max(Date.parse(t.startsAt) + KEEP_MS, Date.parse(t.endsAt) || 0); // some are never closed
+  return { ...describe(t, t.tournamentLocation?.line1, t, team), play, closed: !!play?.over || now > late };
 }
 
 /**
