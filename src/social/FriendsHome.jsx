@@ -18,6 +18,7 @@ import './social.css';
 // only (signed in with Discord, member of the server).
 
 const THUMBS = 8; // card pictures per line in the feed
+const NONE = [];
 const NOBODY = { collection: {}, foil: {}, lf: {}, uft: {} };
 
 function CardThumbs({ ids, cardById, onOpenModal, counts, total = ids.length }) {
@@ -49,7 +50,7 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
     return () => clearInterval(id);
   }, []);
   const { setWatching } = social;
-  useEffect(() => { setWatching(true); return () => setWatching(false); }, [setWatching]);
+  useEffect(() => { setWatching('members'); return () => setWatching(null); }, [setWatching]);
   const [openId, setOpenId] = usePlace('team-member', null);
   const friends = sync.friends;
   const show = (id) => { setOpenId(id); scrollToTop(); };
@@ -100,7 +101,7 @@ export default function FriendsHome({ me, mine, people, allCards, cardById, pric
         key={opened.id}
         person={{ ...NOBODY, ...personOf.get(opened.id), ...opened }}
         me={mine} isMe={opened.id === mine.id} savedAt={dataOf.get(opened.id)?.savedAt ?? null}
-        decks={decksOf(opened.id)} cards={allCards} cardById={cardById} prices={prices} now={now}
+        decks={decksOf(opened.id)} results={dataOf.get(opened.id)?.games?.[game.id]?.results ?? NONE} cards={allCards} cardById={cardById} prices={prices} now={now}
         live={liveOf.has(opened.id) && <LiveMatch live={liveOf.get(opened.id)} person={opened} isMe={opened.id === mine.id} cardById={cardById} now={now} />}
         onBack={() => show(null)} onOpenDeck={(deckId) => onOpenDeck(opened.id, deckId)} onOpenModal={onOpenModal}
       />

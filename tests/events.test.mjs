@@ -33,3 +33,16 @@ test('linking an event to another deck takes its rounds along and nothing else',
   const same = [deck()];
   assert.equal(E.moveEvent(same, 'e1', 'gone', 1), same);
 });
+
+test('teammates see finished events, without the deck or notes', async () => {
+  const C = await load('/src/sync/cloud.js');
+  const deck = { id: 'd', name: 'Secret brew', legendId: 'jinx', main: { x: 3 }, activeEventId: 'now', events: [{ id: 'old', name: 'Nexus Night', ts: 5 }, { id: 'now', name: 'Live', ts: 9 }],
+    matches: [{ id: 'm', eventId: 'old', oppLegendId: 'ahri', result: 'W', games: 'WLW', note: 'slow player' }, { id: 'n', eventId: 'now', oppLegendId: 'ahri', result: 'L' }] };
+  const copy = C.sharedCopy({ games: { riftbound: { decks: [deck] } } });
+  assert.doesNotMatch(JSON.stringify(copy), /Secret brew|slow player|Live/);
+  const { results } = C.cleanShared(copy).games.riftbound;
+  assert.deepEqual(results, [{ id: 'old', name: 'Nexus Night', ts: 5, legendId: 'jinx', rounds: [{ opp: 'ahri', result: 'W', games: 'WLW' }] }]);
+  const E2 = await load('/src/utils/events.js');
+  assert.deepEqual(E2.teamResults([{ id: 'p', results }]).map(({ w, l, d }) => [w, l, d]), [[1, 0, 0]]);
+  assert.deepEqual(E2.cleanResults([{ id: 'x', ts: 1, rounds: [{ result: 'Z' }] }, null, { id: 'y' }]), []);
+});

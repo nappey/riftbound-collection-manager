@@ -9,8 +9,8 @@ import { DEFAULT_GAME } from '../games';
 
 const SocialContext = createContext(null);
 const POLL_MS = 60 * 1000;
-// Live matches: how often to look while the Members page is open. A reply is a few
-// small rows, and only someone actually playing brings it down to the short one.
+// Live matches: how often to look. Only someone actually playing, with Home or Members
+// open, brings it down to the short one; Members looks a little more often otherwise.
 const LIVE_MS = 5 * 1000, WATCH_MS = 20 * 1000;
 const NONE = [];
 
@@ -25,7 +25,7 @@ export function SocialProvider({ children }) {
   const [state, setState] = useState({ userId: null, members: NONE, waiting: NONE, error: null });
   const [version, setVersion] = useState(0);
   const [live, setLive] = useState({ userId: null, rows: NONE, off: false });
-  const [watching, setWatching] = useState(false); // the Members page is open
+  const [watching, setWatching] = useState(null); // 'home' or 'members' while that page is open
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function SocialProvider({ children }) {
 
   const anyLive = live.userId === userId && live.rows.length > 0;
   const liveOff = live.off; // the database doesn't have live matches yet
-  const liveEvery = !watching ? POLL_MS : anyLive ? LIVE_MS : WATCH_MS;
+  const liveEvery = watching && anyLive ? LIVE_MS : watching === 'members' ? WATCH_MS : POLL_MS;
   useEffect(() => {
     if (!userId || liveOff) return undefined;
     let on = true, busy = false;

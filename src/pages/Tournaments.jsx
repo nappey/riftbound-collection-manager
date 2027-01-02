@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useGame } from '../games/GameContext';
 import { TOURNAMENT_KEY } from '../games/storage';
 import { usePlace } from '../hooks/usePlace';
@@ -20,7 +20,7 @@ const FEW = 8; // decks offered before "Show all"
 const legendId = (d) => d.legendIds?.[0] ?? d.legendId ?? null;
 const day = (ts) => new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const stored = () => { try { return localStorage.getItem(TOURNAMENT_KEY); } catch { return null; } };
-const newId = () => `ev-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const newEvent = (details) => ({ id: `ev-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ts: Date.now(), ...details });
 
 /** onPlay(deckId), onOpenDeck(deckId), onNewDeck(): handled by the page around this one. */
 export default function Tournaments({ decks, setDecks, allCards, live = null, onPlay, onOpenDeck, onNewDeck, onOpenModal }) {
@@ -35,31 +35,34 @@ export default function Tournaments({ decks, setDecks, allCards, live = null, on
   const sorted = useMemo(() => [...decks].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)), [decks]);
   const chosen = sorted.find(d => d.id === asked) ?? all[0]?.deck ?? sorted[0] ?? null;
   const [name, setName] = useState('');
-  // Team events teammates signed up for; starting one fills in the form below.
+  // The week's team events and Nexus Nights. Joining one starts it here, ready to score.
   const team = useTeamEvents();
   const [now] = useState(() => Date.now());
-  const [from, setFrom] = useState(null); // the team event picked
-  const formRef = useRef(null);
-  const played = new Map(all.filter(x => x.event.teamId).map(x => [x.event.teamId, x.running ? `Playing · ${recordText(x)}` : `Played · ${recordText(x)}`]));
-  function pickEvent(e) {
-    setFrom(e.id);
-    setName(e.name);
-    formRef.current?.scrollIntoView({ block: 'center' });
-    formRef.current?.querySelector('input:checked')?.focus({ preventScroll: true });
-  }
+  const played = new Map(all.filter(x => x.event.teamId).map(x => [x.event.teamId, x]));
   const [showAll, setShowAll] = useState(false);
   const shown = showAll || sorted.length <= FEW ? sorted : [...new Set([chosen, ...sorted])].slice(0, FEW);
 
   const edit = (id, fn) => setDecks(prev => prev.map(d => (d.id === id ? { ...fn(d), updatedAt: Date.now() } : d)));
   const tellTeam = (event, deck, rounds) => live?.show(liveStatus({ gameId: game.id, event, rounds, legendId: legendId(deck), m: null }));
 
+  function begin(deck, details) {
+    const event = newEvent(details);
+    edit(deck.id, d => startEvent(d, event));
+    tellTeam(event, deck, []);
+  }
   function start(e) {
     e.preventDefault();
-    const event = { id: newId(), name: name.trim() || `Event ${new Date().toLocaleDateString()}`, ts: Date.now(), ...(from && name.trim() ? { teamId: from } : {}) };
-    edit(chosen.id, d => startEvent(d, event));
-    tellTeam(event, chosen, []);
+    begin(chosen, { name: name.trim() || `Event ${new Date().toLocaleDateString()}` });
     setName('');
-    setFrom(null);
+  }
+  // One event at a time: joining another ends the one you're in.
+  function join(e, deckId) {
+    const deck = decks.find(d => d.id === deckId);
+    if (!deck || (running.length && !window.confirm(`End ${running[0].event.name} and join ${e.name}?`))) return;
+    for (const x of running) edit(x.deck.id, d => endEvent(d, Date.now()));
+    setAsked(deckId);
+    begin(deck, { name: e.name, teamId: e.id });
+    onPlay(deckId);
   }
   function end({ event, deck }) {
     const open = P.readMatch(stored(), deck.id);
@@ -163,7 +166,7 @@ export default function Tournaments({ decks, setDecks, allCards, live = null, on
         );
       })}
 
-      <TeamEvents team={team} now={now} busy={running.length > 0 || !decks.length} played={played} onStart={pickEvent} />
+      <TeamEvents team={team} now={now} played={played} decks={sorted} deckId={chosen?.id} onJoin={join} onPlay={onPlay} />
 
       {!running.length && (decks.length === 0 ? (
         <section className="to-box">
@@ -172,11 +175,11 @@ export default function Tournaments({ decks, setDecks, allCards, live = null, on
           <button className="btn primary" onClick={onNewDeck}>Go to My Decks</button>
         </section>
       ) : (
-        <form className="to-box" ref={formRef} onSubmit={start}>
+        <form className="to-box" onSubmit={start}>
           <h2>Start an event</h2>
           <label className="to-name">
             <span>Name</span>
-            <input value={name} onChange={(e) => { setName(e.target.value); if (!e.target.value) setFrom(null); }} placeholder="Nexus Night, regional…" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nexus Night, regional…" />
           </label>
           <fieldset>
             <legend>Deck</legend>

@@ -75,3 +75,32 @@ test('an event started from the team list remembers which one it is', () => {
   const d = E.startEvent({ id: 'a' }, { id: 'e', name: 'N', ts: 1, teamId: '117' });
   assert.equal(E.listEvents([E.endEvent(d, 2)])[0].event.teamId, '117');
 });
+
+test('an event link gives its id, and other links do not', () => {
+  const id = '117101682297573140';
+  for (const l of [`https://playriftbound.com/en-US/events/${id}`, ` playriftbound.com/de-de/events/${id}/?x=1 `, `https://www.playriftbound.com/events/${id}`]) assert.equal(P.eventIdFrom(l), id);
+  for (const l of ['', id, 'https://playriftbound.com/en-US/events', `https://evil.com/events/${id}`, `https://notplayriftbound.com/events/${id}`, null]) assert.equal(P.eventIdFrom(l), null);
+});
+
+test('one event is looked up by id, with its teammates', async () => {
+  const t = { ...event('a', 5, 2).node.tournament, tournamentRegistrants: [{ status: 'REGISTERED', player: { displayName: 'FF Melo' } }] };
+  t.tournamentLocation = { ...t.tournamentLocation, line1: '1 Main St' };
+  const one = await P.findEvent('a', { event: 'e' }, { fetcher: async () => answer({ data: { competeTournaments: [t] } }) });
+  assert.deepEqual([one.venue, one.players, one.registered], ['1 Main St · Carmel, IN', ['Melo'], 2]);
+  assert.equal(await P.findEvent('a', { event: 'e' }, { fetcher: async () => answer({ data: { competeTournaments: [] } }) }), null);
+});
+
+test('added events join the list once, with who added them, until they have been played', () => {
+  const e = (id, h) => ({ id, startsAt: NOW + h * 3600e3, players: [] });
+  const list = T.withAdded([e('a', 1), e('b', 3)], [{ by: null, events: [e('b', 3), e('old', -9)] }, { by: 'Sam', events: [e('b', 3), e('c', 2)] }], NOW);
+  assert.deepEqual(list.map((x) => [x.id, x.added, x.addedBy]), [['a', undefined, undefined], ['c', undefined, ['Sam']], ['b', true, ['Sam']]]);
+});
+
+test('teammates see the events you added, cleaned', async () => {
+  const C = await load('/src/sync/cloud.js');
+  const mine = { id: '1234567', name: 'Regional', startsAt: '2027-02-01T12:00:00Z', url: 'https://evil.com', players: ['Melo', 4] };
+  const copy = C.sharedCopy({ games: { riftbound: { addedEvents: [mine, { id: 'x' }], oppNotes: { a: 'private' } } } });
+  const [got, ...rest] = C.cleanShared(copy).games.riftbound.addedEvents;
+  assert.deepEqual([got.id, got.url, got.players, rest.length], ['1234567', 'https://playriftbound.com/en-US/events/1234567', ['Melo'], 0]);
+  assert.equal('oppNotes' in copy.games.riftbound, false);
+});

@@ -1,0 +1,46 @@
+/* Home: what the team is doing (TeamHome.jsx) */
+.hm { gap: 24px; }
+.hm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.hm-head h1 { margin: 0; font-size: 30px; }
+.hm-faces { display: flex; flex-wrap: wrap; gap: 6px; }
+.hm-faces button { display: flex; padding: 2px; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.hm-faces button:hover { background: var(--accent); }
+.hm .tm-calls button { font-size: 14px; }
+.hm-panel > header .btn-link { font-size: 13px; }
+
+.hm-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.hm-panel { min-width: 0; }
+.hm-panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.hm-panel h2 { margin: 0; font-size: 16px; }
+.hm-panel > p { margin: 0; color: var(--text-1); font-size: 14px; }
+
+.hm-rows { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border-0); border-radius: var(--radius-lg); background: var(--bg-1); overflow: hidden; }
+.hm-rows li + li { border-top: 1px solid var(--border-0); }
+.hm-row { display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 12px 16px; border: 0; background: none; color: var(--text-1); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.hm-row:hover { background: var(--bg-2); }
+.hm-row time { display: grid; flex: none; width: 52px; font-size: 13px; }
+.hm-row b { color: var(--text-0); }
+.hm-row time b { font-size: 15px; }
+.hm-row-body { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.hm-who { color: var(--text-0); }
+.hm-said { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-0); }
+
+.hm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.hm-cards button { display: grid; gap: 2px; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.hm-cards b { color: var(--text-0); }
+.hm-cards .ok { color: var(--ok); }
+.hm-card-art { display: block; aspect-ratio: 5 / 7; margin-bottom: 4px; overflow: hidden; border-radius: 8px; background: var(--bg-2); }
+.hm-card-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hm-cards button:hover img { filter: brightness(1.12); }
+
+.hm button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hm-row:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 900px) { .hm-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .hm-head h1 { font-size: 26px; }
+  .hm-faces button { padding: 4px; }
+  .hm :is(.hm-cards, .sd-grid) { display: flex; margin: 0 calc(-1 * var(--content-x)); padding: 2px var(--content-x); overflow-x: auto; scrollbar-width: none; }
+  .hm-cards li { flex: 0 0 118px; }
+  .hm .sd-grid li { display: flex; flex: 0 0 240px; }
+}

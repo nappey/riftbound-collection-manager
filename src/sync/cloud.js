@@ -10,6 +10,8 @@
 import { createClient } from '@supabase/supabase-js';
 import * as project from './supabaseProject';
 import { STATUSES } from '../utils/deckBuilds';
+import { cleanAdded } from '../utils/teamEvents';
+import { cleanResults, sharedResults } from '../utils/events';
 import { cleanLive, LIVE_HOURS } from '../utils/liveMatch';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? project.SUPABASE_URL;
@@ -62,13 +64,14 @@ export async function signOut() {
 
 // ── What the team sees ─────────────────────────────────────────
 
-// Other members get a trimmed copy (shared_data): collection, foils and trade lists,
+// Other members get a trimmed copy (shared_data): collection, foils, trade lists and
+// events you added by link, results of finished events (utils/events.js),
 // plus only the decks marked Share — and of those only the list
 // itself, not its change log, games played or notes. Its other builds go along
 // only if the owner also turned on "Share builds" for that deck. Unshared
 // decks, Merchant, opponent notes, price alerts and goals stay in user_data,
 // which only its owner can read.
-const SHARED_FIELDS = ['collection', 'foil', 'lf', 'uft'];
+const SHARED_FIELDS = ['collection', 'foil', 'lf', 'uft', 'addedEvents'];
 const DECK_FIELDS = ['id', 'name', 'updatedAt', 'sharedAt', 'legendId', 'legendIds', 'championId',
   'main', 'sideboard', 'bench', 'runes', 'tags', 'arts', 'description'];
 
@@ -102,6 +105,8 @@ export function sharedCopy(snap) {
     games[gameId] = Object.fromEntries(SHARED_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
     const decks = sharedDecks(data.decks);
     if (decks.length) games[gameId].decks = decks;
+    const results = sharedResults(data.decks);
+    if (results.length) games[gameId].results = results;
   }
   return { app: snap.app, format: snap.format, savedAt: snap.savedAt, deviceId: snap.deviceId, owner: { name: snap.owner?.name ?? '' }, games };
 }
@@ -168,7 +173,8 @@ export function cleanShared(snap) {
     if (!okKey(gameId) || !isMap(g)) continue;
     games[gameId] = {
       collection: cleanCounts(g.collection, 9999), foil: cleanCounts(g.foil, 9999),
-      lf: cleanFlags(g.lf), uft: cleanFlags(g.uft),
+      lf: cleanFlags(g.lf), uft: cleanFlags(g.uft), addedEvents: cleanAdded(g.addedEvents),
+      results: cleanResults(g.results),
       decks: Array.isArray(g.decks) ? g.decks.slice(0, 200).map(cleanDeck).filter(Boolean) : [],
     };
   }
@@ -300,9 +306,10 @@ export const cloudApi = supabase && {
   async setCsvCopy() { return this.getConfig(); },
 
   // The week's events teammates are signed up for, from the site's own server (functions/events.js).
-  async teamEvents() {
+  // With ids: just those events.
+  async teamEvents(ids) {
     const { data } = await supabase.auth.getSession();
-    const res = await fetch('/events', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token}` } });
+    const res = await fetch('/events', { method: 'POST', headers: { authorization: `Bearer ${data.session?.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify(ids ? { ids } : {}) });
     if (!res.ok) throw new Error(`events: HTTP ${res.status}`);
     return res.json();
   },
@@ -374,6 +381,14 @@ export async function listPosts(ownerId, gameId, deckId) {
     .order('created_at', { ascending: false }).limit(300);
   if (error) throw postError(error);
   return data.map(cleanPost);
+}
+
+/** The newest posts on any shared deck → cleaned posts with ownerId and deckId. */
+export async function listRecentPosts(gameId, limit = 20) {
+  const { data, error } = await supabase.from('deck_posts').select(POST_FIELDS)
+    .eq('game_id', gameId).order('created_at', { ascending: false }).limit(limit);
+  if (error) throw postError(error);
+  return data.map((r) => ({ ...cleanPost(r), ownerId: r.owner_id, deckId: text(r.deck_id, 80) }));
 }
 
 /** How busy each deck is → Map of "ownerId/deckId" → { comments, open } (open suggestions). */

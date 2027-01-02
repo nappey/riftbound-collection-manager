@@ -1,16 +1,21 @@
+import { useState } from 'react';
+import { recordText } from '../utils/matchups';
 import { canStart, eventDays } from '../utils/teamEvents';
 
-// Tournaments → Team events: what teammates are signed up for this week, then
+// Tournaments → Team events: what teammates are signed up for this week and
+// events anyone on the team added by link, then
 // the other Nexus Nights nearby.
-// `played`: a Map of team event id → how yours went, for the ones you've started here.
-export default function TeamEvents({ team, now, busy, played, onStart }) {
+// On the day, "Join event" starts it with one of your decks and opens the scorer.
+// `played`: a Map of team event id → your own event for it (see listEvents).
+export default function TeamEvents({ team, now, ...joining }) {
   if (!team) return null;
-  const ours = team.events.filter((e) => e.players.length);
-  const nexus = team.events.filter((e) => e.nexus && !e.players.length);
-  const list = (events) => <EventDays events={events} {...{ now, busy, played, onStart }} />;
+  const ours = team.events.filter((e) => e.players.length || e.added || e.addedBy);
+  const nexus = team.events.filter((e) => e.nexus && !ours.includes(e));
+  const list = (events) => <EventDays events={events} now={now} onRemove={team.remove} {...joining} />;
   return (
     <section className="to-team">
-      <h2>Team events this week</h2>
+      <h2>Team events</h2>
+      <AddEvent onAdd={team.add} />
       {team.state === 'loading' && <p className="to-note" role="status">Looking for events…</p>}
       {team.state === 'error' && (
         <div className="to-note"><p role="status">Couldn't load the team's events.</p><button className="btn" onClick={team.refresh}>Try again</button></div>
@@ -27,7 +32,8 @@ export default function TeamEvents({ team, now, busy, played, onStart }) {
   );
 }
 
-function EventDays({ events, now, busy, played, onStart }) {
+function EventDays({ events, now, played, decks, deckId, onJoin, onPlay, onRemove }) {
+  const [joining, setJoining] = useState(null); // the event a deck is being picked for
   const time = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return (
     <>
@@ -43,12 +49,22 @@ function EventDays({ events, now, busy, played, onStart }) {
                   <div className="to-team-what">
                     <b>{e.url ? <a href={e.url} target="_blank" rel="noreferrer">{e.name}</a> : e.name}</b>
                     <small>{[e.venue, e.registered != null && `${e.registered}${e.capacity ? ` of ${e.capacity}` : ''} signed up`].filter(Boolean).join(' · ')}</small>
+                    {(e.added || e.addedBy) && (
+                      <small>
+                        Added by {[e.added && 'you', ...(e.addedBy ?? [])].filter(Boolean).join(', ')}
+                        {e.added && <> · <button type="button" className="btn-link" aria-label={`Remove ${e.name}`} onClick={() => onRemove(e.id)}>Remove</button></>}
+                      </small>
+                    )}
                     {e.players.length > 0 && <ul className="to-who" aria-label="Teammates signed up">
                       {e.players.map((p, i) => <li key={i} className={p.you ? 'you' : undefined}>{p.you ? 'You' : p.name}</li>)}
                     </ul>}
                   </div>
-                  {mine ? <span className="to-mine">{mine}</span>
-                    : !busy && canStart(e, now) && <button className="btn" onClick={() => onStart(e)}>Play this event</button>}
+                  {mine?.running ? <button className="btn" onClick={() => onPlay(mine.deck.id)}>Back to scoring · {recordText(mine)}</button>
+                    : mine ? <span className="to-mine">Played · {recordText(mine)}</span>
+                    : decks.length > 0 && canStart(e, now) && joining !== e.id && (
+                      <button className="btn" onClick={() => (decks.length === 1 ? onJoin(e, deckId) : setJoining(e.id))}>Join event</button>
+                    )}
+                  {!mine && joining === e.id && <JoinForm event={e} {...{ decks, deckId, onJoin }} onCancel={() => setJoining(null)} />}
                 </li>
               );
             })}
@@ -56,5 +72,47 @@ function EventDays({ events, now, busy, played, onStart }) {
         </div>
       ))}
     </>
+  );
+}
+
+function JoinForm({ event, decks, deckId, onJoin, onCancel }) {
+  const [deck, setDeck] = useState(deckId);
+  return (
+    <form className="to-join" onSubmit={(e) => { e.preventDefault(); onJoin(event, deck); }}>
+      <label>
+        <span>Deck</span>
+        <select autoFocus value={deck} onChange={(e) => setDeck(e.target.value)}>
+          {decks.map((d) => <option key={d.id} value={d.id}>{d.name || 'Untitled deck'}</option>)}
+        </select>
+      </label>
+      <button className="btn primary">Start scoring</button>
+      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+    </form>
+  );
+}
+
+// Any PlayRiftbound event can be added by its link, wherever and whenever it is.
+function AddEvent({ onAdd }) {
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  async function submit(e) {
+    e.preventDefault();
+    if (busy || !link.trim()) return;
+    setBusy(true);
+    const wrong = await onAdd(link);
+    setBusy(false);
+    setProblem(wrong);
+    if (!wrong) setLink('');
+  }
+  return (
+    <form className="to-add" onSubmit={submit}>
+      <input
+        type="text" inputMode="url" autoComplete="off" aria-label="PlayRiftbound event link" aria-describedby={problem ? 'to-add-problem' : undefined}
+        placeholder="PlayRiftbound link" value={link} onChange={(e) => { setLink(e.target.value); setProblem(null); }}
+      />
+      <button className="btn" disabled={busy}>{busy ? 'Adding…' : 'Add for the team'}</button>
+      {problem && <p id="to-add-problem" role="alert">{problem}</p>}
+    </form>
   );
 }

@@ -1,6 +1,6 @@
 // Upcoming events teammates are signed up for, as the site's server found them
 // (functions/events.js, utils/playRiftbound.js).
-import { TEAM, teammateName } from './playRiftbound.js';
+import { KEEP_MS, TEAM, teammateName } from './playRiftbound.js';
 import { fold } from './search.js';
 
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -24,6 +24,34 @@ export function cleanTeamEvents(data, myName = '') {
       venue: text(e.venue, 120), registered: count(e.registered), capacity: count(e.capacity), nexus: e.nexus === true, you: players.some((p) => p.you),
     }];
   }).sort((a, b) => a.startsAt - b.startsAt);
+}
+
+export const MAX_ADDED = 10; // events one person can add by link
+
+/** Events someone added by link, as they're stored. Teammates' come from other browsers, so nothing else gets through. */
+export const cleanAdded = (list) => (Array.isArray(list) ? list : []).slice(0, MAX_ADDED)
+  .filter((e) => /^\d{6,25}$/.test(e?.id) && Number.isFinite(Date.parse(e.startsAt)))
+  .map((e) => ({
+    id: String(e.id), startsAt: text(e.startsAt, 40), name: text(e.name, 120), venue: text(e.venue, 120),
+    url: `https://playriftbound.com/en-US/events/${e.id}`, registered: count(e.registered), capacity: count(e.capacity),
+    nexus: e.nexus === true, players: (Array.isArray(e.players) ? e.players : []).slice(0, 60).map((p) => text(p, 40)).filter(Boolean),
+  }));
+
+/**
+ * The team's list with the events people added by link, each shown once with
+ * who added it: added (by you) and addedBy (teammates' names).
+ * lists: [{ by: name, or null for you, events }]. They drop off KEEP_MS after they start.
+ */
+export function withAdded(events, lists, now) {
+  const all = new Map(events.map((e) => [e.id, e]));
+  for (const { by, events: more } of lists) {
+    for (const e of more) {
+      if (now - e.startsAt >= KEEP_MS) continue;
+      const have = all.get(e.id) ?? e;
+      all.set(e.id, by === null ? { ...have, added: true } : { ...have, addedBy: [...(have.addedBy ?? []), by] });
+    }
+  }
+  return [...all.values()].sort((a, b) => a.startsAt - b.startsAt);
 }
 
 const dayOf = (t) => new Date(t).toDateString();

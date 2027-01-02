@@ -65,3 +65,33 @@ export function moveEvent(decks, id, toId, now) {
     };
   });
 }
+
+// ── Results the team sees ──────────────────────────────────────
+// Every finished event, whether or not its deck is shared: the event, the legend
+// played, and each round's opponent and score. Not the deck's name or list, and
+// not your notes, which may be about the person you played.
+
+const SHOWN_EVENTS = 30, SHOWN_ROUNDS = 30;
+const word = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const cardId = (v) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : null);
+
+export const sharedResults = (decks) => listEvents(Array.isArray(decks) ? decks : [])
+  .filter(x => !x.running && x.n > 0).slice(0, SHOWN_EVENTS)
+  .map(({ event, deck, rounds }) => ({
+    id: event.id, name: event.name, ts: event.ts, legendId: deck.legendIds?.[0] ?? deck.legendId ?? null,
+    rounds: rounds.map(m => ({ opp: m.oppLegendId ?? null, result: m.result, ...(m.games ? { games: m.games } : {}) })),
+  }));
+
+/** A teammate's results, as another browser wrote them → only the expected shapes. */
+export const cleanResults = (list) => (Array.isArray(list) ? list : []).slice(0, SHOWN_EVENTS)
+  .filter(e => cardId(e?.id) && Number.isFinite(e.ts) && Array.isArray(e.rounds))
+  .map(e => ({
+    id: e.id, name: word(e.name, 120) || 'Event', ts: e.ts, legendId: cardId(e.legendId),
+    rounds: e.rounds.slice(0, SHOWN_ROUNDS).filter(r => ['W', 'L', 'D'].includes(r?.result))
+      .map(r => ({ opp: cardId(r.opp), result: r.result, ...(/^[WLD]{1,5}$/.test(r.games) ? { games: r.games } : {}) })),
+  })).filter(e => e.rounds.length > 0);
+
+/** Everyone's finished events, newest first → [{ person, event, w, l, d, n }]. people: [{ ...person, results }] */
+export const teamResults = (people) => people
+  .flatMap(person => person.results.map(event => ({ person, event, ...tally(event.rounds) })))
+  .sort((a, b) => b.event.ts - a.event.ts);

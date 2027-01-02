@@ -26,7 +26,7 @@ import BorrowPage from './social/BorrowPage';
 import WantedPage from './social/WantedPage';
 import AuthGate from './social/AuthGate';
 import Tournaments from './pages/Tournaments';
-import { runningEvent } from './utils/events';
+import { runningEvent, sharedResults } from './utils/events';
 import DeckLinkPage from './web/DeckLinkPage';
 import { forgetKeptDeck, isDeckLink, keptDeck } from './web/linkedDeck';
 import { cloudApi, sharedDecks } from './sync/cloud';
@@ -37,6 +37,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { SyncProvider, useSync } from './sync/SyncContext';
 import { DiscordProvider, useDiscord } from './discord/DiscordContext';
 import { SocialProvider, useSocial } from './social/SocialContext';
+import TeamHome from './social/TeamHome';
 import { useLiveShare } from './social/useLiveShare';
 import { DEFAULT_GAME, getGame } from './games';
 import { GameContext } from './games/GameContext';
@@ -184,7 +185,8 @@ const FilterIcon = () => (
 // page under Trade.
 const CLOUD = !!cloudApi;
 const NAV = [
-  { id: 'collection', label: 'Collection', pages: [['collection', 'Cards'], ['entry', 'Set Entry'], ['shopping', 'Shopping'], ['stats', 'Stats'], ['export', 'Export']] },
+  ...(CLOUD ? [{ id: 'home', label: 'Friendly Fire', short: 'Home', pages: [['home', 'Home']] }] : []),
+  { id: 'collection', label: 'Collection', short: 'Cards', pages: [['collection', 'Cards'], ['entry', 'Set Entry'], ['shopping', 'Shopping'], ['stats', 'Stats'], ['export', 'Export']] },
   { id: 'decks', label: 'Decks', pages: [['decks', 'My Decks'], ['deckcheck', 'Deck Check']] },
   { id: 'tournaments', label: 'Play', short: 'Events', pages: [['tournaments', 'Tournaments']] },
   CLOUD
@@ -331,7 +333,7 @@ function GameApp({ game }) {
     setCustomArt((m) => { const next = { ...m }; delete next[card.id]; return next; });
     setModalCard((c) => (c?.id === card.id ? loadedCards.find((x) => x.id === card.id) ?? c : c));
   }, [loadedCards]);
-  const [tab, setTabState] = usePlace('page', 'collection', (p) => p === 'settings' || !!navGroupOf(p));
+  const [tab, setTabState] = usePlace('page', CLOUD ? 'home' : 'collection', (p) => p === 'settings' || !!navGroupOf(p));
   // Last page visited in each group, so clicking a group tab returns there.
   const [lastPage, setLastPage] = usePlace('last-pages', {});
   const setTab = useCallback((page) => {
@@ -482,7 +484,7 @@ function GameApp({ game }) {
   // device, so a deck shows up there as soon as you share it.
   const me = useMemo(() => (syncUser ? {
     id: syncUser.id, name: syncUser.name || 'You', avatar: syncUser.avatar, savedAt: lastSyncAt,
-    games: { [game.id]: { collection, foil: foilCollection, decks: sharedDecks(decks) } },
+    games: { [game.id]: { collection, foil: foilCollection, decks: sharedDecks(decks), results: sharedResults(decks) } },
   } : null), [syncUser, lastSyncAt, game.id, collection, foilCollection, decks]);
   // You next to the teammates in `people`, for swaps, borrowing and the wanted board.
   const myPerson = useMemo(() => (syncUser ? {
@@ -493,6 +495,7 @@ function GameApp({ game }) {
   const teamPrintings = useCallback((card) => printingsOf(card, printingIndex, promoMap), [printingIndex, promoMap]);
   const openMember = useCallback((id) => { setPlace('team-member', id); setTab('friends-home'); }, [setTab]);
   const openSharedDeck = useCallback((ownerId, deckId) => { setPlace('shared-deck', `${ownerId}/${deckId}`); setTab('friends-decks'); }, [setTab]);
+  const openWanted = useCallback((filter) => { setPlace('wanted-filter', filter); setTab('friends-wanted'); }, [setTab]);
   const ownersOf = useCallback(
     (card) => (people.length ? cardOwners(people, printingsOf(card, printingIndex, promoMap)) : null),
     [people, printingIndex, promoMap],
@@ -951,6 +954,13 @@ function GameApp({ game }) {
                 onOpenModal={setModalCard}
                 onOpenSettings={() => setTab('settings')}
               />
+            ) : tab === 'home' ? (
+              <TeamHome
+                me={me} mine={myPerson} people={people} myDecks={decks} cardById={teamCardById}
+                collection={collection} foilCollection={foilCollection} onGo={setTab} onOpenModal={setModalCard}
+                onOpenMember={openMember} onOpenDeck={openSharedDeck} onOpenWanted={openWanted}
+                onPlay={(deckId) => openDeckPage({ deckId, play: true })}
+              />
             ) : tab === 'friends-home' ? (
               <FriendsHome
                 me={me}
@@ -961,7 +971,7 @@ function GameApp({ game }) {
                 prices={prices}
                 onOpenModal={setModalCard}
                 onOpenDeck={openSharedDeck}
-                onOpenWanted={(filter) => { setPlace('wanted-filter', filter); setTab('friends-wanted'); }}
+                onOpenWanted={openWanted}
               />
             ) : tab === 'friends-borrow' ? (
               <BorrowPage

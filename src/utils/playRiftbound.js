@@ -65,28 +65,50 @@ export async function searchEvents(hash, { now, team = TEAM, fetcher } = {}) {
   return out.filter((n) => Date.parse(n.tournament.startsAt) <= until);
 }
 
+/** The event's id, from a pasted playriftbound.com event link, or null. */
+export function eventIdFrom(link) {
+  const text = String(link ?? '').trim();
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    return /(^|\.)playriftbound\.com$/i.test(url.hostname) ? url.pathname.match(/\/events\/(\d{6,25})(?:\/|$)/)?.[1] ?? null : null;
+  } catch { return null; }
+}
+
+const isNexus = (t) => t.config?.tournamentType === 'NEXUS_NIGHT';
+const placeOf = (l) => [l?.city, l?.adminArea1].filter(Boolean).join(', ');
+const details = (id, queries, fetcher) => ask('GetCompeteTournamentForRiftboundPlayer', queries.event, { tournamentId: id }, fetcher)
+  .then((data) => data.competeTournaments?.[0] ?? null);
+
+/** An event as the site shows it. t: the event; signups: the same one with its sign-up list, if that was read. */
+function describe(t, where, signups, team) {
+  const names = (signups?.tournamentRegistrants ?? [])
+    .filter((r) => !gone(r.status)).map((r) => teammateName(r.player?.displayName, team)).filter(Boolean);
+  return {
+    id: t.id, name: t.name, startsAt: t.startsAt, url: `https://playriftbound.com/en-US/events/${t.id}`,
+    venue: [where, placeOf(t.tournamentLocation)].filter(Boolean).join(' · '),
+    registered: registered(t), capacity: t.config?.participantCapacity ?? null, nexus: isNexus(t),
+    players: [...new Set(names)].sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+/** One event by id, wherever it is, or null if there's no such event. The lookup has no store name, so it shows the street. */
+export async function findEvent(id, queries, { team = TEAM, fetcher } = {}) {
+  const t = await details(id, queries, fetcher);
+  return t?.startsAt ? describe(t, t.tournamentLocation?.line1, t, team) : null;
+}
+
 /**
  * Events with a teammate signed up, plus every Nexus Night (nexus: true), soonest first
  * → [{ id, name, url, startsAt, venue, registered, capacity, nexus, players: [name] }]
  */
 export async function findTeamEvents(queries, { now = Date.now(), team = TEAM, fetcher } = {}) {
-  const isNexus = (n) => n.tournament.config?.tournamentType === 'NEXUS_NIGHT';
-  const found = (await searchEvents(queries.search, { now, team, fetcher })).filter((n) => registered(n.tournament) > 0 || isNexus(n));
+  const found = (await searchEvents(queries.search, { now, team, fetcher })).filter((n) => registered(n.tournament) > 0 || isNexus(n.tournament));
   const read = new Set(found.filter((n) => registered(n.tournament) > 0).slice(0, MAX_EVENTS));
   const out = [];
   for (let i = 0; i < found.length; i += AT_ONCE) {
     out.push(...await Promise.all(found.slice(i, i + AT_ONCE).map(async (n) => {
-      const { tournament: t, organizer } = n;
-      const data = read.has(n) && await ask('GetCompeteTournamentForRiftboundPlayer', queries.event, { tournamentId: t.id }, fetcher);
-      const names = (data?.competeTournaments?.[0]?.tournamentRegistrants ?? [])
-        .filter((r) => !gone(r.status)).map((r) => teammateName(r.player?.displayName, team)).filter(Boolean);
-      const place = [t.tournamentLocation?.city, t.tournamentLocation?.adminArea1].filter(Boolean).join(', ');
-      return {
-        id: t.id, name: t.name, startsAt: t.startsAt, url: `https://playriftbound.com/en-US/events/${t.id}`,
-        venue: [organizer?.name, place].filter(Boolean).join(' · '),
-        registered: registered(t), capacity: t.config?.participantCapacity ?? null, nexus: isNexus(n),
-        players: [...new Set(names)].sort((a, b) => a.localeCompare(b)),
-      };
+      const signups = read.has(n) ? await details(n.tournament.id, queries, fetcher) : null;
+      return describe(n.tournament, n.organizer?.name, signups, team);
     })));
   }
   return out.filter((e) => e.players.length || e.nexus).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));

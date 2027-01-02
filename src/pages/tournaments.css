@@ -4,7 +4,7 @@
 .to-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .to-head p { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .to-head b { color: var(--text-0); }
-.to-page :is(select, .to-name input) { min-height: 40px; min-width: 0; padding: 0 12px; border: 1px solid var(--border-1); border-radius: 8px; background: var(--bg-2); color: var(--text-0); font: inherit; }
+.to-page :is(select, .to-name input, .to-add input) { min-height: 40px; min-width: 0; padding: 0 12px; border: 1px solid var(--border-1); border-radius: 8px; background: var(--bg-2); color: var(--text-0); font: inherit; }
 
 /* Under way */
 .to-live { display: grid; grid-template-columns: 250px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--accent-line); border-radius: var(--radius-lg); background: var(--bg-1); }
@@ -23,13 +23,16 @@
 .to-deck .btn { white-space: nowrap; }
 
 /* Team events */
+.to-add { display: flex; flex-wrap: wrap; gap: 10px; }
+.to-add input { flex: 1 1 150px; max-width: 520px; }
+.to-add p { flex: 1 0 100%; color: var(--text-1); font-size: 14px; }
 .to-team { display: grid; gap: 12px; }
 .to-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 14px 16px; border: 1px solid var(--border-0); border-radius: 10px; background: var(--bg-1); color: var(--text-1); }
 .to-note p { flex: 1 1 260px; }
 .to-day h3 { margin: 0 0 6px; color: var(--text-1); font-size: 14px; font-weight: 600; }
 .to-day ul { margin: 0; padding: 0; list-style: none; }
 .to-day > ul { border: 1px solid var(--border-0); border-radius: 10px; background: var(--bg-1); }
-.to-day > ul > li { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; }
+.to-day > ul > li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 16px; padding: 12px 16px; }
 .to-day > ul > li + li { border-top: 1px solid var(--border-0); }
 .to-day time { flex: none; width: 74px; color: var(--text-1); font-variant-numeric: tabular-nums; }
 .to-team-what { flex: 1; min-width: 0; }
@@ -39,6 +42,9 @@
 .to-day .to-who { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
 .to-who li { padding: 3px 10px; border-radius: 99px; background: var(--bg-3); color: var(--text-0); font-size: 13px; }
 .to-who li.you { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.to-join { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 10px; padding-left: 90px; }
+.to-join label { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text-1); font-size: 14px; }
+.to-join select { min-width: 0; width: 240px; text-overflow: ellipsis; }
 .to-mine { color: var(--text-1); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .to-nexus[open] { display: grid; gap: 12px; }
@@ -98,10 +104,16 @@
   .to-live-body { padding: 14px; }
   .to-live .to-play { flex: 1; }
   .to-box { padding: 14px; }
+  .to-add :is(input, .btn) { min-height: 44px; }
   .to-day > ul > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; }
   .to-day time { width: auto; }
   .to-team-what { grid-column: 1 / -1; }
   .to-day > ul > li > .btn { grid-column: 1 / -1; min-height: 44px; margin-top: 8px; }
+  .to-join { grid-column: 1 / -1; padding: 8px 0 0; }
+  .to-join label { flex: 1 0 100%; }
+  .to-join select { flex: 1; min-height: 44px; }
+  .to-join .btn { min-height: 44px; }
+  .to-join .btn.primary { flex: 1; }
   .to-mine { grid-area: 1 / 2; }
   .to-box .to-play { width: 100%; }
   .to-decks { grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import EventResults from './EventResults';
+import { teamResults } from '../utils/events';
 import { useGame } from '../games/GameContext';
 import { usePlace } from '../hooks/usePlace';
 import { timeAgo } from '../sync/timeAgo';
@@ -101,12 +103,13 @@ function Collection({ person, me, isMe, cards, onOpenModal }) {
   );
 }
 
-export default function MemberProfile({ person, me, isMe, savedAt, decks, cards, cardById, prices, now, live, onBack, onOpenDeck, onOpenModal }) {
+export default function MemberProfile({ person, me, isMe, savedAt, decks, results, cards, cardById, prices, now, live, onBack, onOpenDeck, onOpenModal }) {
   const game = useGame();
   const progress = useMemo(() => setProgress(person, cards, game.setOrder), [person, cards, game.setOrder]);
   const mine = useMemo(() => new Map(setProgress(me, cards, game.setOrder).map((s) => [s.id, s])), [me, cards, game.setOrder]);
   const owned = cards.filter((c) => heldOf(c, person) > 0).length;
   const playsets = cards.filter((c) => ownedTotal(c, person.collection, person.foil) >= cardTarget(c)).length;
+  const events = useMemo(() => teamResults([{ id: person.id, results }]), [person.id, results]);
   const synced = isMe || !!savedAt;
   return (
     <div className="fr-page mp">
@@ -129,6 +132,12 @@ export default function MemberProfile({ person, me, isMe, savedAt, decks, cards,
       ) : (
         <>
           {!isMe && <Swaps person={person} me={me} cards={cards} prices={prices} onOpenModal={onOpenModal} />}
+          {events.length > 0 && (
+            <section className="fr-card">
+              <h2>Events</h2>
+              <EventResults rows={events} few={5} cardById={cardById} onOpenModal={onOpenModal} />
+            </section>
+          )}
           <div className="mp-cols">
             <section className="fr-card">
               <h2>Shared decks</h2>

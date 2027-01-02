@@ -51,7 +51,7 @@ export default function TeamGate({ title = 'Team' }) {
           {sync?.user && <button className="btn ghost" onClick={() => sync.disable()}>Sign out</button>}
         </div>
         <p className="settings-note small">
-          Only server members get in. The team can see your collection, trade lists and the decks you share, but never
+          Only server members get in. The team can see your collection, trade lists, event results, events you add and the decks you share, but never
           change them.
         </p>
       </div>

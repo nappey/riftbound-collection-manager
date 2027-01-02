@@ -4,7 +4,7 @@ import sheet from '../assets/nav-icons.png';
 // one row of 20px cells in this order. They show at exactly 20px so the pixels
 // stay sharp.
 const CELLS = ['collection', 'entry', 'shopping', 'stats', 'export', 'decks', 'deckcheck', 'trade', 'merchant',
-  'friends-home', 'friends-decks', 'friends-borrow', 'friends-wanted', 'settings', 'search', 'tournaments'];
+  'friends-home', 'friends-decks', 'friends-borrow', 'friends-wanted', 'settings', 'search', 'tournaments', 'home'];
 const SAME = { friends: 'friends-home' };
 
 export default function NavIcon({ id }) {

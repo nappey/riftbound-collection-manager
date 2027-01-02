@@ -46,7 +46,8 @@ export default function CloudSync() {
         </div>
         <p className="settings-note small">
           The site uses your Discord name and picture, and checks once at sign-in that you're in the server. The team can
-          see your collection, trade lists and any decks you choose to share, but can never change them. Everything else
+          see your collection, trade lists, event results, events you add and any decks you choose to share, but can never
+          change them. Everything else
           stays private.
         </p>
       </>
@@ -133,8 +134,8 @@ export default function CloudSync() {
       </div>
 
       <p className="settings-note small">
-        The team sees your Discord name and picture (updated when you sign in), your collection, your trade lists and
-        the decks you share. They can never change them. Everything else stays private. More on the <b>Team</b> tab.
+        The team sees your Discord name and picture (updated when you sign in), your collection, your trade lists,
+        your event results (not your match notes), events you add and the decks you share. They can never change them. Everything else stays private. More on the <b>Team</b> tab.
       </p>
     </>
   );

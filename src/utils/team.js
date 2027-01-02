@@ -146,3 +146,11 @@ export function setProgress(p, cards, setOrder) {
   const at = (id) => { const i = setOrder.indexOf(id); return i < 0 ? 99 : i; };
   return [...sets.values()].filter((s) => s.owned > 0).sort((a, b) => at(a.id) - at(b.id));
 }
+
+/** A comment or card suggestion in one line: what was said, else the cards ("+2 Jinx, −1 Ahri"). */
+export function postSummary(post, cardById) {
+  if (post.body) return post.body;
+  const moves = ['main', 'sideboard'].flatMap((zone) => Object.entries(post.cards?.[zone] ?? {}))
+    .map(([id, n]) => `${n > 0 ? '+' : '−'}${Math.abs(n)} ${cardById.get(id)?.name ?? 'a card'}`);
+  return moves.length ? `Suggested ${moves.join(', ')}` : 'Left a comment';
+}
