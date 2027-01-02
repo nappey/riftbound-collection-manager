@@ -42,6 +42,7 @@ export function storageKeys(gameId) {
     oppNotes:   `${p}-opponent-notes`,  // { legendId: text } — shared by every deck
     alerts:     `${p}-price-alerts`,    // { cardId: { target, notifiedAt } }
     goals:      `${p}-set-goals`,       // { setId: true }
+    tips:       `${p}-tips-seen`,       // { deckBuilder: true }: tours you've closed
     addedEvents: `${p}-added-events`,   // events added by link, as functions/events.js gave them
   };
 }

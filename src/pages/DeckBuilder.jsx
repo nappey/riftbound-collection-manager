@@ -32,6 +32,7 @@ import CardModal from '../components/CardModal';
 import DraftInput from '../components/DraftInput';
 import ArtPicker from '../components/ArtPicker';
 import PlaytestModal from '../components/PlaytestModal';
+import DeckTips from '../components/DeckTips';
 import OverflowMenu from '../components/OverflowMenu';
 import { ZoneAdd, ZoneAddHover, ZoneAddSheet } from '../components/ZoneAdd';
 import { playtestPool } from '../utils/playtest';
@@ -299,7 +300,7 @@ const CopyTile = memo(function CopyTile({ card, artUrl, zone, tileKey, missing, 
   );
 });
 
-const NO_FRIENDS = [];
+const NO_FRIENDS = [], NO_TIPS = {};
 
 // Ensure a deck has all v2 fields, migrating an old { cards } deck if needed.
 function normalizeDeck(deck, cardById) {
@@ -499,6 +500,9 @@ export default function DeckBuilder({
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), undo ? 4500 : 1600);
   }
+  // The tour shows until it's closed once (on any device), or when asked for.
+  const [tipsSeen, setTipsSeen] = useStoredState(storageKeys(game.id).tips, NO_TIPS);
+  const [tipsOn, setTipsOn] = useState(false); // already started, or asked for
   const [collapsed, setCollapsed] = useState({});     // collapsed deck-panel sections
   const toggleCollapse = (key) => setCollapsed(c => ({ ...c, [key]: !c[key] }));
   const [copied, setCopied] = useState(false);
@@ -2890,6 +2894,11 @@ export default function DeckBuilder({
   const partKeys = new Set(parts.map(p => p.key));
   const problems = checkChips.filter(r => !partKeys.has(r.key) && (!r.ok || r.warn));
   const goTo = (v, pane) => { setView(v); if (pane) setMobilePane(pane); setPicked(null); setSel(null); document.querySelector('.db-wrap')?.scrollIntoView({ block: 'start' }); };
+  // A tip about adding cards needs the main deck's cards showing.
+  const tipsGo = (p) => {
+    if (view !== p.view || mobilePane !== p.pane) goTo(p.view, p.pane);
+    if (libStage !== 'cards') goStep('cards');
+  };
   const navNow = view === 'build' ? mobilePane : view;
   // Every list that can be compared: what's loaded, builds, their saved
   // versions, then the other decks and their builds.
@@ -3005,6 +3014,7 @@ export default function DeckBuilder({
                   { label: 'Compare two lists…', onSelect: () => setComparing(true) },
                   { label: 'Duplicate deck', onSelect: () => duplicateDeck(active) },
                   ownership && { label: 'Jump to…', hint: 'Ctrl K', onSelect: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })) },
+                  identityComplete && { label: 'Show tips', hint: 'Short tour', onSelect: () => { tipsGo({ view: 'build', pane: 'cards' }); setTipsOn(true); } },
                   'divider',
                   { label: 'Delete deck…', danger: true, onSelect: () => deleteDeck(active.id) },
                 ]}
@@ -3676,6 +3686,15 @@ export default function DeckBuilder({
           <span>{toast.text}</span>
           {toast.undo && <button onClick={undoDeck}>Undo</button>}
         </div>
+      )}
+      {(tipsOn || (!tipsSeen?.deckBuilder && view === 'build' && libStage === 'cards')) && !playing && (
+        <DeckTips
+          key={isMobile ? 'phone' : 'desktop'} phone={isMobile}
+          now={{ filter: libFilter, cards: sumQty(active.main) + sumQty(active.sideboard) + sumQty(active.bench), canRedo, stage: libStage, view, pane: mobilePane }}
+          onStart={() => setTipsOn(true)}
+          onGo={tipsGo}
+          onClose={() => { setTipsOn(false); setTipsSeen((t) => ({ ...t, deckBuilder: true })); }}
+        />
       )}
       {linkLists && (
         <ShareDeckDialog lists={linkLists} gameId={game.id} identityIds={activeIdentityIds} bonusLegendIds={active.bonusLegendIds ?? []} onClose={() => setLinkLists(null)} />

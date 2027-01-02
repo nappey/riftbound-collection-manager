@@ -1,0 +1,17 @@
+/* Deck builder tips (DeckTips.jsx). Below every window and message (100 and up). */
+.dt-ring { position: fixed; z-index: 95; border: 2px solid var(--accent); border-radius: 12px; pointer-events: none; }
+.dt-ring.moving { animation: dt-ring 1.6s ease-out 3; }
+@keyframes dt-ring { from { box-shadow: 0 0 0 0 var(--accent); } 70%, to { box-shadow: 0 0 0 12px transparent; } }
+.dt-tip { position: fixed; z-index: 96; display: grid; gap: 10px; width: min(360px, calc(100vw - 24px)); padding: 14px 16px; border: 1px solid var(--accent-line); border-radius: 12px; background: var(--bg-2); color: var(--text-0); box-shadow: 0 12px 40px rgb(0 0 0 / 0.55); font-size: 14px; line-height: 1.5; }
+.dt-tip header { display: flex; align-items: center; justify-content: space-between; margin-bottom: -6px; color: var(--text-1); font-size: 13px; }
+.dt-x { display: grid; place-items: center; width: 36px; height: 36px; margin: -8px -10px -8px 0; border: 0; border-radius: 8px; background: none; color: var(--text-1); cursor: pointer; }
+.dt-x:hover { background: var(--bg-3); color: var(--text-0); }
+.dt-tip h2 { margin: 0 0 4px; font-size: 16px; }
+.dt-tip p { margin: 0; color: var(--text-1); }
+.dt-tip .dt-try { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text-0); }
+.dt-try i { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--text-2); border-radius: 50%; font-size: 11px; font-style: normal; line-height: 1; }
+.dt-try.done i { border-color: var(--ok); background: var(--ok); color: var(--bg-0); }
+.dt-tip footer { display: flex; align-items: center; gap: 8px; }
+.dt-tip footer span { flex: 1; }
+.dt-tip footer .ghost { margin-left: -10px; }
+.is-dragging > :is(.dt-tip, .dt-ring) { display: none; } /* out of the way of where a card can go */
