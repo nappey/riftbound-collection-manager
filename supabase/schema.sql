@@ -19,6 +19,7 @@
 --                them while the deck is shared; its owner accepts or declines
 -- live_matches   one per member playing an event right now: opponent and score.
 --                Members see it until it ends or goes 3 hours without a change
+-- team_logo      one row: the team's logo. Any member can change it
 
 -- ── Your Discord server ─────────────────────────────────────────
 -- In Discord: Settings → Advanced → turn on Developer Mode, then right-click
@@ -151,6 +152,14 @@ create table if not exists public.live_matches (
   me int not null default 0 check (me between 0 and 99),
   them int not null default 0 check (them between 0 and 99),
   turn int not null default 1 check (turn between 1 and 999),
+  updated_at timestamptz not null default now()
+);
+
+-- The team's logo, as a small picture written out as text. There's only ever one row.
+create table if not exists public.team_logo (
+  id boolean primary key default true check (id),
+  image text check (char_length(image) <= 200000 and image ~ '^data:image/(png|webp);base64,[A-Za-z0-9+/]+={0,2}$'),  -- null: taken down
+  updated_by uuid references auth.users on delete set null,
   updated_at timestamptz not null default now()
 );
 
@@ -291,6 +300,21 @@ drop trigger if exists touch_live_match on public.live_matches;
 create trigger touch_live_match before insert or update on public.live_matches
   for each row execute function public.touch_live_match();
 
+-- Who changed the logo and when comes from the database too.
+create or replace function public.touch_team_logo()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' or new.image is distinct from old.image then
+    new.updated_by := auth.uid();
+    new.updated_at := now();
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists touch_team_logo on public.team_logo;
+create trigger touch_team_logo before insert or update on public.team_logo
+  for each row execute function public.touch_team_logo();
+
 -- The deck's owner accepts or declines an open suggestion, or reopens a declined
 -- one (an accepted one is already in the deck).
 -- → the new status, or 'not_allowed' (so two tabs can't both accept it).
@@ -369,6 +393,7 @@ alter table public.shared_data enable row level security;
 alter table public.trade_requests enable row level security;
 alter table public.deck_posts enable row level security;
 alter table public.live_matches enable row level security;
+alter table public.team_logo enable row level security;
 
 -- Profiles: your own; members also see every member's.
 drop policy if exists "profiles read" on public.profiles;
@@ -449,11 +474,23 @@ drop policy if exists "live delete own" on public.live_matches;
 create policy "live delete own" on public.live_matches for delete to authenticated
   using (user_id = (select auth.uid()));
 
+-- Team logo: members see it and can change it. Nobody can delete the row (taking
+-- the logo down empties it), so everyone's copy notices.
+drop policy if exists "logo read" on public.team_logo;
+create policy "logo read" on public.team_logo for select to authenticated
+  using ((select public.is_member()));
+drop policy if exists "logo insert" on public.team_logo;
+create policy "logo insert" on public.team_logo for insert to authenticated
+  with check (public.is_member());
+drop policy if exists "logo update" on public.team_logo;
+create policy "logo update" on public.team_logo for update to authenticated
+  using (public.is_member()) with check (public.is_member());
+
 -- ── Table access for signed-in users ───────────────────────────
 -- Newer Supabase projects don't grant new tables to the API roles, so grant
 -- exactly what the app uses (row level security above still limits which
 -- rows). Signed-out visitors (anon) get nothing.
-revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts, public.live_matches from anon;
+revoke all on public.profiles, public.user_data, public.shared_data, public.trade_requests, public.deck_posts, public.live_matches, public.team_logo from anon;
 grant select, insert, update, delete on public.user_data to authenticated;
 grant select, insert, update, delete on public.shared_data to authenticated;
 -- Read only: names, pictures and membership are set by the database, from Discord.
@@ -475,6 +512,9 @@ grant select, delete on public.live_matches to authenticated;
 grant insert (user_id, game_id, event_name, round, wins, losses, legend_id, opp_id, best_of, games, playing, me, them, turn),
       update (user_id, game_id, event_name, round, wins, losses, legend_id, opp_id, best_of, games, playing, me, them, turn)
   on public.live_matches to authenticated;
+
+revoke insert, update, delete on public.team_logo from authenticated;
+grant select, insert (id, image), update (id, image) on public.team_logo to authenticated;
 
 -- ── Keep-alive ──────────────────────────────────────────────────
 -- The free plan pauses a project after 7 days without activity; the website

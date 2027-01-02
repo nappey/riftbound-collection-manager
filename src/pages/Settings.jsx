@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useSync } from '../sync/SyncContext';
 import { useGame } from '../games/GameContext';
+import { useSocial } from '../social/SocialContext';
 import { useDiscord } from '../discord/DiscordContext';
 import CheckForUpdatesButton from '../components/CheckForUpdatesButton';
 import CloudSync from '../components/CloudSync';
+import TeamLogoSettings from '../components/TeamLogoSettings';
 import ExportButton from '../components/ExportButton';
 import ImportButton from '../components/ImportButton';
 import DisplayOptions from '../components/DisplayOptions';
@@ -384,6 +386,7 @@ function DeckLayoutSection() {
 }
 
 export default function Settings({ allCards, collection, foilCollection, onImport, onReloadCards }) {
+  const social = useSocial();
   const [version, setVersion] = useState(null);
   useEffect(() => {
     window.__electron__?.appVersion?.().then(setVersion).catch(() => {});
@@ -410,6 +413,11 @@ export default function Settings({ allCards, collection, foilCollection, onImpor
         <h2>Sync between devices</h2>
         <SyncSection />
       </section>
+
+      {social?.enabled && <section className="settings-card">
+        <h2>Team logo</h2>
+        <TeamLogoSettings />
+      </section>}
 
       <section className="settings-card">
         <h2>Theme</h2>

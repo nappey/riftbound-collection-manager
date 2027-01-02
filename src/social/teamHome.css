@@ -1,7 +1,8 @@
 /* Home: what the team is doing (TeamHome.jsx) */
 .hm { gap: 24px; }
 .hm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-.hm-head h1 { margin: 0; font-size: 30px; }
+.hm-head h1 { display: flex; align-items: center; gap: 14px; margin: 0; font-size: 30px; }
+.hm-head h1 img { width: 60px; height: 60px; object-fit: contain; }
 .hm-faces { display: flex; flex-wrap: wrap; gap: 6px; }
 .hm-faces button { display: flex; padding: 2px; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .hm-faces button:hover { background: var(--accent); }

@@ -831,7 +831,7 @@ function GameApp({ game }) {
       {!isMobile && (
         <Rail
           groups={NAV} active={tab} badges={badges} collapsed={railNarrow} onToggle={toggleRail}
-          onSelect={setTab} onSearch={() => setPaletteOpen(true)} logo={logoUrl} isMac={IS_MAC}
+          onSelect={setTab} onSearch={() => setPaletteOpen(true)} logo={social?.logo?.image ?? logoUrl} isMac={IS_MAC}
         />
       )}
       {isMobile && (

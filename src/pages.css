@@ -739,3 +739,14 @@
 .goal-add select, .goal-by input { background: var(--bg-2); color: var(--text-0); border: 1px solid var(--border-1); border-radius: 7px; padding: 5px 8px; }
 .goal-by { display: inline-flex; gap: 6px; align-items: center; color: var(--text-2); font-size: 13px; }
 .goal-row .bar-row { grid-template-columns: 1fr auto auto; }
+
+/* Team logo (components/TeamLogoSettings.jsx) */
+.settings-logo { display: flex; align-items: center; gap: 16px; }
+.settings-logo > :is(img, span) { flex: none; width: 88px; height: 88px; border: 1px solid var(--border-0); border-radius: 12px; background: var(--bg-2); }
+.settings-logo > img { padding: 6px; object-fit: contain; }
+.settings-logo > span { display: grid; place-items: center; border-style: dashed; color: var(--text-2); font-size: 13px; }
+.settings-logo > div { display: grid; gap: 8px; min-width: 0; }
+.settings-logo label { position: relative; }
+.settings-logo label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.settings-logo input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.settings-logo label.busy { opacity: 0.6; }

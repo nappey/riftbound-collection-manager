@@ -105,7 +105,7 @@ export default function TeamHome({ me, mine, people, myDecks, cardById, collecti
   return (
     <div className="fr-page hm">
       <header className="hm-head">
-        <h1>Friendly Fire</h1>
+        <h1>{social.logo?.image && <img src={social.logo.image} alt="" />}Friendly Fire</h1>
         <div className="hm-faces">
           {members.map((m) => (
             <button key={m.id} onClick={() => onOpenMember(m.id)} title={m.name} aria-label={m.name}><Avatar name={m.name} src={m.avatar} size={36} /></button>

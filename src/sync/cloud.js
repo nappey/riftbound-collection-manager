@@ -10,6 +10,7 @@
 import { createClient } from '@supabase/supabase-js';
 import * as project from './supabaseProject';
 import { STATUSES } from '../utils/deckBuilds';
+import { cleanLogo } from '../utils/teamLogo';
 import { cleanAdded } from '../utils/teamEvents';
 import { cleanResults, sharedResults } from '../utils/events';
 import { cleanLive, LIVE_HOURS } from '../utils/liveMatch';
@@ -22,6 +23,7 @@ const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? project.SUPABASE_KEY;
 const LINKED_KEY = 'card-manager-cloud-user';
 // The Discord token whose server membership was last checked, so each sign-in checks once.
 const CHECKED_KEY = 'card-manager-member-checked';
+const LOGO_KEY = 'card-manager-team-logo'; // this browser's copy, so it shows at once
 const POLL_MS = 60 * 1000;
 
 export const supabase = typeof window !== 'undefined' && !window.__electron__
@@ -58,6 +60,7 @@ export async function signInWithDiscord() {
 
 export async function signOut() {
   await supabase.auth.signOut();
+  localStorage.removeItem(LOGO_KEY);
   localStorage.removeItem(LINKED_KEY);
   localStorage.removeItem(CHECKED_KEY);
 }
@@ -450,6 +453,37 @@ export async function listLive(gameId) {
     .gt('updated_at', new Date(Date.now() - LIVE_HOURS * 3600e3).toISOString()).order('updated_at', { ascending: false }).limit(100);
   if (error) throw postError(error);
   return data.map(cleanLive);
+}
+
+// ── Team logo ──────────────────────────────────────────────────
+
+const keepLogo = (logo) => { try { localStorage.setItem(LOGO_KEY, JSON.stringify(logo)); } catch { /* storage full: downloaded again next time */ } return logo; };
+
+/** This browser's copy → { image, by, at } or null. */
+export function keptLogo() {
+  try {
+    const l = JSON.parse(localStorage.getItem(LOGO_KEY));
+    return l ? { image: cleanLogo(l.image), by: idOrNull(l.by), at: l.at } : null;
+  } catch { return null; }
+}
+
+/** The team's logo → { image (null: none), by, at }. Only downloads the picture when it has changed. */
+export async function readTeamLogo() {
+  const head = await supabase.from('team_logo').select('updated_at').maybeSingle();
+  if (head.error) throw postError(head.error);
+  if (!head.data) return keepLogo({ image: null, by: null, at: null });
+  const kept = keptLogo();
+  if (kept?.at === head.data.updated_at) return kept;
+  const { data, error } = await supabase.from('team_logo').select('image, updated_by, updated_at').single();
+  if (error) throw postError(error);
+  return keepLogo({ image: cleanLogo(data.image), by: data.updated_by, at: data.updated_at });
+}
+
+/** Change it for everyone; null takes it down. → the logo as saved */
+export async function saveTeamLogo(image) {
+  const { error } = await supabase.from('team_logo').upsert({ id: true, image });
+  if (error) throw postError(error);
+  return readTeamLogo();
 }
 
 /** Put up your status (liveStatus()), or take it down with null. */

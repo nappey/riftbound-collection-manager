@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSync } from '../sync/SyncContext';
-import { listLive, listMembers, listWaiting } from '../sync/cloud';
+import { keptLogo, listLive, listMembers, listWaiting, readTeamLogo, saveTeamLogo } from '../sync/cloud';
 import { DEFAULT_GAME } from '../games';
 
 // The team (everyone in the Discord server who has signed in), for the
@@ -12,6 +12,7 @@ const POLL_MS = 60 * 1000;
 // Live matches: how often to look. Only someone actually playing, with Home or Members
 // open, brings it down to the short one; Members looks a little more often otherwise.
 const LIVE_MS = 5 * 1000, WATCH_MS = 20 * 1000;
+const LOGO_MS = 10 * 60 * 1000; // the logo hardly ever changes
 const NONE = [];
 
 // eslint-disable-next-line react-refresh/only-export-components
@@ -26,6 +27,7 @@ export function SocialProvider({ children }) {
   const [version, setVersion] = useState(0);
   const [live, setLive] = useState({ userId: null, rows: NONE, off: false });
   const [watching, setWatching] = useState(null); // 'home' or 'members' while that page is open
+  const [logo, setLogo] = useState(keptLogo); // { image, by, at }
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
@@ -45,6 +47,21 @@ export function SocialProvider({ children }) {
     window.addEventListener('focus', tick);
     return () => { clearInterval(id); window.removeEventListener('focus', tick); };
   }, [userId, refresh]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    let on = true, asked = 0;
+    const look = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - asked < LOGO_MS) return;
+      asked = Date.now();
+      readTeamLogo().then((l) => { if (on) setLogo(l); }, () => { asked = 0; }); // keep showing this browser's copy, and ask again
+    };
+    look();
+    const id = setInterval(look, POLL_MS); // asks only when LOGO_MS has passed
+    document.addEventListener('visibilitychange', look);
+    return () => { on = false; clearInterval(id); document.removeEventListener('visibilitychange', look); };
+  }, [userId]);
+  const saveLogo = useCallback(async (image) => setLogo(await saveTeamLogo(image)), []);
 
   const anyLive = live.userId === userId && live.rows.length > 0;
   const liveOff = live.off; // the database doesn't have live matches yet
@@ -78,10 +95,12 @@ export function SocialProvider({ children }) {
       waiting: mine ? state.waiting : NONE, // deck ids, one per open suggestion
       error: mine ? state.error : null,
       live: live.userId === userId ? live.rows : NONE, // everyone playing an event, you included
+      logo: userId ? logo : null,
+      saveLogo, // (image, or null for none): changes it for everyone
       setWatching,
       refresh,
     };
-  }, [state, live, userId, refresh]);
+  }, [state, live, logo, saveLogo, userId, refresh]);
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>;
 }
