@@ -32,3 +32,5 @@ button.lv-card:focus-visible { outline: 2px solid var(--accent); outline-offset:
 @keyframes lv-pulse { 50% { opacity: .35; } }
 @keyframes lv-bump { from { transform: scale(1.35); } }
 @media (prefers-reduced-motion: reduce) { .lv-tag::before, .lv-side b { animation: none; } }
+.lv-pairing { color: var(--text-1); font-size: 14px; overflow-wrap: anywhere; }
+.lv-pairing b { color: var(--text-0); }

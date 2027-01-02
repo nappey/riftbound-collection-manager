@@ -100,5 +100,8 @@ export function cleanPlay(p) {
   };
 }
 
+/** A teammate's pairing in the round being played, or null if they aren't in it. */
+export const pairingOf = (play, player) => player.rounds.findLast((r) => r.label === play.label) ?? null;
+
 /** Minutes left in the round, 0 once time is up, or null without a clock. */
 export const minutesLeft = (play, now) => (play.startedAt && play.minutes && !play.done ? Math.max(0, Math.ceil((play.startedAt + play.minutes * 60000 - now) / 60000)) : null);

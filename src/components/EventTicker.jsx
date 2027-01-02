@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { gamesText, recordText } from '../utils/matchups';
-import { minutesLeft } from '../utils/eventRounds';
+import { minutesLeft, pairingOf } from '../utils/eventRounds';
 import { reduceMotion } from '../utils/displayPrefs';
 import './eventTicker.css';
 
@@ -16,15 +16,28 @@ export function roundText(play, now) {
 }
 
 function Line({ p, play }) {
-  const r = p.rounds.at(-1), now = r?.label === play.label ? r : null;
+  const now = pairingOf(play, p);
   return (
     <span className="et-line">
-      <b>{who(p)}</b>{' '}
-      {!now ? (p.dropped ? 'dropped' : 'not paired this round')
-        : !now.opp ? 'has a bye'
-        : now.result ? <><em className={now.result}>{SAID[now.result]}</em> {now.opp}{now.games && ` ${gamesText(now.games)}`}</>
-        : <>vs {now.opp}{now.games && ` · ${gamesText(now.games)} so far`}{now.table != null && ` · table ${now.table}`}</>}
+      {now?.table != null && <span className="et-table">Table {now.table}</span>}
+      <span>
+        <b>{who(p)}</b>{' '}
+        {!now ? (p.dropped ? 'dropped' : 'not paired this round')
+          : !now.opp ? 'has a bye'
+          : now.result ? <><em className={now.result}>{SAID[now.result]}</em> <b>{now.opp}</b>{now.games && ` ${gamesText(now.games)}`}</>
+          : <>vs <b>{now.opp}</b>{now.games && ` · ${gamesText(now.games)} so far`}</>}
+      </span>
       <small>{recordText(p)}{p.rank && ` · ${place(p.rank)}`}</small>
+    </span>
+  );
+}
+
+/** The round being played and every teammate's table and opponent, for a row that opens something else. */
+export function Pairings({ play, now }) {
+  return (
+    <span className="et-pairs">
+      <span><span className="et-live"><i aria-hidden="true" />Live</span> {roundText(play, now)}</span>
+      {play.players.map((p) => <Line key={p.name} p={p} play={play} />)}
     </span>
   );
 }
@@ -77,7 +90,7 @@ export function EventPlay({ play, now }) {
           <ol>
             {p.rounds.map((r, i) => (
               <li key={i}>
-                <span>{r.label}</span><b>{r.opp ?? 'Bye'}</b>
+                <span>{r.label}</span><b>{r.opp ?? 'Bye'}{r.table != null && <span>Table {r.table}</span>}</b>
                 {r.games && <span>{gamesText(r.games)}</span>}
                 <span className={`db-match-badge ${{ W: 'win', L: 'loss', D: 'draw' }[r.result] ?? ''}`}>{{ W: 'Win', L: 'Loss', D: 'Draw' }[r.result] ?? 'Playing'}</span>
               </li>

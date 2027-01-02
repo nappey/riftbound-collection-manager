@@ -12,8 +12,8 @@ import { useSocial } from './SocialContext';
 import { useTeamEvents } from './useTeamEvents';
 import DeckTile from './DeckTile';
 import LiveMatches from './LiveMatches';
-import EventTicker from '../components/EventTicker';
-import { withFetched } from '../utils/teamEvents';
+import EventTicker, { Pairings } from '../components/EventTicker';
+import { pairingNow, withFetched } from '../utils/teamEvents';
 import EventResults from './EventResults';
 import TeamGate from './TeamGate';
 import './social.css';
@@ -35,7 +35,7 @@ function Panel({ title, more, onMore, children }) {
   );
 }
 
-function EventRow({ event, onOpen }) {
+function EventRow({ event, now, onOpen }) {
   const at = new Date(event.startsAt);
   const who = event.players.map((p) => (p.you ? 'You' : p.name));
   const from = [event.added && 'you', ...(event.addedBy ?? [])].filter(Boolean);
@@ -49,7 +49,7 @@ function EventRow({ event, onOpen }) {
         <span className="hm-row-body">
           <b>{event.name}</b>
           <span>{[at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }), event.venue].filter(Boolean).join(' · ')}</span>
-          <span className="hm-who">{who.length ? `Going: ${list.format(who)}` : `Added by ${list.format(from)}`}</span>
+          {event.play?.live && event.play.players.length > 0 ? <Pairings play={event.play} now={now} /> : <span className="hm-who">{who.length ? `Going: ${list.format(who)}` : `Added by ${list.format(from)}`}</span>}
         </span>
       </button>
     </li>
@@ -97,7 +97,7 @@ export default function TeamHome({ me, mine, people, myDecks, cardById, collecti
 
   const members = me ? [{ id: me.id, name: me.name, avatar: me.avatar }, ...social.members] : social.members;
   const byId = new Map(members.map((m) => [m.id, m]));
-  const liveRows = social.live.filter((l) => byId.has(l.userId)).map((l) => ({ live: l, person: byId.get(l.userId), isMe: l.userId === me?.id }));
+  const liveRows = social.live.filter((l) => byId.has(l.userId)).map((l) => ({ live: l, person: byId.get(l.userId), isMe: l.userId === me?.id, pairing: pairingNow(team?.events ?? [], byId.get(l.userId).name) }));
 
   const live = (team?.events ?? []).filter((e) => e.play?.live && e.play.players.length);
   const upcoming = (team?.events ?? []).filter((e) => !e.play?.over && (e.players.length || e.added || e.addedBy));
@@ -135,7 +135,7 @@ export default function TeamHome({ me, mine, people, myDecks, cardById, collecti
       <div className="hm-cols">
         <Panel title="Next events" more={upcoming.length > EVENTS ? `All ${upcoming.length} events` : 'Tournaments'} onMore={() => onGo('tournaments')}>
           {upcoming.length > 0 ? (
-            <ul className="hm-rows">{upcoming.slice(0, EVENTS).map((e) => <EventRow key={e.id} event={e} onOpen={() => onGo('tournaments')} />)}</ul>
+            <ul className="hm-rows">{upcoming.slice(0, EVENTS).map((e) => <EventRow key={e.id} event={e} now={team.now} onOpen={() => onGo('tournaments')} />)}</ul>
           ) : (
             <p>{team?.state === 'loading' ? 'Looking for events…' : team?.state === 'error' ? "Couldn't load the team's events right now." : 'Nobody is signed up for anything this week. Add an event on Tournaments.'}</p>
           )}

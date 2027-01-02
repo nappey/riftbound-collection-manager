@@ -1,7 +1,7 @@
 // Upcoming events teammates are signed up for, as the site's server found them
 // (functions/events.js, utils/playRiftbound.js).
 import { KEEP_MS, TEAM, teammateName } from './playRiftbound.js';
-import { cleanPlay } from './eventRounds.js';
+import { cleanPlay, pairingOf } from './eventRounds.js';
 import { fold } from './search.js';
 
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -90,6 +90,15 @@ export function withFetched(tracked, started, people) {
       w: p.w, l: p.l, d: p.d, n: p.w + p.l + p.d, rank: p.rank,
     })));
   return [...tracked, ...rows].sort((a, b) => b.event.ts - a.event.ts);
+}
+
+/** Who someone is playing right now, going by their Discord name → { label, opp, table, result, games } or null. */
+export function pairingNow(events, name) {
+  for (const { play } of events) {
+    const player = play?.live && play.players.find((p) => fold(p.name) === playsAs(name));
+    if (player) return pairingOf(play, player);
+  }
+  return null;
 }
 
 const dayOf = (t) => new Date(t).toDateString();

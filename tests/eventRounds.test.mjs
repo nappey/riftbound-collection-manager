@@ -68,6 +68,8 @@ test('started events come back to the list, and finished ones become results', (
   const on = at('on', tournament([one, two]), 2), past = at('past', tournament([one], { config: { roundCount: 1 } }), 48);
   assert.equal(on.play.players.find((p) => p.name === 'Melo').you, true);
   assert.deepEqual(T.withPlay([], [on, past], NOW).map((e) => e.id), ['on']);
+  assert.deepEqual(T.pairingNow([past, on], 'FF Heebs'), { label: 'Round 2', opp: 'FF Melo', table: 4, result: null, games: 'W' });
+  assert.equal(T.pairingNow([on], 'Appy'), null); // dropped before this round
   const mine = { person: { id: 'u1', name: 'Melo' }, event: { id: 'e1', teamId: 'past', ts: 1, rounds: [] }, w: 1, l: 0, d: 0 };
   const rows = T.withFetched([mine], [on, past], [{ id: 'u1', name: 'Melo' }, { id: 'u2', name: 'ff heebs', avatar: 'a' }]);
   assert.deepEqual(rows.map((r) => [r.person.id, r.person.name, r.event.id]), [['u2', 'ff heebs', 'past'], [null, 'Appy', 'past'], ['u1', 'Melo', 'e1']]); // your own record stands

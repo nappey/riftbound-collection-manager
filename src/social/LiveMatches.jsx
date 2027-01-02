@@ -23,7 +23,8 @@ function Side({ card, label, points, won }) {
   );
 }
 
-export function LiveMatch({ live, person, isMe, cardById, now, onOpen }) {
+/** pairing: who they're playing and where, as PlayRiftbound has it (pairingNow()). */
+export function LiveMatch({ live, pairing, person, isMe, cardById, now, onOpen }) {
   const stage = liveStage(live);
   const mine = cardById.get(live.legendId), opp = live.oppId ? cardById.get(live.oppId) : null;
   const playing = stage.kind === 'playing';
@@ -42,6 +43,7 @@ export function LiveMatch({ live, person, isMe, cardById, now, onOpen }) {
         {live.oppId && <Side card={opp} label={shortName(opp)} points={playing ? live.them : null} won={playing && live.them > live.me} />}
         {live.oppId && !playing && <span className="lv-vs">{inRound && (stage.w > 0 || stage.l > 0) ? `${stage.w}–${stage.l}` : 'vs'}</span>}
       </span>
+      {pairing?.opp && <span className="lv-pairing">{pairing.label} · {pairing.table != null && <><b>Table {pairing.table}</b> · </>}vs <b>{pairing.opp}</b></span>}
       <span className="lv-foot">
         <span>{stage.text}</span>
         {inRound && playing && <span>Games {stage.w}–{stage.l}</span>}
@@ -57,8 +59,8 @@ export default function LiveMatches({ rows, cardById, now, onOpen }) {
     <section className="lv" aria-label="Playing now">
       <h2>Playing now <LiveTag /></h2>
       <ul>
-        {rows.map(({ live, person, isMe }) => (
-          <li key={person.id}><LiveMatch live={live} person={person} isMe={isMe} cardById={cardById} now={now} onOpen={() => onOpen(person.id)} /></li>
+        {rows.map(({ live, person, isMe, pairing }) => (
+          <li key={person.id}><LiveMatch live={live} pairing={pairing} person={person} isMe={isMe} cardById={cardById} now={now} onOpen={() => onOpen(person.id)} /></li>
         ))}
       </ul>
     </section>
